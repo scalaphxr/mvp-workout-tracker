@@ -5,12 +5,16 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { MaxContentWidth, Radius, Spacing } from '@/constants/theme';
+import { nextWorkout, startSession } from '@/data/sessions';
+import { getProgramTree } from '@/data/programs';
 import { useLocale } from '@/hooks/use-locale';
 import { useTheme } from '@/hooks/use-theme';
 import { formatNumber, toLocalDate } from '@/lib/format';
+import { mutate, useLocal } from '@/lib/local';
 import { weekOf } from '@/lib/week';
 
 import { GraffitiIcon } from './graffiti-icon';
+import { Button } from './button';
 import { ThemedText } from './themed-text';
 
 export function ProgramWeekCard({ program, selectedDate, todayDate, workouts, streak, interactive }: {
@@ -33,6 +37,16 @@ export function ProgramWeekCard({ program, selectedDate, todayDate, workouts, st
   const title = program?.title ?? t('today.chooseProgram');
   const streakColor = streak > 0 ? 'highlight' : 'textSecondary';
   const streakLabel = t('today.workoutWeekStreak', { count: streak });
+  const programId = program?.id;
+  const next = useLocal((ctx) => {
+    if (!programId || selected !== todayDate) return null;
+    const workout = nextWorkout(ctx, programId);
+    const tree = workout && getProgramTree(ctx, programId);
+    const everySession = tree?.days.find((day) => day.kind === 'every_session');
+    return workout && tree?.items.some((item) =>
+      item.program_day_id === workout.day.id || item.program_day_id === everySession?.id)
+      ? workout : null;
+  }, [programId, selected, todayDate]);
 
   return (
     <View style={[styles.wrapper, {
@@ -102,6 +116,15 @@ export function ProgramWeekCard({ program, selectedDate, todayDate, workouts, st
             );
           })}
         </View>
+        {programId && next && (
+          <>
+            <ThemedText type="small" themeColor="textSecondary">{next.day.title}</ThemedText>
+            <Button compact title={t('today.start')} disabled={!interactive} onPress={() => {
+              const session = mutate((ctx) => startSession(ctx, programId, next.day.id));
+              router.navigate({ pathname: '/workout/[id]', params: { id: session.id } });
+            }} />
+          </>
+        )}
       </View>
     </View>
   );
@@ -109,7 +132,7 @@ export function ProgramWeekCard({ program, selectedDate, todayDate, workouts, st
 
 const styles = StyleSheet.create({
   wrapper: { width: '100%', maxWidth: MaxContentWidth, alignSelf: 'center', marginTop: Spacing.two },
-  card: { borderWidth: 1, borderRadius: Radius.field, padding: Spacing.two, gap: Spacing.two },
+  card: { borderWidth: 1, borderRadius: Radius.card, padding: Spacing.three, gap: Spacing.two },
   header: { flexDirection: 'row', alignItems: 'center', minHeight: 44, gap: Spacing.two, borderRadius: Radius.field },
   pressed: { opacity: 0.68 },
   icon: { width: 40, height: 40, borderRadius: Radius.field, alignItems: 'center', justifyContent: 'center' },

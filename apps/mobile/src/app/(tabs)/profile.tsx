@@ -1,24 +1,32 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import Constants from 'expo-constants';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, StyleSheet, View } from 'react-native';
 
 import { AppleHealthSettings } from '@/components/apple-health';
 import { Button } from '@/components/button';
-import { ReminderSettings, TrainingSettings } from '@/components/settings';
+import { NutritionGoals } from '@/components/nutrition-goals';
+import { ProfileMeasurements } from '@/components/profile-measurements';
+import { AppearanceSettings, ReminderSettings, TrainingSettings } from '@/components/settings';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Card, ConfirmButton, Group, LinkRow, Screen } from '@/components/ui';
+import { Card, CardLabel, ConfirmButton, Group, IconPlate, LinkRow, Panel, Screen } from '@/components/ui';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { getLanguagePreference, type LanguagePreference, setLanguagePreference } from '@/i18n';
 import { api, ApiRequestError } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { pendingCount } from '@/data/sync';
+import { listWeights } from '@/data/body';
+import { listWorkoutTotals } from '@/data/history';
 import { useLocale } from '@/hooks/use-locale';
 import { useLocal } from '@/lib/local';
+import { formatNumber } from '@/lib/format';
+import { usePreferences } from '@/lib/preferences';
 import { deleteAccount, syncNow, useSync } from '@/lib/sync';
+import { useWeightFormat } from '@/lib/units';
 
 const LANGUAGES = [
   { value: 'system', label: 'profile.languageSystem' },
@@ -31,9 +39,12 @@ export default function ProfileScreen() {
   const router = useRouter();
 
   return (
-    <Screen title={t('tabs.profile')}>
+    <Screen title={t('tabs.profile')} showProfile={false} showReminders>
+      <ProfileSpotlight />
       <Group title={t('profile.account')}>
         <Account />
+        <ProfileMeasurements />
+        <NutritionGoals />
       </Group>
 
       <Group title={t('profile.training')}>
@@ -43,13 +54,16 @@ export default function ProfileScreen() {
         <TrainingSettings />
       </Group>
 
-      <AppleHealthSettings />
+      <Group title={t('stitch.appearance')}>
+        <AppearanceSettings />
+      </Group>
 
       <Group title={t('reminders.title')}>
         <ReminderSettings />
       </Group>
 
       <Group title={t('sync.title')}>
+        <AppleHealthSettings />
         <SyncInfo />
       </Group>
 
@@ -59,17 +73,64 @@ export default function ProfileScreen() {
 
       <Group title={t('support.section')}>
         <Card>
+          <LinkRow icon="book-outline" title={t('stitch.faq')} onPress={() => router.push('/help')} />
           <LinkRow
             icon="help-buoy"
             title={t('support.title')}
             subtitle={t('support.hint')}
             onPress={() => router.push('/support')}
           />
+          <View style={styles.version}>
+            <CardLabel icon="information-circle-outline" title={t('stitch.appVersion')} />
+            <ThemedText type="small" themeColor="textSecondary">{Constants.expoConfig?.version ?? '—'}</ThemedText>
+          </View>
         </Card>
       </Group>
 
       <DeleteAccount />
     </Screen>
+  );
+}
+
+function ProfileSpotlight() {
+  const { t } = useTranslation();
+  const locale = useLocale();
+  const weight = useWeightFormat();
+  const signedIn = useAuthStore((state) => state.session !== null);
+  const me = useQuery({ queryKey: ['me'], queryFn: api.me, enabled: signedIn });
+  const latestWeight = useLocal((ctx) => listWeights(ctx).at(-1)?.weight_kg ?? null);
+  const workouts = useLocal((ctx) => listWorkoutTotals(ctx).length);
+  const height = usePreferences((state) => state.heightCm);
+  const user = signedIn ? me.data?.user : undefined;
+  const displayName = user?.display_name || user?.email || t('profile.guestTitle');
+
+  return (
+    <Panel>
+      <View style={styles.profileCover} aria-hidden>
+        <Image source={require('@/assets/images/illustrations/profile-stitch.jpg')}
+          style={styles.coverImage} resizeMode="cover" accessibilityIgnoresInvertColors />
+      </View>
+      <View style={styles.spotlight}>
+        <IconPlate icon="person-outline" size={52} />
+        <ThemedText type="section" style={styles.spotlightName} numberOfLines={2}>
+          {displayName}
+        </ThemedText>
+      </View>
+      <View style={styles.spotlight}>
+        <View style={styles.spotlightName}>
+          <CardLabel icon="resize-outline" title={t('stitch.heightLabel')} />
+          <ThemedText type="heading">{height === null ? '—' : t('stitch.heightValue', { value: formatNumber(height, locale) })}</ThemedText>
+        </View>
+        <View style={styles.spotlightName}>
+          <CardLabel icon="scale-outline" title={t('stitch.profileWeight')} />
+          <ThemedText type="heading">{latestWeight === null ? '—' : weight(latestWeight)}</ThemedText>
+        </View>
+        <View style={styles.spotlightName}>
+          <CardLabel icon="barbell-outline" title={t('stitch.profileWorkouts')} />
+          <ThemedText type="heading">{workouts}</ThemedText>
+        </View>
+      </View>
+    </Panel>
   );
 }
 
@@ -251,6 +312,11 @@ function LanguagePicker() {
 }
 
 const styles = StyleSheet.create({
+  profileCover: { width: '100%', aspectRatio: 1.22, borderRadius: Radius.field, overflow: 'hidden' },
+  coverImage: { width: '100%', height: '100%' },
+  spotlight: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  spotlightName: { flex: 1, minWidth: 0 },
+  version: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: Spacing.two, minHeight: 48 },
   card: {
     padding: Spacing.three,
     borderRadius: Radius.card,

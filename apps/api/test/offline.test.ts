@@ -20,7 +20,9 @@ import type { SyncPullResponse, SyncPushResponse } from '@mvp/schemas';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { DataContext } from '../../mobile/src/data/context';
+import { createCustomExercise, listCustomExercises } from '../../mobile/src/data/custom-exercises';
 import { createGymProfile } from '../../mobile/src/data/gym';
+import { updateWorkoutDetails } from '../../mobile/src/data/history';
 import { addItem, createProgram, getProgramTree, updateProgram } from '../../mobile/src/data/programs';
 import {
   addFreeExercise,
@@ -85,7 +87,7 @@ function online(token: string): SyncTransport {
       return (await response.json()) as SyncPushResponse;
     },
     async pull(cursor) {
-      const response = await app.request(`/v1/sync/pull${cursor ? `?cursor=${cursor}` : ''}`, {
+      const response = await app.request(`/v1/sync/pull?custom_exercises=1${cursor ? `&cursor=${cursor}` : ''}`, {
         headers,
       });
       expect(response.status).toBe(200);
@@ -251,6 +253,63 @@ describe('a workout done without a network', () => {
     });
     expect(lastFinishedSession(boriss)).toBeNull();
   });
+});
+
+it('syncs private exercises with their workout notes and copies them only when a program is shared', async () => {
+  const first = await phone(1);
+  const exercise = createCustomExercise(first, {
+    name: 'My press', description: 'My bench variation', technique: 'Keep a stable setup.',
+    kind: 'strength', tracking: 'weight_reps', mechanics: 'compound', level: 'beginner',
+    movement_pattern: 'horizontal_push',
+    primary_muscles: catalogSeed.exercises.find(({ id }) => id === BENCH)!.primary_muscles,
+    equipment: ['barbell'],
+  });
+  const program = createProgram(first, { title: 'Private press plan', firstDayTitle: 'Day 1' });
+  const [day] = getProgramTree(first, program.id)!.days;
+  addItem(first, day!.id, exercise.id, { sets: 3, rep_min: 10, rep_max: 12, rest_sec: 120, target_rir: 1 });
+  const session = startSession(first, program.id, day!.id);
+  const [entry] = getSession(first, session.id)!.exercises;
+  logSet(first, entry!.exercise.id, { weight_kg: 35, reps: 10 });
+  finishSession(first, session.id, facts, { smart: false });
+  updateWorkoutDetails(first, session.id, { notes: 'Good control', wellbeing: 4 });
+
+  const owner = await signIn('owner@example.com');
+  await runSync(first, online(owner));
+  expect(pendingCount(first)).toBe(0);
+  const second = await phone(2);
+  await runSync(second, online(owner));
+  expect(listCustomExercises(second)).toMatchObject([{ id: exercise.id, translations: { en: { name: 'My press' } } }]);
+  expect(getSession(second, session.id)?.session).toMatchObject({ notes: 'Good control', wellbeing: 4 });
+
+  const recipient = await signIn('recipient@example.com');
+  const receiver = await phone(3);
+  const gym = createGymProfile(receiver, {
+    name: 'Barbells', location_type: 'gym', equipment: new Map([[BARBELL, null]]),
+  });
+  await runSync(receiver, online(recipient));
+  expect(listCustomExercises(receiver)).toEqual([]);
+  const denied = await online(recipient).push([{ table: 'custom_exercises', op: 'upsert',
+    row: { ...exercise, updated_at: '2026-10-06T10:00:00.000Z' } }]);
+  expect(denied.rejected).toEqual([{ id: exercise.id, code: 'forbidden' }]);
+
+  const headers = (token: string) => ({ 'Content-Type': 'application/json', Authorization: `Bearer ${token}` });
+  const share = await app.request(`/v1/programs/${program.id}/share-codes`, {
+    method: 'POST', headers: headers(owner), body: JSON.stringify({ expires_in_days: 1, max_uses: 1 }),
+  });
+  expect(share.status).toBe(200);
+  const { code } = await share.json() as { code: string };
+  const adopt = await app.request(`/v1/share-codes/${code}/adopt`, {
+    method: 'POST', headers: headers(recipient), body: JSON.stringify({ gym_profile_id: gym.id }),
+  });
+  expect(adopt.status).toBe(200);
+  const copy = await adopt.json() as { tree: { program: { id: string }; items: { exercise_id: string }[] } };
+  const customId = copy.tree.items[0]?.exercise_id;
+  expect(customId).not.toBe(exercise.id);
+  await runSync(receiver, online(recipient));
+  expect(listCustomExercises(receiver)).toMatchObject([{ id: customId, translations: { ru: { name: 'My press' } } }]);
+  expect(getProgramTree(receiver, copy.tree.program.id)?.items[0]?.exercise_id).toBe(customId);
+  const exhausted = await app.request(`/v1/share-codes/${code}`, { headers: headers(recipient) });
+  expect(exhausted.status).toBe(404);
 });
 
 describe('a workout without a program', () => {

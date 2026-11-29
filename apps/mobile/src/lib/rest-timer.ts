@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 
 import { cancelAlert, scheduleRestEnd } from './feedback';
+import { usePreferences } from './preferences';
 
 interface RestText {
   title: string;
@@ -25,16 +26,23 @@ interface RestTimer {
  * the app can be in the background or the screen locked and the timer is still right.
  */
 export const useRestTimer = create<RestTimer>((set, get) => {
+  let generation = 0;
   /** Moves the notification to the new end of the rest. */
   const reschedule = (endsAt: number, text: RestText) => {
+    const request = ++generation;
     cancelAlert(get().notification);
     set({ endsAt, text, notification: null });
+    if (!usePreferences.getState().restAlerts) return;
     void scheduleRestEnd(Math.round((endsAt - Date.now()) / 1000), text).then((notification) => {
       // The rest may have been changed or stopped while the notification was being scheduled.
-      if (get().endsAt === endsAt) set({ notification });
+      if (generation === request) set({ notification });
       else cancelAlert(notification);
     });
   };
+  usePreferences.subscribe((state, previous) => {
+    const { endsAt, text } = get();
+    if (state.restAlerts !== previous.restAlerts && endsAt !== null && text) reschedule(endsAt, text);
+  });
 
   return {
     endsAt: null,
@@ -51,6 +59,7 @@ export const useRestTimer = create<RestTimer>((set, get) => {
       else reschedule(next, text);
     },
     stop() {
+      generation++;
       cancelAlert(get().notification);
       set({ endsAt: null, notification: null, text: null });
     },

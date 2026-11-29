@@ -1,7 +1,7 @@
 import { body_logs, outbox, program_state, progression_state, set_logs } from '@mvp/db/sqlite';
 import { createTestDb } from '@mvp/db/sqlite/testing';
 import { type ItemParams, uuidv7 } from '@mvp/domain';
-import type { ProgramItemRow } from '@mvp/schemas';
+import { type ProgramItemRow, SyncPullResponseSchema } from '@mvp/schemas';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import {
@@ -21,10 +21,13 @@ import {
 } from './intervals';
 import {
   cardioProgress,
+  deleteWorkout,
   exerciseProgress,
   exercisesOnTime,
   exercisesWithProgress,
+  finishedWorkoutTimes,
   getWorkout,
+  listWorkoutTotals,
   listWorkouts,
   performedExerciseIds,
   repetitionProgress,
@@ -56,6 +59,8 @@ import {
   recordsOfSet,
   removeFreeExercise,
   removeLastSet,
+  removeWorkoutExercise,
+  replaceWorkoutExercise,
   updateSet,
   resolveIncrease,
   resolveReduction,
@@ -370,6 +375,53 @@ describe('the plan for the next workout', () => {
 });
 
 describe('replacing an exercise during a workout', () => {
+  it('keeps logged sets under the old exercise and inserts its replacement in order', () => {
+    const { id: programId, day1, bench } = program();
+    const session = startSession(ctx, programId, day1.id);
+    const [first] = getSession(ctx, session.id)!.exercises;
+    const original = first!.exercise.id;
+    const set = logSet(ctx, original, { weight_kg: 80, reps: 10 });
+
+    const replacement = replaceWorkoutExercise(ctx, original, DUMBBELL_BENCH, first!.exercise.updated_at);
+    expect(replaceWorkoutExercise(ctx, original, DUMBBELL_BENCH, first!.exercise.updated_at)).toBeNull();
+    const [completed, next, following] = getSession(ctx, session.id)!.exercises;
+    expect(completed).toMatchObject({ exercise: { id: original, exercise_id: BENCH }, plannedSets: 1 });
+    expect(completed!.sets).toEqual([set]);
+    expect(next).toMatchObject({
+      exercise: { id: replacement, exercise_id: DUMBBELL_BENCH, program_item_id: bench.id },
+      sets: [],
+      plannedSets: 2,
+    });
+    expect(following!.exercise.exercise_id).toBe(CURL);
+    expect(getProgramTree(ctx, programId)!.items.find((item) => item.id === bench.id)?.exercise_id)
+      .toBe(BENCH);
+  });
+
+  it('replaces an empty slot and ignores a selection from a stale picker', () => {
+    const session = startFreeSession(ctx);
+    const entry = addFreeExercise(ctx, session.id, BENCH, 3);
+
+    expect(replaceWorkoutExercise(ctx, entry.id, PLANK, entry.updated_at)).toBe(entry.id);
+    expect(replaceWorkoutExercise(ctx, entry.id, CURL, entry.updated_at)).toBeNull();
+    expect(getSession(ctx, session.id)!.exercises).toMatchObject([
+      { exercise: { id: entry.id, exercise_id: PLANK }, plannedSets: 3, sets: [] },
+    ]);
+  });
+
+  it('deletes a program workout slot and its sets only after confirmation', () => {
+    const { id: programId, day1, bench } = program();
+    const session = startSession(ctx, programId, day1.id);
+    const [first] = getSession(ctx, session.id)!.exercises;
+    const original = first!.exercise.id;
+    const set = logSet(ctx, original, { weight_kg: 80, reps: 10 });
+
+    expect(removeWorkoutExercise(ctx, original)).toBe(false);
+    expect(removeWorkoutExercise(ctx, original, { includeSets: true })).toBe(true);
+    expect(getSession(ctx, session.id)!.exercises.some((entry) => entry.exercise.id === original)).toBe(false);
+    expect(ctx.db.select().from(set_logs).all().find((row) => row.id === set.id)?.deleted_at).toBeTruthy();
+    expect(getProgramTree(ctx, programId)!.items.some((item) => item.id === bench.id)).toBe(true);
+  });
+
   it('for this workout only: the program and its plan stay as they were', () => {
     const { id: programId, day1, bench } = program();
     workout(programId, day1.id, { [BENCH]: [80, [12, 12, 12]] });
@@ -491,6 +543,45 @@ describe('summary', () => {
 describe('the queue of unsent rows', () => {
   const serverTakes = (sent: ReturnType<typeof pendingChanges>['sent']) =>
     markPushed(ctx, sent, { accepted: sent.map((row) => row.id), rejected: [], cursor: '0' });
+
+  it('removes a finished workout from history and syncs the deletion', async () => {
+    const { id: programId, day1 } = program();
+    const first = workout(programId, day1.id, { [BENCH]: [80, [12, 11, 10]] });
+    const removed = workout(programId, day1.id, { [BENCH]: [90, [10, 10, 9]] });
+    const active = startFreeSession(ctx);
+    const programState = getProgramState(ctx, programId);
+    const otherDevice = { ...ctx, db: await createTestDb() };
+    const pull = (changes: ReturnType<typeof pendingChanges>['changes']) =>
+      applyPulled(otherDevice, SyncPullResponseSchema.parse({ changes, cursor: '0', has_more: false }).changes);
+    const initial = pendingChanges(ctx);
+    pull(initial.changes);
+    expect(listWorkoutTotals(otherDevice).map(({ session }) => session.id)).toEqual([removed, first]);
+    serverTakes(initial.sent);
+
+    deleteWorkout(ctx, active.id);
+    deleteWorkout(ctx, removed);
+    const deletion = pendingChanges(ctx).changes;
+    expect(deletion).toEqual([
+      {
+        table: 'sessions',
+        op: 'upsert',
+        row: expect.objectContaining({ id: removed, deleted_at: expect.any(String) }),
+      },
+    ]);
+    deleteWorkout(ctx, removed);
+    expect(pendingChanges(ctx).changes).toEqual(deletion);
+
+    expect(sessionSummary(ctx, removed)).toBeNull();
+    expect(activeSession(ctx)?.id).toBe(active.id);
+    expect(getProgramState(ctx, programId)).toEqual(programState);
+    pull(deletion);
+
+    for (const device of [ctx, otherDevice]) {
+      expect(listWorkoutTotals(device).map(({ session }) => session.id)).toEqual([first]);
+      expect(finishedWorkoutTimes(device)).toHaveLength(1);
+      expect(exerciseProgress(device, BENCH).map(({ weight_kg }) => weight_kg)).toEqual([80]);
+    }
+  });
 
   it('queues every row a workout writes, with no network at all', () => {
     const { id: programId, day1 } = program();

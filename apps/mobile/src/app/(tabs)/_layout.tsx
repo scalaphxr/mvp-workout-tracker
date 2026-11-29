@@ -1,6 +1,7 @@
 import { Tabs } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import type { ColorValue } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
 
 import { GraffitiIcon, type GraffitiIconName } from '@/components/graffiti-icon';
 import { FloatingTabBar } from '@/components/tab-bar';
@@ -13,13 +14,14 @@ function icon(name: GraffitiIconName) {
 
 export default function TabsLayout() {
   const { t } = useTranslation();
+  const reduceMotion = useReducedMotion();
 
   return (
     // Every tab draws its own large title, the way the system apps do.
     <Tabs
       backBehavior="history"
       tabBar={(props) => <FloatingTabBar {...props} />}
-      screenOptions={{ headerShown: false }}>
+      screenOptions={{ headerShown: false, animation: reduceMotion ? 'none' : 'fade' }}>
       <Tabs.Screen
         name="index"
         options={{ title: t('tabs.home'), tabBarIcon: icon('home') }}
@@ -30,7 +32,7 @@ export default function TabsLayout() {
       />
       <Tabs.Screen
         name="exercises"
-        options={{ title: t('tabs.exercises'), tabBarIcon: icon('workout') }}
+        options={{ title: t('stitch.libraryTab'), tabBarIcon: icon('workout') }}
       />
       <Tabs.Screen
         name="progress"

@@ -10,6 +10,9 @@ export const ERROR_CODES = [
   'invalid_refresh_token',
   'invalid_share_code',
   'not_found',
+  'food_ai_unavailable',
+  'food_ai_failed',
+  'food_media_size',
   'internal',
 ] as const;
 

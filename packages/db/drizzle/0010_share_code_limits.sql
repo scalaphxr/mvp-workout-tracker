@@ -1,0 +1,1 @@
+ALTER TABLE "program_shares" ADD COLUMN "max_uses" integer;

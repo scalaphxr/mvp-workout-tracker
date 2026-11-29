@@ -3,23 +3,27 @@ import type { BottomTabBarProps } from 'expo-router/tabs';
 import { useTranslation } from 'react-i18next';
 import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
-import { MaxContentWidth, Radius, Spacing } from '@/constants/theme';
+import { MaxContentWidth, Radius, Spacing, Typeface } from '@/constants/theme';
 import { activeSession, nextWorkout, startFreeSession, startSession } from '@/data/sessions';
 import { useTheme } from '@/hooks/use-theme';
 import { mutate, useActiveProgram, useLocalAlways } from '@/lib/local';
+import { useRestTimer } from '@/lib/rest-timer';
 
+import { EntranceView } from './entrance';
 import { GraffitiIcon } from './graffiti-icon';
 import { AccentGradient } from './gradients';
+import { RestTimer } from './rest-timer';
 import { ThemedText } from './themed-text';
 
 export function FloatingTabBar({ state, descriptors, emitter, navigateToTab, insets }: BottomTabBarProps) {
   const theme = useTheme();
   const { width } = useWindowDimensions();
   const color = theme.accent;
+  const resting = useRestTimer((state) => state.endsAt !== null);
 
   return (
-    <View pointerEvents="box-none" style={styles.bar}>
-      {state.routes[state.index]?.name === 'index' && <HomeActions />}
+    <EntranceView screen pointerEvents="box-none" style={styles.bar}>
+      {resting ? <TabRestTimer /> : state.routes[state.index]?.name === 'index' && <HomeActions />}
       <View
         style={[
           styles.surface,
@@ -62,6 +66,18 @@ export function FloatingTabBar({ state, descriptors, emitter, navigateToTab, ins
           })}
         </View>
       </View>
+    </EntranceView>
+  );
+}
+
+function TabRestTimer() {
+  const router = useRouter();
+  const session = useLocalAlways(activeSession);
+  return (
+    <View pointerEvents="box-none" style={styles.actionInset}>
+      <RestTimer
+        onResume={session ? () => router.navigate({ pathname: '/workout/[id]', params: { id: session.id } }) : undefined}
+      />
     </View>
   );
 }
@@ -86,7 +102,7 @@ function HomeActions() {
   const workoutTitle = t(running ? 'today.resumeWorkout' : 'today.start');
   const foodTitle = t('food.record');
   return (
-    <View pointerEvents="box-none" style={styles.actionInset}>
+    <EntranceView pointerEvents="box-none" style={styles.actionInset}>
       <View style={[styles.actions, { backgroundColor: theme.action }]}>
         <AccentGradient />
         <Pressable
@@ -111,7 +127,7 @@ function HomeActions() {
           </ThemedText>
         </Pressable>
       </View>
-    </View>
+    </EntranceView>
   );
 }
 
@@ -186,13 +202,14 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 12,
     lineHeight: 16,
-    fontWeight: 500,
+    fontFamily: Typeface.displayMedium,
+    textTransform: 'uppercase',
   },
   compactLabel: {
     fontSize: 11,
   },
   chosen: {
-    fontWeight: 700,
+    fontFamily: Typeface.display,
   },
   pressed: {
     opacity: 0.6,

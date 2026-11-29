@@ -14,7 +14,7 @@ import { Chip } from '@/components/chip';
 import { EmptyState } from '@/components/empty-state';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { ConfirmButton, Group, Screen } from '@/components/ui';
+import { CardLabel, ConfirmButton, Group, Panel, ProgressTrack, Screen, Stepper } from '@/components/ui';
 import { Radius, Spacing } from '@/constants/theme';
 import { getProgramTree, updateProgram } from '@/data/programs';
 import { useLocale } from '@/hooks/use-locale';
@@ -24,9 +24,10 @@ import { mutate, useLocal } from '@/lib/local';
 import { syncNow } from '@/lib/sync';
 
 const EXPIRY_OPTIONS = [
-  { days: null, label: 'share.forever' },
+  { days: 1, label: 'stitch.shareDay' },
   { days: 7, label: 'share.days7' },
   { days: 30, label: 'share.days30' },
+  { days: null, label: 'share.forever' },
 ] as const;
 
 const errorKey = (error: unknown) =>
@@ -41,7 +42,8 @@ export default function ShareProgramScreen() {
   const queryClient = useQueryClient();
   const signedIn = useAuthStore((state) => state.session !== null);
   const tree = useLocal((ctx) => getProgramTree(ctx, id), [id]);
-  const [expiry, setExpiry] = useState<7 | 30 | null>(null);
+  const [expiry, setExpiry] = useState<1 | 7 | 30 | null>(7);
+  const [limit, setLimit] = useState<number | null>(10);
 
   const queryKey = ['share-codes', id];
   // The server shares what it has: the program is sent there first, in its current state.
@@ -59,7 +61,7 @@ export default function ShareProgramScreen() {
     mutationFn: async () => {
       mutate((ctx) => updateProgram(ctx, id, { visibility: 'code' }));
       await sendProgram();
-      return api.createShareCode(id, expiry);
+      return api.createShareCode(id, expiry, limit);
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey }),
   });
@@ -71,13 +73,24 @@ export default function ShareProgramScreen() {
   if (!tree) {
     return <EmptyState title={t('program.notFoundTitle')} text={t('program.notFoundText')} />;
   }
+  const overview = (
+    <Panel>
+      <CardLabel icon="clipboard-outline" title={t('screenHeader.program')} />
+      <ThemedText type="largeTitle">{tree.program.title}</ThemedText>
+      <ThemedText type="small" themeColor="textSecondary">
+        {t('programs.days', { count: tree.days.filter((day) => day.kind === 'regular').length })}
+        {' · '}{t('programs.exercises', { count: tree.items.length })}
+      </ThemedText>
+    </Panel>
+  );
   if (!signedIn) {
     return (
       <Screen>
-        <Group>
+        {overview}
+        <Panel>
           <ThemedText style={styles.title}>{t('share.signInTitle')}</ThemedText>
           <ThemedText themeColor="textSecondary">{t('share.signInText')}</ThemedText>
-        </Group>
+        </Panel>
         <Button title={t('share.signIn')} onPress={() => router.push('/sign-in')} />
       </Screen>
     );
@@ -87,28 +100,7 @@ export default function ShareProgramScreen() {
 
   return (
     <Screen>
-      <ThemedText themeColor="textSecondary">{t('share.intro')}</ThemedText>
-
-      <Group title={t('share.expiry')}>
-        <View style={styles.chips}>
-          {EXPIRY_OPTIONS.map(({ days, label }) => (
-            <Chip
-              key={label}
-              label={t(label)}
-              selected={expiry === days}
-              onPress={() => setExpiry(days)}
-            />
-          ))}
-        </View>
-        <Button title={t('share.create')} loading={create.isPending} onPress={() => create.mutate()} />
-      </Group>
-
-      {failure && (
-        <ThemedText type="small" themeColor="danger" accessibilityRole="alert">
-          {t(errorKey(failure))}
-        </ThemedText>
-      )}
-
+      {overview}
       <Group title={t('share.codes')}>
         {codes.isPending ? (
           <ActivityIndicator />
@@ -125,6 +117,32 @@ export default function ShareProgramScreen() {
           <ThemedText themeColor="textSecondary">{t('share.noCodes')}</ThemedText>
         )}
       </Group>
+
+      <Panel title={t('share.expiry')}>
+        <ThemedText type="small" themeColor="textSecondary">{t('share.intro')}</ThemedText>
+        <View style={styles.chips}>
+          {EXPIRY_OPTIONS.map(({ days, label }) => (
+            <Chip
+              key={label}
+              label={t(label)}
+              selected={expiry === days}
+              onPress={() => setExpiry(days)}
+            />
+          ))}
+        </View>
+        <Stepper label={t('stitch.shareLimit')} value={limit ?? 0}
+          text={limit === null ? t('stitch.unlimitedUses') : undefined} min={0} max={1000}
+          onChange={(value) => setLimit(value || null)}
+          typed={{ value: limit ?? 0, apply: (value) => setLimit(Math.min(1000, Math.max(0, Math.round(value))) || null) }} />
+        <Button title={t('share.create')} loading={create.isPending} onPress={() => create.mutate()} />
+      </Panel>
+
+      {failure && (
+        <ThemedText type="small" themeColor="danger" accessibilityRole="alert">
+          {t(errorKey(failure))}
+        </ThemedText>
+      )}
+
     </Screen>
   );
 }
@@ -141,19 +159,37 @@ function CodeCard({
   const { t } = useTranslation();
   const locale = useLocale();
   const [copied, setCopied] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   const shown = formatShareCode(code.code);
+  const exhausted = code.max_uses != null && code.uses_count >= code.max_uses;
   // Opens the "program by code" screen of the app with the code filled in.
   const link = createURL('/code', { queryParams: { code: shown } });
 
   const copy = async () => {
-    await setStringAsync(shown);
-    setCopied(true);
+    setFailed(false);
+    try {
+      if (!(await setStringAsync(shown))) throw new Error('Clipboard write failed');
+      setCopied(true);
+    } catch {
+      setFailed(true);
+    }
+  };
+  const share = async () => {
+    setFailed(false);
+    try {
+      await Share.share({ message: t('share.message', { title: programTitle, code: shown, link }) });
+    } catch {
+      setFailed(true);
+    }
   };
 
   return (
     <ThemedView type="backgroundElement" style={styles.card}>
-      <ThemedText style={styles.code} selectable>
+      <View style={styles.qr} accessible accessibilityRole="image" accessibilityLabel={t('share.qrLabel')}>
+        <QRCode value={link} size={176} />
+      </View>
+      <ThemedText type="metric" themeColor="accent" style={styles.code} selectable>
         {shown}
       </ThemedText>
       <ThemedText type="small" themeColor="textSecondary">
@@ -166,25 +202,25 @@ function CodeCard({
           : t('share.noExpiry')}
         {code.uses_count > 0 && `\n${t('share.used', { count: code.uses_count })}`}
       </ThemedText>
-
-      <View style={styles.qr} accessible accessibilityRole="image" accessibilityLabel={t('share.qrLabel')}>
-        <QRCode value={link} size={176} />
-      </View>
+      {code.max_uses != null && <>
+        <ThemedText type="smallBold">{t('stitch.shareUses', { used: code.uses_count, total: code.max_uses })}</ThemedText>
+        <ProgressTrack label={t('stitch.shareLimit')} value={code.uses_count / code.max_uses * 100} />
+      </>}
 
       <View style={styles.actions}>
         <Button
           variant="secondary"
           title={copied ? t('share.copied') : t('share.copy')}
           onPress={copy}
+          disabled={exhausted}
         />
         <Button
-          variant="secondary"
           title={t('share.send')}
-          onPress={() =>
-            Share.share({ message: t('share.message', { title: programTitle, code: shown, link }) })
-          }
+          onPress={share}
+          disabled={exhausted}
         />
         <ConfirmButton title={t('share.revoke')} onConfirm={onRevoke} />
+        {failed && <ThemedText themeColor="danger" accessibilityRole="alert">{t('stitch.shareFailed')}</ThemedText>}
       </View>
     </ThemedView>
   );
@@ -211,6 +247,7 @@ const styles = StyleSheet.create({
     lineHeight: 40,
     fontWeight: 700,
     letterSpacing: 2,
+    textAlign: 'center',
   },
   qr: {
     // A QR code needs a white field around it to be read, in the dark theme too.

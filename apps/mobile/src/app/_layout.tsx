@@ -6,18 +6,22 @@ import {
 } from '@expo-google-fonts/onest';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { useFonts } from 'expo-font';
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { DarkTheme, DefaultTheme, type NativeStackHeaderProps, Stack, ThemeProvider, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
 
 import { EmptyState } from '@/components/empty-state';
+import { ScreenHeader } from '@/components/screen-header';
 import { Colors, Typeface } from '@/constants/theme';
+import { listCustomExercises } from '@/data/custom-exercises';
+import { WorkoutImportDriver } from '@/dev/workout-import-driver';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import i18n from '@/i18n';
 import { useAuthStore } from '@/lib/auth-store';
-import { syncCatalog, useCatalog } from '@/lib/catalog';
+import { setCustomExercises, syncCatalog, useCatalog } from '@/lib/catalog';
 import { dataReady } from '@/lib/db';
 import { ensureDefaultGym } from '@/lib/gym';
 import { useReminderDriver } from '@/lib/reminders';
@@ -69,10 +73,22 @@ const navigationThemes = {
   },
 };
 
-const darkHeader = {
-  headerStyle: { backgroundColor: Colors.dark.background },
-  headerTintColor: Colors.dark.text,
-};
+function StackHeader({ navigation, options, route, back }: NativeStackHeaderProps) {
+  const router = useRouter();
+  const showProfile = route.name !== 'exercise/[id]' &&
+    route.name !== 'workout/replace/[id]' && route.name !== 'dev-import' &&
+    route.name !== 'help' && route.name !== 'reminders';
+  const showHelp = ['sign-in', 'questionnaire', 'import-text', 'code', 'support'].includes(route.name);
+  return (
+    <ScreenHeader
+      title={options.title ?? ''}
+      onBack={back ? () => navigation.goBack() : () => router.replace('/')}
+      safeTop={Platform.OS !== 'ios' || options.presentation !== 'modal'}
+      showProfile={showProfile}
+      showHelp={showHelp}
+    />
+  );
+}
 
 /**
  * Sync runs in the background and never blocks a screen: at launch, after signing in, and
@@ -105,17 +121,16 @@ function useDatabase(): 'opening' | 'ready' | 'failed' {
 
   useEffect(() => {
     let mounted = true;
-    dataReady.then(
-      (ctx) => {
-        ensureDefaultGym(ctx, useCatalog.getState().catalog, i18n.t('gym.defaultName'));
-        loadSyncInfo();
-        if (mounted) setState('ready');
-      },
-      (error: unknown) => {
-        console.error(error);
-        if (mounted) setState('failed');
-      },
-    );
+    void dataReady.then((ctx) => {
+      if (!mounted) return;
+      setCustomExercises(listCustomExercises(ctx));
+      ensureDefaultGym(ctx, useCatalog.getState().catalog, i18n.t('gym.defaultName'));
+      loadSyncInfo();
+      setState('ready');
+    }).catch((error: unknown) => {
+      console.error(error);
+      if (mounted) setState('failed');
+    });
     return () => {
       mounted = false;
     };
@@ -126,6 +141,7 @@ function useDatabase(): 'opening' | 'ready' | 'failed' {
 
 export default function RootLayout() {
   const colorScheme = useColorScheme();
+  const reduceMotion = useReducedMotion();
   const { t } = useTranslation();
   const database = useDatabase();
   // A face that failed to load falls back to the system one: the app still opens.
@@ -147,19 +163,13 @@ export default function RootLayout() {
     <QueryClientProvider client={queryClient}>
       <CatalogSync />
       <SyncDriver />
+      {__DEV__ && <WorkoutImportDriver />}
       <ReminderDriver />
       <ThemeProvider value={colorScheme === 'dark' ? navigationThemes.dark : navigationThemes.light}>
-        {/*
-          Without the minimal mode a back button is labelled with the route name, "(tabs)".
-          On iOS 26 headers are see-through glass with the content running under them; ours keep
-          the screen's colour instead, so no screen has to make room for the header itself.
-        */}
         <Stack
           screenOptions={{
-            headerBackButtonDisplayMode: 'minimal',
-            headerShadowVisible: false,
-            headerTransparent: false,
-            headerTitleStyle: { fontFamily: Typeface.displayMedium, fontWeight: 'normal' },
+            animation: reduceMotion ? 'none' : undefined,
+            header: (props) => <StackHeader {...props} />,
           }}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="onboarding" options={{ headerShown: false, gestureEnabled: false }} />
@@ -174,19 +184,20 @@ export default function RootLayout() {
           {/* The name of the exercise is the heading of the screen itself. */}
           <Stack.Screen name="exercise/[id]" options={{ title: '' }} />
           <Stack.Screen name="exercise-picker" options={{ title: t('picker.title') }} />
+          <Stack.Screen name="custom-exercise" options={{ title: t('customExercise.title') }} />
           <Stack.Screen name="gym/index" options={{ title: t('gym.title') }} />
-          <Stack.Screen name="gym/[id]" options={{ title: '' }} />
-          <Stack.Screen name="program/[id]" options={{ title: '' }} />
-          <Stack.Screen name="program/item/[id]" options={{ title: '' }} />
+          <Stack.Screen name="gym/[id]" options={{ title: t('screenHeader.gymSettings') }} />
+          <Stack.Screen name="program/[id]" options={{ title: t('screenHeader.program') }} />
+          <Stack.Screen name="program/item/[id]" options={{ title: t('screenHeader.exerciseSettings') }} />
           <Stack.Screen name="program/replace/[id]" options={{ title: t('replace.title') }} />
           <Stack.Screen name="program/share/[id]" options={{ title: t('share.title') }} />
           <Stack.Screen name="code" options={{ title: t('code.title') }} />
-          <Stack.Screen name="workout/[id]" options={{ title: '' }} />
+          <Stack.Screen name="workout/[id]" options={{ headerShown: false }} />
           <Stack.Screen
             name="workout/replace/[id]"
-            options={{ title: t('busy.title') }}
+            options={{ title: t('workout.replaceAction') }}
           />
-          <Stack.Screen name="workout/summary/[id]" options={{ title: '' }} />
+          <Stack.Screen name="workout/summary/[id]" options={{ title: t('summary.title') }} />
           <Stack.Screen name="report" options={{ title: t('report.title') }} />
           <Stack.Screen name="questionnaire" options={{ title: t('questionnaire.title') }} />
           <Stack.Screen name="focus/index" options={{ title: t('focus.title') }} />
@@ -197,9 +208,12 @@ export default function RootLayout() {
           <Stack.Screen name="food" options={{ title: t('food.title') }} />
           <Stack.Screen name="week/[date]" options={{ title: t('week.title') }} />
           <Stack.Screen name="support" options={{ title: t('support.title') }} />
+          <Stack.Screen name="help" options={{ title: t('stitch.help') }} />
+          <Stack.Screen name="reminders" options={{ title: t('stitch.notifications') }} />
+          <Stack.Screen name="dev-import" options={{ title: 'Импорт тренировок' }} />
           <Stack.Screen name="interval/index" options={{ title: t('interval.title') }} />
           <Stack.Screen name="interval/preset" options={{ title: '' }} />
-          <Stack.Screen name="interval/run" options={{ title: t('interval.title'), ...darkHeader }} />
+          <Stack.Screen name="interval/run" options={{ title: t('screenHeader.timerRun') }} />
         </Stack>
         <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />
       </ThemeProvider>

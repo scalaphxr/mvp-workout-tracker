@@ -3,7 +3,7 @@ import { consecutiveWorkoutWeeks } from '@mvp/domain';
 import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
   Easing, type SharedValue, useAnimatedStyle, useDerivedValue, useSharedValue, withTiming,
@@ -12,11 +12,15 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
 
 import { DayCounters } from '@/components/day-counters';
+import { EntranceView } from '@/components/entrance';
 import { ScreenGlow } from '@/components/gradients';
+import { HomeFood } from '@/components/home-food';
 import { MorningWeightRow } from '@/components/morning-weight-row';
 import { ProgramWeekCard } from '@/components/program-week-card';
+import { ScreenHeader } from '@/components/screen-header';
+import { Card, LinkRow } from '@/components/ui';
 import { WeekStrip } from '@/components/week-strip';
-import { MaxContentWidth, Spacing } from '@/constants/theme';
+import { FloatingTabBarAddonSpace, FloatingTabBarSpace, MaxContentWidth, Radius, Spacing } from '@/constants/theme';
 import { workoutCalendarDays } from '@/data/history';
 import { getProgram, listPrograms } from '@/data/programs';
 import { lastFinishedSession } from '@/data/sessions';
@@ -108,8 +112,9 @@ function DayPager() {
   });
 
   return (
-    <View style={[styles.fill, { backgroundColor: theme.background, paddingTop: insets.top }]}>
+    <EntranceView screen style={[styles.fill, { backgroundColor: theme.background }]}>
       <ScreenGlow />
+      <ScreenHeader title={t('tabs.home')} showReminders />
       <View style={[styles.header, {
         paddingLeft: insets.left + Spacing.three,
         paddingRight: insets.right + Spacing.three,
@@ -135,7 +140,7 @@ function DayPager() {
           </Pressable>
         </View>
       </View>
-      <GestureDetector gesture={swipe}>
+      <GestureDetector gesture={swipe} touchAction="pan-y">
         <View collapsable={false} style={styles.viewport}>
           {[-2, -1, 0, 1, 2].map((offset) => (
             <DayPage
@@ -152,7 +157,7 @@ function DayPager() {
           ))}
         </View>
       </GestureDetector>
-    </View>
+    </EntranceView>
   );
 }
 
@@ -161,6 +166,9 @@ function DayPage({ day, offset, position, width, program, workouts, streak, toda
   program: ReturnType<typeof getProgram>; workouts: ReadonlySet<string>; streak: number;
   todayDate: string;
 }) {
+  const { t } = useTranslation();
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
   const selectedDate = dateFromCalendarDay(day);
   const date = toLocalDate(selectedDate);
   const slide = useAnimatedStyle(() => ({
@@ -174,7 +182,7 @@ function DayPage({ day, offset, position, width, program, workouts, streak, toda
       importantForAccessibility={offset === 0 ? 'auto' : 'no-hide-descendants'}
       style={[StyleSheet.absoluteFill, slide]}>
       {Math.abs(offset) <= 1 && (
-        <>
+        <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + FloatingTabBarSpace + FloatingTabBarAddonSpace }}>
           <DayCounters date={date} />
           <ProgramWeekCard
             program={program}
@@ -184,8 +192,16 @@ function DayPage({ day, offset, position, width, program, workouts, streak, toda
             streak={streak}
             interactive={offset === 0}
           />
+          {date <= todayDate && <HomeFood date={date} interactive={offset === 0} />}
           {offset === 0 && date <= todayDate && <MorningWeightRow date={date} />}
-        </>
+          {offset === 0 && (
+            <View style={[styles.shortcuts, { paddingLeft: insets.left + Spacing.three, paddingRight: insets.right + Spacing.three }]}>
+              <Card>
+                <LinkRow icon="timer-outline" title={t('interval.title')} onPress={() => router.push('/interval')} />
+              </Card>
+            </View>
+          )}
+        </ScrollView>
       )}
     </Animated.View>
   );
@@ -194,8 +210,9 @@ function DayPage({ day, offset, position, width, program, workouts, streak, toda
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   header: { width: '100%', maxWidth: MaxContentWidth, alignSelf: 'center', zIndex: 1 },
-  toolbar: { flexDirection: 'row', gap: Spacing.half, borderWidth: 1, borderRadius: 16, padding: Spacing.half },
+  toolbar: { flexDirection: 'row', gap: Spacing.half, borderWidth: 1, borderRadius: Radius.field, padding: Spacing.half },
   calendarButton: { width: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', zIndex: 1 },
   pressed: { opacity: 0.68 },
   viewport: { flex: 1, overflow: 'hidden' },
+  shortcuts: { width: '100%', maxWidth: MaxContentWidth, alignSelf: 'center', marginTop: Spacing.three },
 });

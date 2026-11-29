@@ -1,23 +1,25 @@
+import Slider from '@react-native-community/slider';
 import { hasFeature, setsByMuscleGroup } from '@mvp/domain';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Image, StyleSheet, View } from 'react-native';
+import { Image, Modal, ScrollView, StyleSheet, View } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/button';
-import { Chip } from '@/components/chip';
 import { EmptyState } from '@/components/empty-state';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Group, Screen, TextField } from '@/components/ui';
+import { Card, CardLabel, ConfirmButton, Group, LinkRow, Panel, Screen, ScreenActions, TextField } from '@/components/ui';
 import { Pictures } from '@/constants/pictures';
-import { Radius, Spacing } from '@/constants/theme';
+import { MaxContentWidth, Radius, Spacing } from '@/constants/theme';
+import { deleteWorkout, updateWorkoutDetails } from '@/data/history';
+import { getProgramTree } from '@/data/programs';
 import {
   resolveIncrease,
   resolveReduction,
   saveSessionAsProgram,
   sessionSummary,
-  setWellbeing,
   startDeload,
 } from '@/data/sessions';
 import { useLocale } from '@/hooks/use-locale';
@@ -30,8 +32,6 @@ import { syncNow } from '@/lib/sync';
 import { useUnits, useWeightFormat } from '@/lib/units';
 import { explainPlan } from '@/lib/workout';
 
-const WELLBEING = [1, 2, 3, 4, 5] as const;
-
 /** What a workout came to: volume, records, and the plan for next time with its reasons. */
 export default function WorkoutSummaryScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -42,14 +42,25 @@ export default function WorkoutSummaryScreen() {
   const units = useUnits();
   const kg = useWeightFormat();
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const summary = useLocal((ctx) => sessionSummary(ctx, id), [id]);
+  const programIdForSummary = summary?.session.program_id;
+  const dayIdForSummary = summary?.session.program_day_id;
+  const title = useLocal((ctx) => {
+    const tree = programIdForSummary ? getProgramTree(ctx, programIdForSummary) : null;
+    return tree?.days.find((day) => day.id === dayIdForSummary)?.title ?? tree?.program.title;
+  }, [programIdForSummary, dayIdForSummary]);
   const [deloadAccepted, setDeloadAccepted] = useState(false);
+  const [actionsOpen, setActionsOpen] = useState(false);
+  const [editor, setEditor] = useState<'note' | 'program' | null>(null);
+  const [footerHeight, setFooterHeight] = useState(0);
 
   if (!summary) {
     return <EmptyState title={t('workout.notFoundTitle')} text={t('workout.notFoundText')} />;
   }
   const { session } = summary;
   const { program_id: programId } = session;
+  const canSaveProgram = summary.exercises.some(({ exercise, sets }) => exerciseById.has(exercise.exercise_id) && sets.length > 0);
   const name = (exerciseId: string) =>
     exerciseById.get(exerciseId)?.translations[locale].name ?? t('program.unknownExercise');
   /** Answers of the user change rows that have to reach the server too. */
@@ -93,14 +104,90 @@ export default function WorkoutSummaryScreen() {
       sets.length > 0 && exerciseById.get(exercise.exercise_id)?.tracking === 'distance_time',
   );
 
+  const footer = (
+    <View
+      pointerEvents="box-none"
+      onLayout={({ nativeEvent }) => setFooterHeight(nativeEvent.layout.height)}
+      style={[
+        styles.footer,
+        {
+          paddingLeft: Math.max(insets.left, Spacing.three),
+          paddingRight: Math.max(insets.right, Spacing.three),
+          paddingBottom: Math.max(insets.bottom, Spacing.three),
+        },
+      ]}>
+      <View pointerEvents="box-none" style={styles.footerContent}>
+        {actionsOpen && (
+          <ScrollView style={styles.actions} keyboardShouldPersistTaps="handled">
+            <Card>
+              <LinkRow
+                icon="share-social-outline"
+                title={t('report.share')}
+                onPress={() => {
+                  setActionsOpen(false);
+                  router.push({ pathname: '/report', params: { kind: 'session', id: session.id } });
+                }}
+              />
+              {session.status === 'finished' && (
+                <>
+                  <LinkRow icon="create-outline" title={t(session.notes ? 'stitch.editWorkoutNote' : 'stitch.addWorkoutNote')}
+                    onPress={() => { setActionsOpen(false); setEditor('note'); }} />
+                  {canSaveProgram && <LinkRow icon="list-outline" title={t('summary.saveTitle')}
+                    onPress={() => { setActionsOpen(false); setEditor('program'); }} />}
+                  <ConfirmButton
+                    title={t('summary.deleteWorkout')}
+                    onConfirm={() => {
+                      change((ctx) => deleteWorkout(ctx, session.id));
+                      if (router.canGoBack()) router.back();
+                      else router.replace('/');
+                    }}
+                  />
+                </>
+              )}
+            </Card>
+          </ScrollView>
+        )}
+        <View pointerEvents="box-none" style={styles.controls}>
+          <Button
+            compact
+            title={t('summary.actions')}
+            aria-expanded={actionsOpen}
+            onPress={() => setActionsOpen((open) => !open)}
+          />
+          <View style={styles.mainAction}>
+            <Button compact title={t('stitch.done')} onPress={() => router.dismissTo('/')} />
+          </View>
+        </View>
+        {session.status === 'finished' && (
+          <View style={[styles.wellbeing, { backgroundColor: theme.backgroundElement }]}>
+            <View style={styles.wellbeingTitle}>
+              <ThemedText type="small" style={styles.wellbeingLabel}>{t('stitch.wellbeing')}</ThemedText>
+              <ThemedText type="smallBold" themeColor="accent">{session.wellbeing ?? '—'}</ThemedText>
+            </View>
+            <Slider accessibilityLabel={t('stitch.wellbeing')} minimumValue={1} maximumValue={5} step={1}
+              value={session.wellbeing ?? 3} minimumTrackTintColor={theme.accent}
+              maximumTrackTintColor={theme.backgroundSelected} thumbTintColor={theme.accent}
+              onSlidingComplete={(wellbeing) => change((ctx) => updateWorkoutDetails(ctx, session.id, { wellbeing }))}
+              style={styles.slider} />
+          </View>
+        )}
+      </View>
+    </View>
+  );
+
   return (
-    <Screen>
-      <ThemedText type="subtitle">{t('summary.title')}</ThemedText>
+    <Screen footer={footer}>
+      <Panel>
+        <CardLabel icon="checkmark-circle-outline" title={t('stitch.sessionCompleted')} color={theme.accent} />
+        <ThemedText type="largeTitle" accessibilityRole="header">{t('stitch.wellDone')}</ThemedText>
+        <ThemedText themeColor="textSecondary">{title ?? t('workout.freeTitle')}</ThemedText>
+      </Panel>
+      {!!session.notes && <Panel title={t('stitch.workoutNote')}><ThemedText>{session.notes}</ThemedText></Panel>}
 
       <View style={styles.totals}>
         {/* A workout of cardio alone has no volume to speak of. */}
         {summary.volumeKg > 0 && (
-          <Total label={t('summary.volume')} value={kg(Math.round(summary.volumeKg))} large />
+          <Total label={t('summary.volume')} value={kg(Math.round(summary.volumeKg))} />
         )}
         <Total label={t('summary.duration')} value={formatDuration(t, summary.durationSec)} />
         <Total
@@ -113,6 +200,14 @@ export default function WorkoutSummaryScreen() {
       {muscles.length > 0 && (
         <Group title={t('summary.muscles')}>
           <ThemedView type="backgroundElement" style={styles.card}>
+            <View style={styles.muscleTrack} aria-hidden>
+              {muscles.map((group, index) => (
+                <View key={group.category} style={{
+                  flex: group.sets,
+                  backgroundColor: [theme.accent, theme.activityInk, theme.highlight][index % 3],
+                }} />
+              ))}
+            </View>
             {muscles.map((group) => {
               const detail = group.muscles.filter((muscle) => muscle.code !== group.category);
               return (
@@ -136,7 +231,7 @@ export default function WorkoutSummaryScreen() {
       )}
 
       {records.length > 0 && (
-        <ThemedView type="backgroundElement" style={styles.records}>
+        <View style={[styles.records, { backgroundColor: theme.highlightSoft }]}>
           <View style={styles.recordsHeader}>
             <Image source={Pictures.trophy} style={styles.trophy} accessibilityIgnoresInvertColors />
             <View style={styles.recordsHeading}>
@@ -152,7 +247,17 @@ export default function WorkoutSummaryScreen() {
               <ThemedText style={styles.recordText}>{record}</ThemedText>
             </View>
           ))}
-        </ThemedView>
+        </View>
+      )}
+
+      {summary.exercises.some(({ sets }) => sets.length > 0) && (
+        <Panel title={t('tabs.exercises')}>
+          {summary.exercises.filter(({ sets }) => sets.length > 0).map(({ exercise, sets }) => (
+            <LinkRow key={exercise.id} icon="barbell-outline" title={name(exercise.exercise_id)}
+              subtitle={t('summary.sets', { count: sets.length })}
+              onPress={() => router.push({ pathname: '/exercise/[id]', params: { id: exercise.exercise_id } })} />
+          ))}
+        </Panel>
       )}
 
       {cardio.length > 0 && (
@@ -232,39 +337,40 @@ export default function WorkoutSummaryScreen() {
       )}
       {deloadAccepted && <ThemedText themeColor="textSecondary">{t('summary.deloadAccepted')}</ThemedText>}
 
-      {programId === null && summary.exercises.some((entry) => entry.sets.length > 0) && (
-        <SaveAsProgram sessionId={session.id} startedAt={session.started_at} />
+      <View style={{ height: footerHeight }} />
+      {editor && (
+        <Modal presentationStyle="formSheet" animationType="slide" onRequestClose={() => setEditor(null)}>
+          <SafeAreaView edges={['top']} style={[styles.editorScreen, { backgroundColor: theme.background }]}>
+            <Screen footer={<ScreenActions>
+              <Button compact variant="secondary" title={t('common.cancel')} onPress={() => setEditor(null)} />
+            </ScreenActions>}>
+              {editor === 'program' ? <SaveAsProgram sessionId={session.id} startedAt={session.started_at}
+                onOpen={() => setEditor(null)} /> : <NoteEditor initial={session.notes} onSave={(notes) => {
+                  change((ctx) => updateWorkoutDetails(ctx, session.id, { notes }));
+                  setEditor(null);
+                }} />}
+            </Screen>
+          </SafeAreaView>
+        </Modal>
       )}
-
-      <Group title={t('summary.wellbeing')}>
-        <View style={styles.chips}>
-          {WELLBEING.map((value) => (
-            <Chip
-              key={value}
-              label={formatNumber(value, locale)}
-              selected={session.wellbeing === value}
-              onPress={() =>
-                change((ctx) => setWellbeing(ctx, session.id, session.wellbeing === value ? null : value))
-              }
-            />
-          ))}
-        </View>
-      </Group>
-
-      <View style={styles.choice}>
-        <Button
-          variant="secondary"
-          title={t('report.open')}
-          onPress={() => router.push({ pathname: '/report', params: { kind: 'session', id: session.id } })}
-        />
-        <Button title={t('summary.close')} onPress={() => router.dismissTo('/')} />
-      </View>
     </Screen>
   );
 }
 
+function NoteEditor({ initial, onSave }: Readonly<{ initial: string; onSave: (notes: string) => void }>) {
+  const { t } = useTranslation();
+  const [notes, setNotes] = useState(initial);
+  return (
+    <Panel title={t('stitch.workoutNote')}>
+      <TextField label={t('stitch.workoutNote')} value={notes} onChangeText={setNotes}
+        maxLength={2000} multiline autoFocus style={styles.noteInput} />
+      <Button title={t('stitch.saveWorkoutNote')} disabled={notes.trim() === initial} onPress={() => onSave(notes.trim())} />
+    </Panel>
+  );
+}
+
 /** The offer to turn a workout without a program into a program of one day. */
-function SaveAsProgram({ sessionId, startedAt }: { sessionId: string; startedAt: string }) {
+function SaveAsProgram({ sessionId, startedAt, onOpen }: { sessionId: string; startedAt: string; onOpen: () => void }) {
   const { t } = useTranslation();
   const locale = useLocale();
   const router = useRouter();
@@ -283,6 +389,7 @@ function SaveAsProgram({ sessionId, startedAt }: { sessionId: string; startedAt:
       saveSessionAsProgram(ctx, sessionId, {
         title: title.trim(),
         dayTitle: t('programs.dayTitle', { number: 1 }),
+        allowPlanned: true,
         params: (exerciseId) => {
           const exercise = exerciseById.get(exerciseId);
           return exercise ? itemDefaults(exercise, null) : null;
@@ -302,7 +409,10 @@ function SaveAsProgram({ sessionId, startedAt }: { sessionId: string; startedAt:
         <Button
           variant="secondary"
           title={t('summary.openProgram')}
-          onPress={() => router.push({ pathname: '/program/[id]', params: { id: savedId } })}
+          onPress={() => {
+            onOpen();
+            router.push({ pathname: '/program/[id]', params: { id: savedId } });
+          }}
         />
       </Group>
     );
@@ -316,13 +426,13 @@ function SaveAsProgram({ sessionId, startedAt }: { sessionId: string; startedAt:
 }
 
 /** One of the totals; the `large` one, the volume, takes a row of its own. */
-function Total({ label, value, note, large }: { label: string; value: string; note?: string; large?: boolean }) {
+function Total({ label, value, note }: { label: string; value: string; note?: string }) {
   return (
-    <ThemedView type="backgroundElement" style={[styles.total, large && styles.totalLarge]}>
+    <ThemedView type="backgroundElement" style={styles.total}>
       <ThemedText type="small" themeColor="textSecondary">
         {label}
       </ThemedText>
-      <ThemedText type="metric" style={!large && styles.totalValue}>
+      <ThemedText type="metric" themeColor="highlight" style={styles.totalValue}>
         {value}
       </ThemedText>
       {note && (
@@ -335,6 +445,31 @@ function Total({ label, value, note, large }: { label: string; value: string; no
 }
 
 const styles = StyleSheet.create({
+  footer: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    zIndex: 1,
+    maxHeight: '60%',
+    paddingTop: Spacing.two,
+  },
+  footerContent: {
+    alignSelf: 'center',
+    width: '100%',
+    maxWidth: MaxContentWidth,
+    flexShrink: 1,
+    gap: Spacing.two,
+  },
+  actions: { flexGrow: 0, flexShrink: 1 },
+  controls: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  mainAction: { flex: 1 },
+  wellbeing: { paddingHorizontal: Spacing.three, paddingTop: Spacing.one, borderRadius: Radius.field },
+  wellbeingTitle: { flexDirection: 'row', justifyContent: 'space-between', gap: Spacing.two },
+  wellbeingLabel: { flex: 1 },
+  slider: { minHeight: 44, width: '100%' },
+  editorScreen: { flex: 1 },
+  noteInput: { minHeight: 120, paddingVertical: Spacing.two, textAlignVertical: 'top' },
   totals: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -342,16 +477,13 @@ const styles = StyleSheet.create({
   },
   total: {
     flexGrow: 1,
-    flexBasis: 120,
-    padding: Spacing.three,
-    borderRadius: Radius.card,
-  },
-  totalLarge: {
-    flexBasis: '100%',
+    flexBasis: 86,
+    padding: Spacing.two,
+    borderRadius: Radius.field,
   },
   totalValue: {
-    fontSize: 28,
-    lineHeight: 34,
+    fontSize: 24,
+    lineHeight: 30,
   },
   records: {
     gap: Spacing.two,
@@ -391,6 +523,7 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
     paddingVertical: Spacing.one,
   },
+  muscleTrack: { height: Spacing.two, flexDirection: 'row', overflow: 'hidden', borderRadius: Radius.pill },
   muscleText: {
     flex: 1,
   },
@@ -410,10 +543,5 @@ const styles = StyleSheet.create({
   choice: {
     gap: Spacing.two,
     marginTop: Spacing.two,
-  },
-  chips: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: Spacing.two,
   },
 });

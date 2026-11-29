@@ -8,7 +8,7 @@ import { Button } from '@/components/button';
 import { Chip } from '@/components/chip';
 import { EmptyState } from '@/components/empty-state';
 import { ThemedText } from '@/components/themed-text';
-import { Card, ConfirmButton, Group, Screen, Stepper, TextField } from '@/components/ui';
+import { CardLabel, ConfirmButton, LinkRow, Panel, Screen, ScreenActions, Stepper, TextField } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import {
   dayItems,
@@ -65,12 +65,18 @@ export default function ProgramItemScreen() {
   const change = (patch: ItemPatch) => mutate((ctx) => updateItem(ctx, item.id, patch));
 
   return (
-    <Screen>
-      <ThemedText style={styles.title}>
-        {exercise ? exercise.translations[locale].name : t('program.unknownExercise')}
-      </ThemedText>
+    <Screen footer={<ScreenActions><Button title={t('stitch.done')} onPress={() => router.back()} /></ScreenActions>}>
+      <Panel>
+        <ThemedText type="largeTitle" accessibilityRole="header">
+          {exercise ? exercise.translations[locale].name : t('program.unknownExercise')}
+        </ThemedText>
+        {exercise && (
+          <LinkRow icon="body-outline" title={t('item.openCard')}
+            onPress={() => router.push({ pathname: '/exercise/[id]', params: { id: exercise.id } })} />
+        )}
+      </Panel>
 
-      <Card>
+      <Panel title={t('stitch.setsAndReps')}>
         {tracking !== 'distance_time' && (
           <Stepper
             label={t('item.sets')}
@@ -108,10 +114,19 @@ export default function ProgramItemScreen() {
             onChange={(rest_sec) => change({ rest_sec })}
           />
         )}
-      </Card>
+        {tracking !== 'distance_time' && (
+          <View style={styles.chips}>
+            {[60, 90, 120, 180].map((rest_sec) => (
+              <Chip key={rest_sec} label={formatDuration(t, rest_sec)} onCard selected={item.rest_sec === rest_sec}
+                onPress={() => change({ rest_sec })} />
+            ))}
+          </View>
+        )}
+      </Panel>
 
       {(tracking === 'weight_reps' || tracking === 'reps') && (
-        <Group title={t('item.rir')}>
+        <Panel title={t('stitch.intensityProgress')}>
+          <CardLabel icon="speedometer-outline" title={t('item.rir')} />
           <View style={styles.chips}>
             <Chip
               label={t('item.rirNone')}
@@ -127,11 +142,11 @@ export default function ProgramItemScreen() {
               />
             ))}
           </View>
-        </Group>
+        </Panel>
       )}
 
       {gymStep !== null && (
-        <Group title={t('item.step')}>
+        <Panel title={t('item.step')}>
           <View style={styles.chips}>
             <Chip
               label={`${t('item.stepAuto')} (${kg(gymStep)})`}
@@ -150,10 +165,10 @@ export default function ProgramItemScreen() {
               />
             ))}
           </View>
-        </Group>
+        </Panel>
       )}
 
-      <Group title={t('item.notes')}>
+      <Panel title={t('item.notes')}>
         <TextField
           label={t('item.notes')}
           value={notes}
@@ -164,7 +179,7 @@ export default function ProgramItemScreen() {
             change({ notes: text });
           }}
         />
-      </Group>
+      </Panel>
 
       <View style={styles.actions}>
         <Button
@@ -186,13 +201,6 @@ export default function ProgramItemScreen() {
             onPress={() => mutate((ctx) => setSuperset(ctx, item.id, 'link-next'))}
           />
         )}
-        {exercise && (
-          <Button
-            variant="secondary"
-            title={t('item.openCard')}
-            onPress={() => router.push({ pathname: '/exercise/[id]', params: { id: exercise.id } })}
-          />
-        )}
         <ConfirmButton
           title={t('item.delete')}
           onConfirm={() => {
@@ -206,11 +214,6 @@ export default function ProgramItemScreen() {
 }
 
 const styles = StyleSheet.create({
-  title: {
-    fontSize: 24,
-    lineHeight: 30,
-    fontWeight: 700,
-  },
   chips: {
     flexDirection: 'row',
     flexWrap: 'wrap',

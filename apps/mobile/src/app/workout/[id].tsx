@@ -1,18 +1,24 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { hasFeature, substitutedWeight } from '@mvp/domain';
 import type { Exercise } from '@mvp/schemas';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   KeyboardAvoidingView,
+  Modal,
   Platform,
+  Pressable,
   ScrollView,
   type ScrollViewInstance,
   StyleSheet,
   View,
 } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { elementEntrance, elementExit, EntranceView } from '@/components/entrance';
 import { ScreenGlow } from '@/components/gradients';
 import { Button } from '@/components/button';
 import { Chip } from '@/components/chip';
@@ -22,10 +28,13 @@ import { FreeWorkout } from '@/components/free-workout';
 import { MuscleMap } from '@/components/muscle-map';
 import { RecordBanner } from '@/components/record-banner';
 import { RestTimer } from '@/components/rest-timer';
+import { ScreenHeader } from '@/components/screen-header';
 import { ThemedText } from '@/components/themed-text';
-import { ConfirmButton } from '@/components/ui';
+import { Card, ConfirmButton, LinkRow } from '@/components/ui';
+import { WorkoutExerciseSwipe, workoutExerciseLayout } from '@/components/workout-exercise-swipe';
 import { MaxContentWidth, Radius, Spacing } from '@/constants/theme';
 import { afterSet } from '@/data/flow';
+import { getProgramTree } from '@/data/programs';
 import {
   abandonSession,
   finishSession,
@@ -42,12 +51,14 @@ import { useTheme } from '@/hooks/use-theme';
 import { useCatalog } from '@/lib/catalog';
 import { haptic } from '@/lib/feedback';
 import { formatRange } from '@/lib/format';
+import { itemDefaults } from '@/lib/item-defaults';
 import { useScreenAwake } from '@/lib/keep-awake';
 import { mutate, useLocal } from '@/lib/local';
 import { useRestTimer } from '@/lib/rest-timer';
 import { syncNow } from '@/lib/sync';
 import { useUnits, useWeightFormat } from '@/lib/units';
 import { explainPlan, useExerciseFacts, useRecordText } from '@/lib/workout';
+import { useWorkoutExerciseFocus } from '@/lib/workout-exercise-focus';
 
 /** RIR is marked in one tap: 0, 1, 2, 3 or "4 and more". */
 const RIR_OPTIONS = [0, 1, 2, 3, 4] as const;
@@ -55,10 +66,12 @@ const RIR_OPTIONS = [0, 1, 2, 3, 4] as const;
 export default function WorkoutScreen() {
   const theme = useTheme();
   return (
-    <View style={[styles.fill, { backgroundColor: theme.background }]}>
-      <ScreenGlow />
-      <Workout />
-    </View>
+    <GestureHandlerRootView style={styles.fill}>
+      <EntranceView screen style={[styles.fill, { backgroundColor: theme.background }]}>
+        <ScreenGlow />
+        <Workout />
+      </EntranceView>
+    </GestureHandlerRootView>
   );
 }
 
@@ -74,14 +87,34 @@ function Workout() {
   const stopRest = useRestTimer((state) => state.stop);
   const resting = useRestTimer((state) => state.endsAt !== null);
   const view = useLocal((ctx) => getSession(ctx, id), [id]);
+  const programId = view?.session.program_id;
+  const dayId = view?.session.program_day_id;
+  const subtitle = useLocal((ctx) => {
+    const tree = programId ? getProgramTree(ctx, programId) : null;
+    if (!tree) return undefined;
+    const day = tree.days.find((entry) => entry.id === dayId);
+    return day ? `${tree.program.title} · ${day.title}` : tree.program.title;
+  }, [programId, dayId]);
   const scroll = useRef<ScrollViewInstance>(null);
   const positions = useRef(new Map<string, number>());
+  const focusId = useWorkoutExerciseFocus((state) => state.id);
+  const clearFocus = useWorkoutExerciseFocus((state) => state.set);
   // A workout picked up again opens on the exercise it stopped at, once.
   const opened = useRef(false);
   // Where the last set led; otherwise the workout leads on by itself.
   const [chosenId, setChosenId] = useState<string | null>(null);
   // A record just set: shown over the next set for a few seconds.
   const [record, setRecord] = useState<{ text: string; at: number } | null>(null);
+  const focusCard = useCallback((entryId: string) => {
+    const y = positions.current.get(entryId);
+    if (y === undefined) return;
+    setChosenId(entryId);
+    scroll.current?.scrollTo({ y, animated: true });
+    clearFocus(null);
+  }, [clearFocus]);
+  useEffect(() => {
+    if (focusId) focusCard(focusId);
+  }, [focusId, focusCard]);
   useEffect(() => {
     if (!record) return;
     const hide = setTimeout(() => setRecord(null), 4000);
@@ -89,10 +122,24 @@ function Workout() {
   }, [record]);
   useScreenAwake();
 
-  if (!view || view.session.status !== 'active') {
-    return <EmptyState title={t('workout.notFoundTitle')} text={t('workout.notFoundText')} />;
+  const active = view?.session.status === 'active';
+  const header = (
+    <ScreenHeader
+      title={t('screenHeader.workout')}
+      subtitle={active ? subtitle : undefined}
+      compactTitle
+      onBack={() => router.canGoBack() ? router.back() : router.replace('/')}
+      showProfile={false}
+      trailing={active && view && <>
+        <SessionTime startedAt={view.session.started_at} />
+        <WorkoutQuickActions sessionId={view.session.id} programId={view.session.program_id} />
+      </>}
+    />
+  );
+  if (!view || !active) {
+    return <>{header}<EmptyState title={t('workout.notFoundTitle')} text={t('workout.notFoundText')} /></>;
   }
-  if (view.session.program_id === null) return <FreeWorkout view={view} />;
+  if (view.session.program_id === null) return <>{header}<FreeWorkout view={view} /></>;
   const { exercises } = view;
   const firstUnfinished = exercises.find((entry) => entry.sets.length < entry.plannedSets);
   const current =
@@ -111,7 +158,7 @@ function Workout() {
         // The screen still holds the state from before this set.
         done: other.sets.length + (other === entry ? 1 : 0),
         planned: other.plannedSets,
-        rest_sec: other.item?.rest_sec ?? 0,
+        rest_sec: trainingParams(other)?.rest_sec ?? 0,
       })),
       entry.exercise.id,
     );
@@ -125,6 +172,14 @@ function Workout() {
       body: t('rest.overBody'),
       channel: t('rest.channel'),
     });
+  };
+
+  const trainingParams = (entry: SessionExerciseView) => {
+    const exercise = exerciseById.get(entry.exercise.exercise_id);
+    const original = entry.item && exerciseById.get(entry.item.exercise_id);
+    return exercise && (!entry.item || (original && original.tracking !== exercise.tracking))
+      ? itemDefaults(exercise, null)
+      : entry.item;
   };
 
   const finish = () => {
@@ -146,6 +201,7 @@ function Workout() {
 
   return (
     <View style={styles.screen}>
+      {header}
       {/* The fields of a set are typed in: the keyboard must not cover them. Only the list makes
           way for it: the panel under it stays where it is. */}
       <KeyboardAvoidingView
@@ -154,15 +210,30 @@ function Workout() {
         <ScrollView
           ref={scroll}
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + Spacing.four }]}>
+          contentContainerStyle={[styles.list, {
+            paddingLeft: insets.left + Spacing.three,
+            paddingRight: insets.right + Spacing.three,
+            paddingBottom: insets.bottom + Spacing.four,
+          }]}>
           {exercises.map((entry, index) => {
             const group = groupOf(entry);
+            const exerciseId = entry.exercise.exercise_id;
+            const stepKg = entry.item
+              ? (exerciseId === entry.item.exercise_id ? entry.item.increment_kg : null) ??
+                facts(exerciseId, entry.item)?.step_kg ?? null
+              : null;
             return (
-              <View
+              <Animated.View
                 key={entry.exercise.id}
+                entering={elementEntrance}
+                exiting={elementExit}
+                layout={workoutExerciseLayout}
                 onLayout={({ nativeEvent }) => {
                   positions.current.set(entry.exercise.id, nativeEvent.layout.y);
-                  if (entry === current && !opened.current) {
+                  if (focusId === entry.exercise.id) {
+                    opened.current = true;
+                    focusCard(entry.exercise.id);
+                  } else if (entry === current && !opened.current) {
                     opened.current = true;
                     scroll.current?.scrollTo({ y: nativeEvent.layout.y, animated: false });
                   }
@@ -176,24 +247,34 @@ function Workout() {
                     {t('workout.superset')}
                   </ThemedText>
                 )}
-                <ExerciseCard
-                  sessionId={view.session.id}
-                  entry={entry}
-                  number={index + 1}
-                  current={entry === current}
-                  exercise={exerciseById.get(entry.exercise.exercise_id)}
-                  stepKg={entry.item ? (entry.item.increment_kg ?? facts(entry.exercise.exercise_id, entry.item)?.step_kg ?? null) : null}
-                  onLogged={() => onLogged(entry)}
-                  onRecord={(text) => {
-                    haptic('record');
-                    setRecord({ text, at: Date.now() });
-                  }}
-                />
-              </View>
+                <WorkoutExerciseSwipe entry={entry} onRemoved={() => positions.current.delete(entry.exercise.id)}>
+                  {(actions) => (
+                    <ExerciseCard
+                      key={exerciseId}
+                      sessionId={view.session.id}
+                      entry={entry}
+                      number={index + 1}
+                      current={entry === current}
+                      exercise={exerciseById.get(exerciseId)}
+                      stepKg={stepKg}
+                      params={trainingParams(entry)}
+                      actions={actions}
+                      onLogged={() => onLogged(entry)}
+                      onRecord={(text) => {
+                        haptic('record');
+                        setRecord({ text, at: Date.now() });
+                      }}
+                    />
+                  )}
+                </WorkoutExerciseSwipe>
+              </Animated.View>
             );
           })}
 
           <View style={styles.ending}>
+            <Button variant="secondary" title={t('workout.addExercise')} onPress={() => router.push({
+              pathname: '/exercise-picker', params: { sessionId: view.session.id },
+            })} />
             <Button
               variant={firstUnfinished ? 'secondary' : 'primary'}
               title={t('workout.finish')}
@@ -220,6 +301,67 @@ function Workout() {
           />
         </View>
       )}
+    </View>
+  );
+}
+
+function WorkoutQuickActions({ sessionId, programId }: Readonly<{ sessionId: string; programId: string | null }>) {
+  const { t } = useTranslation();
+  const router = useRouter();
+  const theme = useTheme();
+  const insets = useSafeAreaInsets();
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Pressable accessibilityRole="button" accessibilityLabel={t('summary.actions')}
+        accessibilityState={{ expanded: open }} onPress={() => setOpen(true)}
+        style={({ pressed }) => [styles.menuButton, pressed && styles.menuPressed]}>
+        <Ionicons name="ellipsis-vertical" size={22} color={theme.text} />
+      </Pressable>
+      {open && <Modal transparent animationType="fade" onRequestClose={() => setOpen(false)}>
+        <View style={[styles.menuOverlay, { paddingTop: insets.top + 56 }]}>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('common.cancel')}
+            style={StyleSheet.absoluteFill} onPress={() => setOpen(false)} />
+          <View style={styles.menu}>
+            <Card>
+              <LinkRow icon="add-circle-outline" title={t('workout.addExercise')} onPress={() => {
+                setOpen(false);
+                router.push({ pathname: '/exercise-picker', params: { sessionId } });
+              }} />
+              {programId && <LinkRow icon="list-outline" title={t('stitch.manageProgram')} onPress={() => {
+                setOpen(false);
+                router.push({ pathname: '/program/[id]', params: { id: programId } });
+              }} />}
+              <LinkRow icon="timer-outline" title={t('interval.title')} onPress={() => {
+                setOpen(false);
+                router.push('/interval');
+              }} />
+            </Card>
+          </View>
+        </View>
+      </Modal>}
+    </>
+  );
+}
+
+function SessionTime({ startedAt }: Readonly<{ startedAt: string }>) {
+  const { t } = useTranslation();
+  const theme = useTheme();
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const interval = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const elapsed = Math.max(0, Math.floor((now - Date.parse(startedAt)) / 1000));
+  if (!Number.isFinite(elapsed)) return null;
+  const time = `${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, '0')}`;
+
+  return (
+    <View accessible accessibilityLabel={t('screenHeader.elapsed', { time })}
+      style={[styles.sessionTime, { backgroundColor: theme.backgroundSelected }]}>
+      <Ionicons name="timer-outline" size={16} color={theme.accent} />
+      <ThemedText type="small" style={styles.sessionTimeText}>{time}</ThemedText>
     </View>
   );
 }
@@ -255,7 +397,7 @@ function ExerciseMuscles({ exercise }: { exercise: Exercise | undefined }) {
     <MuscleMap
       primary={primary}
       secondary={muscles(exercise.secondary_muscles)}
-      scale={0.25}
+      scale={0.1}
       label={t('exercise.mapLabelPrimaryOnly', {
         primary: primary.map((muscle) => muscle.name[locale]).join(', '),
       })}
@@ -271,6 +413,8 @@ function ExerciseCard({
   current,
   exercise,
   stepKg,
+  params,
+  actions,
   onLogged,
   onRecord,
 }: {
@@ -282,13 +426,14 @@ function ExerciseCard({
   current: boolean;
   exercise: Exercise | undefined;
   stepKg: number | null;
+  params: { rep_min: number; rep_max: number } | null;
+  actions: ReactNode;
   onLogged: () => void;
   /** A set beat everything before it: the text to celebrate it with. */
   onRecord: (text: string) => void;
 }) {
   const { t } = useTranslation();
   const locale = useLocale();
-  const router = useRouter();
   const { exerciseById } = useCatalog();
   const { item, plan, sets } = entry;
   const last = useLocal((ctx) => lastPerformance(ctx, entry.exercise.exercise_id, sessionId), [
@@ -302,7 +447,7 @@ function ExerciseCard({
 
   const tracking = exercise?.tracking ?? 'weight_reps';
   const replaced = item !== null && entry.exercise.exercise_id !== item.exercise_id;
-  const loaded = tracking === 'weight_reps' && stepKg !== null;
+  const loaded = tracking === 'weight_reps' && (stepKg !== null || item === null || replaced);
   const counted = tracking === 'weight_reps' || tracking === 'reps';
 
   // A new or lighter weight starts from the bottom of the range; otherwise from last time.
@@ -330,8 +475,8 @@ function ExerciseCard({
           ? null
           : swapped.weightKg
         : (plan?.next_weight_kg ?? lastSame?.weight_kg ?? null),
-      reps: (freshWeight ? null : lastSame?.reps) ?? item?.rep_min ?? 10,
-      duration_sec: item?.rep_min ?? 30,
+      reps: (freshWeight ? null : lastSame?.reps) ?? params?.rep_min ?? 10,
+      duration_sec: params?.rep_min ?? 30,
     };
   };
 
@@ -355,8 +500,8 @@ function ExerciseCard({
       const found = recordsOfSet(ctx, entry.exercise.id, done);
       logSet(ctx, entry.exercise.id, {
         planned_weight_kg: loaded ? plannedWeight : null,
-        planned_rep_min: item?.rep_min ?? null,
-        planned_rep_max: item?.rep_max ?? null,
+        planned_rep_min: params?.rep_min ?? null,
+        planned_rep_max: params?.rep_max ?? null,
         ...done,
       });
       return found;
@@ -367,7 +512,7 @@ function ExerciseCard({
     if (text) onRecord(text);
   };
 
-  const range = item ? formatRange(item.rep_min, item.rep_max) : '';
+  const range = params ? formatRange(params.rep_min, params.rep_max) : '';
 
   return (
     <ExerciseSets
@@ -376,8 +521,10 @@ function ExerciseCard({
       weighted={loaded}
       last={last}
       hintOf={hintOf}
-      plannedMinutes={item?.rep_min ?? null}
+      plannedMinutes={params?.rep_min ?? null}
       leading={<ExerciseNumber number={number} current={current} />}
+      expandedByDefault={current}
+      trailing={actions}
       details={
         <View>
           {replaced && (
@@ -424,15 +571,6 @@ function ExerciseCard({
               ))}
             </View>
           )}
-          {exercise && exercise.equipment.length > 0 && sets.length === 0 && (
-            <Button
-              variant="secondary"
-              title={t('workout.busy')}
-              onPress={() =>
-                router.push({ pathname: '/workout/replace/[id]', params: { id: entry.exercise.id } })
-              }
-            />
-          )}
         </>
       }
       onSave={save}
@@ -441,6 +579,19 @@ function ExerciseCard({
 }
 
 const styles = StyleSheet.create({
+  menuButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  menuPressed: { opacity: 0.65 },
+  menuOverlay: { flex: 1, paddingHorizontal: Spacing.three, backgroundColor: 'rgba(11, 20, 16, 0.25)' },
+  menu: { width: '100%', maxWidth: 320, alignSelf: 'flex-end' },
+  sessionTime: {
+    flexDirection: 'row',
+    borderRadius: Radius.pill,
+    alignItems: 'center',
+    gap: Spacing.one,
+    paddingHorizontal: Spacing.two,
+    paddingVertical: Spacing.one,
+  },
+  sessionTimeText: { fontVariant: ['tabular-nums'] },
   fill: { flex: 1 },
   screen: {
     flex: 1,
@@ -472,9 +623,9 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
   },
   number: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
+    width: 32,
+    height: 32,
+    borderRadius: Radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -483,9 +634,8 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   plan: {
-    fontSize: 18,
-    lineHeight: 24,
-    fontWeight: 700,
+    fontSize: 14,
+    lineHeight: 20,
   },
   rir: {
     flexDirection: 'row',

@@ -32,6 +32,7 @@ export function CategoryFilter() {
         keyboardShouldPersistTaps="handled"
         style={styles.row}
         contentContainerStyle={styles.chips}>
+        <Chip label={t('stitch.allExercises')} selected={muscles.length === 0} onPress={() => setMuscles([])} />
         {MUSCLE_CATEGORY_KEYS.map((category) => (
           <Chip
             key={category}

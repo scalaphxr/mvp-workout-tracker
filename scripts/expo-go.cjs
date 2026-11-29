@@ -117,6 +117,7 @@ async function prepareExpo(expo, cli, host, apiUrl) {
   const env = {
     ...process.env,
     MVP_EXPO_GO: '1',
+    EXPO_NO_REDIRECT_PAGE: '1',
     EXPO_PUBLIC_API_URL: apiUrl,
     REACT_NATIVE_PACKAGER_HOSTNAME: host,
   };

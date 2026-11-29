@@ -1,14 +1,17 @@
 import { type Href, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Image, StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Image, ScrollView, StyleSheet, View } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { EntranceView } from '@/components/entrance';
 import { ScreenGlow } from '@/components/gradients';
 import { Button } from '@/components/button';
+import { NutritionSetupForm } from '@/components/nutrition-setup-form';
 import { ThemedText } from '@/components/themed-text';
+import { Card, LinkRow } from '@/components/ui';
 import { Pictures } from '@/constants/pictures';
-import { MaxContentWidth, Spacing } from '@/constants/theme';
+import { MaxContentWidth, Radius, Spacing } from '@/constants/theme';
 import { createProgram } from '@/data/programs';
 import { useTheme } from '@/hooks/use-theme';
 import { mutate, useActiveProgram } from '@/lib/local';
@@ -21,8 +24,7 @@ const SLIDES = [
 ] as const;
 
 /**
- * The first launch (spec, screen "Onboarding"): three slides, then the way to start – the
- * questionnaire, a program from text, one's own, or a code. Any of them can be skipped.
+ * First launch: introductions, nutrition setup, then the available ways to start training.
  */
 export default function OnboardingScreen() {
   const { t } = useTranslation();
@@ -50,8 +52,16 @@ export default function OnboardingScreen() {
   };
 
   const current = SLIDES[slide];
+  if (slide === SLIDES.length) {
+    const continueToPrograms = () => setSlide(SLIDES.length + 1);
+    return (
+      <SafeAreaView edges={['top']} style={[styles.fill, { backgroundColor: theme.background }]}>
+        <NutritionSetupForm onSave={continueToPrograms} onSkip={continueToPrograms} />
+      </SafeAreaView>
+    );
+  }
   return (
-    <View style={[styles.fill, { backgroundColor: theme.background }]}>
+    <EntranceView screen style={[styles.fill, { backgroundColor: theme.background }]}>
       <ScreenGlow />
       <View
         style={[
@@ -61,13 +71,13 @@ export default function OnboardingScreen() {
         ]}>
         {current ? (
           <>
-            <View style={styles.slide}>
+            <EntranceView key={current.key} style={styles.slide}>
               <Image source={current.picture} style={styles.picture} accessibilityIgnoresInvertColors />
               <ThemedText type="heading" style={styles.title}>{t(`onboarding.${current.key}Title`)}</ThemedText>
               <ThemedText themeColor="textSecondary" style={styles.text}>
                 {t(`onboarding.${current.key}Text`)}
               </ThemedText>
-            </View>
+            </EntranceView>
             <View style={styles.dots} accessibilityLabel={t('onboarding.step', { step: slide + 1, total: SLIDES.length })}>
               {SLIDES.map((item, index) => (
                 <View
@@ -85,25 +95,34 @@ export default function OnboardingScreen() {
             </View>
           </>
         ) : (
-          <>
-            <View style={styles.slide}>
-              <Image source={Pictures.flame} style={styles.pictureSmall} accessibilityIgnoresInvertColors />
-              <ThemedText type="heading" style={styles.title}>{t('onboarding.startTitle')}</ThemedText>
-              <ThemedText themeColor="textSecondary" style={styles.text}>
+          <ScrollView contentContainerStyle={styles.choices} showsVerticalScrollIndicator={false}>
+            <View
+              accessible
+              accessibilityLabel={t('onboarding.step', { step: SLIDES.length + 2, total: SLIDES.length + 2 })}
+              style={styles.steps}>
+              {Array.from({ length: SLIDES.length + 2 }, (_, index) => (
+                <View key={index} style={[styles.step, { backgroundColor: theme.accent }]} />
+              ))}
+            </View>
+            <View style={styles.introduction}>
+              <ThemedText type="largeTitle" accessibilityRole="header">{t('onboarding.startTitle')}</ThemedText>
+              <ThemedText themeColor="textSecondary">
                 {t('onboarding.startText')}
               </ThemedText>
             </View>
-            <View style={styles.actions}>
-              <Button title={t('questionnaire.open')} onPress={() => finish('/questionnaire')} />
-              <Button variant="secondary" title={t('importText.open')} onPress={() => finish('/import-text')} />
-              <Button variant="secondary" title={t('onboarding.own')} onPress={ownProgram} />
-              <Button variant="secondary" title={t('programs.enterCode')} onPress={() => finish('/code')} />
-              <Button variant="secondary" title={t('onboarding.later')} onPress={() => finish(null)} />
-            </View>
-          </>
+            <Card><LinkRow icon="sparkles-outline" title={t('questionnaire.open')}
+              subtitle={t('stitch.onboardSurvey')} onPress={() => finish('/questionnaire')} /></Card>
+            <Card><LinkRow icon="document-text-outline" title={t('importText.open')}
+              subtitle={t('stitch.onboardImport')} onPress={() => finish('/import-text')} /></Card>
+            <Card><LinkRow icon="barbell-outline" title={t('onboarding.own')}
+              subtitle={t('stitch.onboardOwn')} onPress={ownProgram} /></Card>
+            <Card><LinkRow icon="key-outline" title={t('programs.enterCode')}
+              subtitle={t('stitch.onboardCode')} onPress={() => finish('/code')} /></Card>
+            <Button variant="secondary" title={t('onboarding.later')} onPress={() => finish(null)} />
+          </ScrollView>
         )}
       </View>
-    </View>
+    </EntranceView>
   );
 }
 
@@ -128,11 +147,10 @@ const styles = StyleSheet.create({
     height: 200,
     marginBottom: Spacing.two,
   },
-  // The last step holds five buttons: its picture is smaller to leave them room.
-  pictureSmall: {
-    width: 128,
-    height: 128,
-  },
+  choices: { gap: Spacing.two },
+  introduction: { gap: Spacing.one, marginVertical: Spacing.two },
+  steps: { flexDirection: 'row', gap: Spacing.one },
+  step: { flex: 1, height: Spacing.one, borderRadius: Radius.pill },
   title: {
     fontSize: 28,
     lineHeight: 34,

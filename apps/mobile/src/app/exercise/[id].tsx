@@ -2,20 +2,23 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { pickMedia } from '@mvp/domain';
 import type { Muscle } from '@mvp/schemas';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { EmptyState } from '@/components/empty-state';
+import { Button } from '@/components/button';
 import { ExerciseVideo } from '@/components/exercise-video';
 import { MuscleMap } from '@/components/muscle-map';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Screen } from '@/components/ui';
+import { Screen, ScreenActions } from '@/components/ui';
 import { MaxContentWidth, Radius, Spacing } from '@/constants/theme';
 import { useLocale } from '@/hooks/use-locale';
 import { useTheme } from '@/hooks/use-theme';
 import { useCatalog } from '@/lib/catalog';
+import { usePreferences } from '@/lib/preferences';
+import { addExerciseToActiveWorkout } from '@/lib/workout';
 
 export default function ExerciseScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -24,6 +27,9 @@ export default function ExerciseScreen() {
   const locale = useLocale();
   const router = useRouter();
   const { exerciseById, exerciseBySlug, muscleByCode, equipmentByCode } = useCatalog();
+  const favorites = usePreferences((state) => state.favoriteExerciseIds);
+  const setPreferences = usePreferences((state) => state.set);
+  const [expanded, setExpanded] = useState(false);
 
   const exercise = exerciseById.get(id);
   if (!exercise) {
@@ -31,6 +37,7 @@ export default function ExerciseScreen() {
   }
 
   const text = exercise.translations[locale];
+  const favorite = favorites.includes(id);
   const muscles = (codes: readonly string[]) =>
     codes.flatMap((code) => muscleByCode.get(code) ?? []);
   const primary = muscles(exercise.primary_muscles);
@@ -48,9 +55,28 @@ export default function ExerciseScreen() {
   ];
 
   return (
-    <Screen contentContainerStyle={styles.content}>
+    <Screen contentContainerStyle={styles.content} footer={(
+      <ScreenActions>
+        <Button title={t('stitch.addToWorkout')} onPress={() => {
+          const sessionId = addExerciseToActiveWorkout(exercise.id);
+          router.navigate({ pathname: '/workout/[id]', params: { id: sessionId } });
+        }} />
+      </ScreenActions>
+    )}>
       <View style={styles.titleBlock}>
-        <ThemedText type="heading" style={styles.title}>{text.name}</ThemedText>
+        <View style={styles.titleRow}>
+          <ThemedText type="largeTitle" accessibilityRole="header" style={styles.title}>{text.name}</ThemedText>
+          <Pressable accessibilityRole="togglebutton" accessibilityState={{ checked: favorite }}
+            accessibilityLabel={t('stitch.favoriteExercise')}
+            onPress={() => setPreferences({
+              favoriteExerciseIds: favorite ? favorites.filter((entry) => entry !== id) : [...favorites, id],
+            })}
+            style={({ pressed }) => [styles.favorite, {
+              backgroundColor: favorite ? theme.accentSoft : theme.backgroundElement,
+            }, pressed && styles.pressed]}>
+            <Ionicons name={favorite ? 'heart' : 'heart-outline'} color={theme.accent} size={22} />
+          </Pressable>
+        </View>
         <View style={styles.tags}>
           {tags.map((tag) => (
             <ThemedView key={tag} type="backgroundElement" style={styles.tag}>
@@ -60,6 +86,16 @@ export default function ExerciseScreen() {
         </View>
       </View>
 
+      {media && (
+        <View style={styles.block}>
+          <ExerciseVideo media={media} />
+          {media.lang !== locale && (
+            <ThemedText type="small" themeColor="textSecondary">{t('exercise.videoInOtherLanguage')}</ThemedText>
+          )}
+        </View>
+      )}
+
+      <Section title={t('summary.muscles')}>
       <MuscleMap
         primary={primary}
         secondary={secondary}
@@ -79,19 +115,9 @@ export default function ExerciseScreen() {
           </LegendRow>
         )}
       </View>
+      </Section>
 
       <ThemedText>{text.description}</ThemedText>
-
-      {media && (
-        <View style={styles.block}>
-          <ExerciseVideo media={media} />
-          {media.lang !== locale && (
-            <ThemedText type="small" themeColor="textSecondary">
-              {t('exercise.videoInOtherLanguage')}
-            </ThemedText>
-          )}
-        </View>
-      )}
 
       <Section title={t('exercise.equipment')}>
         <ThemedText>
@@ -138,7 +164,7 @@ export default function ExerciseScreen() {
       {alternatives.length > 0 && (
         <Section title={t('exercise.alternatives')}>
           <ThemedView type="backgroundElement" style={styles.alternatives}>
-            {alternatives.map((alternative) => (
+            {(expanded ? alternatives : alternatives.slice(0, 3)).map((alternative) => (
               <Pressable
                 key={alternative.id}
                 accessibilityRole="button"
@@ -151,6 +177,10 @@ export default function ExerciseScreen() {
               </Pressable>
             ))}
           </ThemedView>
+          {alternatives.length > 3 && (
+            <Button variant="secondary" title={t(expanded ? 'stitch.fewerAlternatives' : 'stitch.allAlternatives',
+              { count: alternatives.length })} aria-expanded={expanded} onPress={() => setExpanded((value) => !value)} />
+          )}
         </Section>
       )}
     </Screen>
@@ -159,10 +189,10 @@ export default function ExerciseScreen() {
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <View style={styles.block}>
-      <ThemedText type="heading" style={styles.sectionTitle}>{title}</ThemedText>
+    <ThemedView type="backgroundElement" style={styles.sectionCard}>
+      <ThemedText type="section" accessibilityRole="header" style={styles.sectionTitle}>{title}</ThemedText>
       {children}
-    </View>
+    </ThemedView>
   );
 }
 
@@ -179,6 +209,7 @@ function LegendRow({ color, title, children }: { color: string; title: string; c
 }
 
 const styles = StyleSheet.create({
+  sectionCard: { borderRadius: Radius.card, gap: Spacing.two, padding: Spacing.three },
   content: {
     padding: Spacing.three,
     paddingBottom: Spacing.five,
@@ -190,7 +221,10 @@ const styles = StyleSheet.create({
   titleBlock: {
     gap: Spacing.two,
   },
+  titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.two },
+  favorite: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: Radius.field },
   title: {
+    flex: 1,
     fontSize: 28,
     lineHeight: 34,
     fontWeight: 700,

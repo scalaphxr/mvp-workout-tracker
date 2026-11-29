@@ -1,3 +1,4 @@
+import { getStringAsync } from 'expo-clipboard';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -6,7 +7,7 @@ import { StyleSheet, View } from 'react-native';
 import { Button } from '@/components/button';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Screen, TextField } from '@/components/ui';
+import { CardLabel, Panel, Screen, ScreenActions, TextField } from '@/components/ui';
 import { Radius, Spacing } from '@/constants/theme';
 import { createProgramFromDraft } from '@/data/programs';
 import { useLocale } from '@/hooks/use-locale';
@@ -32,8 +33,27 @@ export default function ImportTextScreen() {
 
   if (!draft.days || draft.days.length === 0) {
     return (
-      <Screen>
+      <Screen footer={<ScreenActions><Button title={t('importText.parse')} disabled={text.trim() === ''} onPress={() => {
+        draft.read(text, catalog.exercises);
+        setTried(true);
+      }} /></ScreenActions>}>
         <ThemedText themeColor="textSecondary">{t('importText.hint')}</ThemedText>
+        <Panel title={t('importText.label')}>
+          <View style={styles.editorActions}>
+            <Button variant="secondary" title={t('stitch.paste')} onPress={async () => {
+              try {
+                const pasted = await getStringAsync();
+                if (pasted) setText(pasted);
+                setTried(false);
+              } catch {
+                // Clipboard access may be declined. The editable field accepts system paste.
+              }
+            }} />
+            <Button variant="secondary" title={t('stitch.clear')} disabled={!text} onPress={() => {
+              setText('');
+              setTried(false);
+            }} />
+          </View>
         <TextField
           label={t('importText.label')}
           value={text}
@@ -51,14 +71,12 @@ export default function ImportTextScreen() {
             {t('importText.nothing')}
           </ThemedText>
         )}
-        <Button
-          title={t('importText.parse')}
-          disabled={text.trim() === ''}
-          onPress={() => {
-            draft.read(text, catalog.exercises);
-            setTried(true);
-          }}
-        />
+        </Panel>
+        <Panel title={t('stitch.importFeatures')}>
+          <CardLabel icon="list-outline" title={t('stitch.importFormat')} />
+          <CardLabel icon="timer-outline" title={t('stitch.importRest')} />
+        </Panel>
+        <Panel><CardLabel icon="lock-closed-outline" title={t('stitch.offlineImport')} /></Panel>
       </Screen>
     );
   }
@@ -171,6 +189,7 @@ export default function ImportTextScreen() {
 }
 
 const styles = StyleSheet.create({
+  editorActions: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   text: {
     minHeight: 220,
     paddingVertical: Spacing.three,

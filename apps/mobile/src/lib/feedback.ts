@@ -53,7 +53,7 @@ export function beep(): void {
 }
 
 /** Android channels: each kind of alert can be muted on its own in the system settings. */
-export type AlertChannel = 'rest' | 'interval' | 'reminders';
+type AlertChannel = 'rest' | 'interval' | 'interval-sound' | 'interval-vibration' | 'reminders';
 
 let permitted: Promise<boolean> | null = null;
 const channels = new Map<AlertChannel, Promise<unknown>>();
@@ -87,7 +87,9 @@ function prepare(channel: AlertChannel, channelName: string): Promise<boolean> {
       Notifications.setNotificationChannelAsync(channel, {
         name: channelName,
         importance: AndroidImportance.HIGH,
-        vibrationPattern: [0, 400, 200, 400],
+        sound: channel === 'interval-vibration' ? null : 'default',
+        enableVibrate: channel !== 'interval-sound',
+        ...(channel !== 'interval-sound' && { vibrationPattern: [0, 400, 200, 400] }),
       }).catch(() => {}),
     );
   }
@@ -115,7 +117,7 @@ async function scheduleAlert(
   }
   try {
     return await Notifications.scheduleNotificationAsync({
-      content: { title: text.title, body: text.body, sound: true },
+      content: { title: text.title, body: text.body, sound: channel !== 'interval-vibration' },
       trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date, channelId: channel },
     });
   } catch {
@@ -138,12 +140,15 @@ export const MAX_SCHEDULED_ALERTS = 40;
 export async function scheduleIntervalAlerts(
   alerts: readonly ({ at: number } & Omit<AlertText, 'channel'>)[],
   channelName: string,
+  { sound, vibration }: { sound: boolean; vibration: boolean },
 ): Promise<string[]> {
+  if (!sound && !vibration) return [];
+  const channel = sound && vibration ? 'interval' : sound ? 'interval-sound' : 'interval-vibration';
   const ids = await Promise.all(
     alerts
       .slice(0, MAX_SCHEDULED_ALERTS)
       .map(({ at, ...text }) =>
-        scheduleAlert('interval', new Date(at), { ...text, channel: channelName }),
+        scheduleAlert(channel, new Date(at), { ...text, channel: channelName }),
       ),
   );
   return ids.filter((id): id is string => id !== null);

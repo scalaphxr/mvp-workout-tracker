@@ -1,8 +1,10 @@
 import {
   and,
+  activity_logs,
   asc,
   desc,
   eq,
+  countDistinct,
   gte,
   gt,
   inArray,
@@ -15,7 +17,7 @@ import {
   set_logs,
 } from '@mvp/db/sqlite';
 import { epley } from '@mvp/domain';
-import type { SessionRow } from '@mvp/schemas';
+import { SessionRowSchema, type SessionRow } from '@mvp/schemas';
 
 import { toLocalDate } from '../lib/format';
 import { activityStartTimes } from './activities';
@@ -143,11 +145,36 @@ export function getWorkout(ctx: DataContext, sessionId: string): WorkoutRecord |
   return session ? record(ctx, session) : null;
 }
 
+export function deleteWorkout(ctx: DataContext, sessionId: string): void {
+  const now = ctx.now();
+  ctx.db
+    .update(sessions)
+    .set({ deleted_at: now, updated_at: now })
+    .where(and(finished, eq(sessions.id, sessionId)))
+    .run();
+}
+
+export function updateWorkoutDetails(ctx: DataContext, sessionId: string, patch: Partial<Pick<SessionRow, 'notes' | 'wellbeing'>>): void {
+  const fields = SessionRowSchema.pick({ notes: true, wellbeing: true }).partial().parse(patch);
+  ctx.db.update(sessions).set({ ...fields, updated_at: ctx.now() })
+    .where(and(finished, eq(sessions.id, sessionId))).run();
+}
+
 /** Finished workouts in a local day's ISO timestamp bounds, earliest first. */
 export function workoutsBetween(ctx: DataContext, from: string, until: string): WorkoutRecord[] {
   return records(ctx, ctx.db.select().from(sessions)
     .where(and(finished, gte(sessions.started_at, from), lt(sessions.started_at, until)))
     .orderBy(asc(sessions.started_at)).all());
+}
+
+export function activeSecondsBetween(ctx: DataContext, from: string, until: string): number {
+  const workouts = ctx.db.select({ start: sessions.started_at, end: sessions.finished_at })
+    .from(sessions).where(and(finished, gte(sessions.started_at, from), lt(sessions.started_at, until))).all();
+  const activities = ctx.db.select({ seconds: activity_logs.duration_sec }).from(activity_logs)
+    .where(and(isNull(activity_logs.deleted_at), gte(activity_logs.started_at, from), lt(activity_logs.started_at, until))).all();
+  return workouts.reduce((total, { start, end }) =>
+    total + (end ? Math.max(0, (Date.parse(end) - Date.parse(start)) / 1000) : 0), 0) +
+    activities.reduce((total, { seconds }) => total + seconds, 0);
 }
 
 /** Most recently used programs first, each listed once. */
@@ -233,6 +260,19 @@ export function performedExerciseIds(ctx: DataContext): string[] {
     .where(and(finished, isNull(session_exercises.deleted_at), isNull(set_logs.deleted_at)))
     .all();
   return rows.map(({ id }) => id);
+}
+
+/** Counts finished workouts in which each exercise has a saved set. */
+export function exerciseFrequencies(ctx: DataContext): ReadonlyMap<string, number> {
+  const rows = ctx.db
+    .select({ id: session_exercises.exercise_id, count: countDistinct(sessions.id) })
+    .from(set_logs)
+    .innerJoin(session_exercises, eq(session_exercises.id, set_logs.session_exercise_id))
+    .innerJoin(sessions, eq(sessions.id, session_exercises.session_id))
+    .where(and(finished, isNull(session_exercises.deleted_at), isNull(set_logs.deleted_at)))
+    .groupBy(session_exercises.exercise_id)
+    .all();
+  return new Map(rows.map(({ id, count }) => [id, count]));
 }
 
 /** The repetitions of a bodyweight exercise, summed across working sets per workout. */

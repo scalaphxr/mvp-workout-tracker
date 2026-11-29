@@ -4,28 +4,25 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 
 import { MaxContentWidth, Spacing } from '@/constants/theme';
+import { activeSecondsBetween } from '@/data/history';
 import { useLocale } from '@/hooks/use-locale';
 import { useTheme } from '@/hooks/use-theme';
 import { useAppleHealthSteps } from '@/lib/apple-health';
-import { readFoodEntries } from '@/lib/food-log';
-import { formatNumber, toLocalDate } from '@/lib/format';
+import { foodSummary, readFoodEntries } from '@/lib/food-log';
+import { formatNumber } from '@/lib/format';
 import { useLocal } from '@/lib/local';
+import { usePreferences } from '@/lib/preferences';
+import { parseWeekDate } from '@/lib/week';
 
 import { GraffitiIcon } from './graffiti-icon';
 import { ThemedText } from './themed-text';
 
 const STEP_SCALE = 10_000;
-const CALORIE_SCALE = 2_000;
 const RING_MAX_SIZE = 64;
 const RING_RADIUS = 43;
 const RING_WIDTH = 10;
 const CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
-const PREVIEW = {
-  steps: 15_000,
-  calories: 1_570,
-  activity: { amount: 24, scale: 35 },
-  food: { amount: 2, scale: 3 },
-} as const;
+const ACTIVITY_SCALE = 35;
 
 export function DayCounters({ date }: { date: string }) {
   const { t } = useTranslation();
@@ -36,28 +33,34 @@ export function DayCounters({ date }: { date: string }) {
   const paddingLeft = insets.left + Spacing.three;
   const paddingRight = insets.right + Spacing.three;
   const steps = useAppleHealthSteps(date);
-  const calories = useLocal(() => {
+  const kcalGoal = usePreferences((state) => state.nutritionGoals.kcal);
+  const { calories, mealCount, activityMinutes } = useLocal((ctx) => {
     const entries = readFoodEntries(date);
-    if (!entries.some((entry) => entry.kcal !== undefined)) return null;
-    return entries.reduce((total, entry) => total + (entry.kcal ?? 0), 0);
+    const start = parseWeekDate(date);
+    const activitySeconds = start ? activeSecondsBetween(ctx, start.toISOString(),
+      new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1).toISOString()) : 0;
+    return {
+      calories: foodSummary(entries).amounts.kcal ?? null,
+      mealCount: entries.length,
+      activityMinutes: Math.round(activitySeconds / 60),
+    };
   }, [date]);
-  const showPreview = __DEV__ && date === toLocalDate(new Date());
   const counters = [
     {
-      icon: 'steps', amount: steps, preview: PREVIEW.steps, label: t('appleHealth.metrics.steps'),
+      icon: 'steps', amount: steps, label: t('appleHealth.metrics.steps'),
       color: theme.accent, track: theme.accentSoft, scale: STEP_SCALE,
     },
     {
-      icon: 'calories', amount: calories ?? (showPreview ? null : 0), preview: PREVIEW.calories, label: t('today.counterCalories'),
-      color: theme.highlight, track: theme.highlightSoft, scale: CALORIE_SCALE,
+      icon: 'calories', amount: calories, label: t('today.counterCalories'),
+      color: theme.highlight, track: theme.highlightSoft, scale: kcalGoal,
     },
     {
-      icon: 'activity', amount: null, preview: PREVIEW.activity.amount, label: t('activity.title'),
-      color: theme.activityInk, track: theme.activitySoft, scale: PREVIEW.activity.scale,
+      icon: 'activity', amount: activityMinutes, label: t('stitch.activityMinutes'),
+      color: theme.activityInk, track: theme.activitySoft, scale: ACTIVITY_SCALE,
     },
     {
-      icon: 'food', amount: null, preview: PREVIEW.food.amount, label: t('today.counterFood'),
-      color: theme.nutritionInk, track: theme.nutritionSoft, scale: PREVIEW.food.scale,
+      icon: 'food', amount: mealCount, label: t('today.counterFood'),
+      color: theme.nutritionInk, track: theme.nutritionSoft, scale: 3,
     },
   ] as const;
   const panelInsets = paddingLeft + paddingRight + 2 * Spacing.two;
@@ -67,22 +70,18 @@ export function DayCounters({ date }: { date: string }) {
   return (
     <View style={[styles.wrapper, { paddingLeft, paddingRight }]}>
       <View style={styles.row}>
-        {counters.map(({ icon, amount, preview, label, color, track, scale }) => {
-          const isPreview = amount === null && showPreview;
-          const total = isPreview ? preview : amount;
+        {counters.map(({ icon, amount: total, label, color, track, scale }) => {
           const value = total === null ? '—' : formatNumber(Math.round(total), locale);
-          const displayValue = icon === 'food' && isPreview ? `${value}/${scale}` : value;
-          const progress = total === null ? null : Math.max(0, Math.min(total / scale, 1));
-          const spokenValue = total === null ? t('today.counterUnavailable') : displayValue;
-          const accessibilityLabel = isPreview ? t('today.counterPreview', { label, value: spokenValue }) : `${label}, ${spokenValue}`;
-          const valueSize = Math.min(19, ringSize * 0.32, ringSize / (displayValue.length * 0.85));
+          const progress = total === null || !scale ? null : Math.max(0, Math.min(total / scale, 1));
+          const spokenValue = total === null ? t('today.counterUnavailable') : value;
+          const valueSize = Math.min(19, ringSize * 0.32, ringSize / (value.length * 0.85));
 
           return (
             <View
               key={icon}
               accessible
               accessibilityRole={progress === null ? undefined : 'progressbar'}
-              accessibilityLabel={accessibilityLabel}
+              accessibilityLabel={`${label}, ${spokenValue}`}
               aria-valuemin={progress === null ? undefined : 0}
               aria-valuemax={progress === null ? undefined : 100}
               aria-valuenow={progress === null ? undefined : Math.round(progress * 100)}
@@ -115,7 +114,7 @@ export function DayCounters({ date }: { date: string }) {
                     fontSize: valueSize,
                     lineHeight: Math.ceil(valueSize * 1.17),
                   }]}>
-                  {displayValue}
+                  {value}
                 </ThemedText>
               </View>
             </View>

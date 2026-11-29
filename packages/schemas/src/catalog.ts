@@ -149,6 +149,37 @@ export const ExerciseSchema = z.object({
 });
 export type Exercise = z.infer<typeof ExerciseSchema>;
 
+export const CustomExerciseDefinitionSchema = z.object({
+  name: TextSchema.max(80),
+  description: TextSchema.max(1000),
+  technique: TextSchema.max(1000),
+  kind: ExerciseSchema.shape.kind,
+  tracking: ExerciseSchema.shape.tracking,
+  movement_pattern: ExerciseSchema.shape.movement_pattern,
+  mechanics: ExerciseSchema.shape.mechanics,
+  level: LevelSchema,
+  primary_muscles: z.array(CodeSchema.max(60)).min(1).max(8),
+  equipment: z.array(CodeSchema.max(60)).max(16),
+});
+export type CustomExerciseDefinition = z.infer<typeof CustomExerciseDefinitionSchema>;
+
+export const customExerciseSlug = (id: string) => `custom-${id}`;
+
+export function asCustomExercise(id: string, definition: CustomExerciseDefinition): Exercise {
+  const { name, description, technique, ...fields } = definition;
+  const text = { name, description, technique_steps: [technique], aliases: [], common_mistakes: [], warnings: [] };
+  return {
+    ...fields,
+    id,
+    slug: customExerciseSlug(id),
+    translations: { ru: text, en: text },
+    is_unilateral: false,
+    secondary_muscles: [],
+    media: [],
+    alternatives: [],
+  };
+}
+
 /** The seed file of the catalog (`packages/content`) and the body of the admin import. */
 export const CatalogSeedSchema = z.object({
   equipment: z.array(EquipmentSchema).min(1),

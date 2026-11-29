@@ -3,13 +3,15 @@ import { LEVELS } from '@mvp/schemas';
 import { useRouter } from 'expo-router';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { EntranceView } from '@/components/entrance';
 import { ScreenGlow } from '@/components/gradients';
 import { Button } from '@/components/button';
 import { Chip } from '@/components/chip';
 import { ThemedText } from '@/components/themed-text';
+import { CardLabel, Panel } from '@/components/ui';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useLocale } from '@/hooks/use-locale';
 import { useTheme } from '@/hooks/use-theme';
@@ -28,9 +30,13 @@ export default function ExerciseFiltersScreen() {
   const found = useFoundExercises().length;
 
   return (
-    <View style={[styles.screen, { backgroundColor: theme.background }]}>
+    <EntranceView screen style={[styles.screen, { backgroundColor: theme.background }]}>
       <ScreenGlow />
       <ScrollView contentContainerStyle={styles.content}>
+        <Panel>
+          <CardLabel icon="options-outline" title={t('stitch.selectedCount_other', { count: activeFilterCount(filters) })} />
+          <ThemedText type="small" themeColor="textSecondary">{t('exercises.found', { count: found })}</ThemedText>
+        </Panel>
         <Section title={t('filters.sort')}>
           <Chip
             label={t('filters.sortPopularity')}
@@ -42,15 +48,22 @@ export default function ExerciseFiltersScreen() {
             selected={filters.sort === 'alphabet'}
             onPress={() => filters.setSort('alphabet')}
           />
+          <Chip label={t('stitch.sortFrequency')} selected={filters.sort === 'frequency'}
+            onPress={() => filters.setSort('frequency')} />
         </Section>
 
-        <Section title={t('filters.availability')}>
-          <Chip
-            label={t('filters.onlyMyGym')}
-            selected={filters.onlyMyGym}
-            onPress={filters.toggleOnlyMyGym}
-          />
-        </Section>
+        <Panel title={t('filters.availability')}>
+          <View style={styles.switchRow}>
+            <ThemedText type="small" style={styles.footerMain}>{t('filters.onlyMyGym')}</ThemedText>
+            <Switch accessibilityLabel={t('filters.onlyMyGym')} value={filters.onlyMyGym}
+              onValueChange={filters.toggleOnlyMyGym} trackColor={{ true: theme.accent }} />
+          </View>
+          <View style={styles.switchRow}>
+            <ThemedText type="small" style={styles.footerMain}>{t('stitch.favorites')}</ThemedText>
+            <Switch accessibilityLabel={t('stitch.favorites')} value={filters.onlyFavorites}
+              onValueChange={filters.toggleFavorites} trackColor={{ true: theme.accent }} />
+          </View>
+        </Panel>
 
         <Section title={t('filters.level')}>
           {LEVELS.map((level) => (
@@ -96,25 +109,22 @@ export default function ExerciseFiltersScreen() {
         <Button
           variant="secondary"
           title={t('filters.reset')}
-          disabled={activeFilterCount(filters) === 0}
+          disabled={activeFilterCount(filters) === 0 && filters.sort === 'popularity'}
           onPress={filters.reset}
         />
         <View style={styles.footerMain}>
           <Button title={t('filters.show', { count: found })} onPress={() => router.back()} />
         </View>
       </View>
-    </View>
+    </EntranceView>
   );
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <View style={styles.section}>
-      <ThemedText type="smallBold" themeColor="textSecondary">
-        {title}
-      </ThemedText>
+    <Panel title={title}>
       <View style={styles.chips}>{children}</View>
-    </View>
+    </Panel>
   );
 }
 
@@ -129,9 +139,7 @@ const styles = StyleSheet.create({
     maxWidth: MaxContentWidth,
     alignSelf: 'center',
   },
-  section: {
-    gap: Spacing.two,
-  },
+  switchRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   chips: {
     flexDirection: 'row',
     flexWrap: 'wrap',

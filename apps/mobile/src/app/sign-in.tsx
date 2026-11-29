@@ -1,13 +1,18 @@
 import { EmailSchema, LOGIN_CODE_LENGTH } from '@mvp/schemas';
 import { useQueryClient } from '@tanstack/react-query';
+import { openURL } from 'expo-linking';
 import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput } from 'react-native';
+import { KeyboardAvoidingView, Platform, StyleSheet, TextInput, View } from 'react-native';
+import Animated from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { screenEntrance } from '@/components/entrance';
 import { ScreenGlow } from '@/components/gradients';
 import { Button } from '@/components/button';
 import { ThemedText } from '@/components/themed-text';
+import { IconPlate } from '@/components/ui';
 import { MaxContentWidth, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { currentLanguage } from '@/i18n';
@@ -27,10 +32,16 @@ const errorKey = (error: unknown): ErrorKey =>
   (error instanceof ApiRequestError && ERROR_KEYS[error.code as keyof typeof ERROR_KEYS]) ||
   'errors.unknown';
 
+const LEGAL_LINKS = [
+  { label: 'signIn.privacy', url: process.env.EXPO_PUBLIC_PRIVACY_URL },
+  { label: 'signIn.terms', url: process.env.EXPO_PUBLIC_TERMS_URL },
+] as const;
+
 export default function SignInScreen() {
   const { t } = useTranslation();
   const theme = useTheme();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
   const setSession = useAuthStore((state) => state.setSession);
 
@@ -41,14 +52,17 @@ export default function SignInScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ErrorKey | null>(null);
   const [secondsLeft, setSecondsLeft] = useCountdown();
+  const requesting = useRef(false);
 
   const sendCode = async () => {
+    if (requesting.current || secondsLeft > 0) return;
     const parsed = EmailSchema.safeParse(email);
     if (!parsed.success) {
       setError('errors.invalidEmail');
       return;
     }
 
+    requesting.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -62,12 +76,14 @@ export default function SignInScreen() {
       }
       setError(errorKey(e));
     } finally {
+      requesting.current = false;
       setBusy(false);
     }
   };
 
   const verify = async (value: string) => {
-    if (!sentTo) return;
+    if (!sentTo || value.length !== LOGIN_CODE_LENGTH || requesting.current) return;
+    requesting.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -79,6 +95,8 @@ export default function SignInScreen() {
       else router.replace('/profile');
     } catch (e) {
       setError(errorKey(e));
+    } finally {
+      requesting.current = false;
       setBusy(false);
     }
   };
@@ -101,31 +119,45 @@ export default function SignInScreen() {
       style={[styles.screen, { backgroundColor: theme.background }]}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScreenGlow />
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <Animated.ScrollView entering={screenEntrance}
+        style={{ marginLeft: insets.left, marginRight: insets.right }}
+        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + Spacing.three }]}
+        keyboardShouldPersistTaps="handled">
         {sentTo === null ? (
           <>
-            <ThemedText type="heading" style={styles.title}>{t('signIn.emailTitle')}</ThemedText>
+            <IconPlate icon="mail-outline" />
+            <ThemedText type="largeTitle" accessibilityRole="header">{t('signIn.emailTitle')}</ThemedText>
             <ThemedText themeColor="textSecondary">{t('signIn.emailHint')}</ThemedText>
-            <TextInput
-              style={inputStyle}
-              value={email}
-              onChangeText={(text) => {
-                setEmail(text);
-                setError(null);
-              }}
-              onSubmitEditing={sendCode}
-              accessibilityLabel={t('signIn.emailLabel')}
-              placeholder={t('signIn.emailPlaceholder')}
-              placeholderTextColor={theme.textSecondary}
-              autoCapitalize="none"
-              autoComplete="email"
-              autoCorrect={false}
-              autoFocus
-              inputMode="email"
-              returnKeyType="send"
-            />
+            <View style={styles.field}>
+              <ThemedText type="smallBold">{t('signIn.emailLabel')}</ThemedText>
+              <TextInput
+                style={inputStyle}
+                value={email}
+                onChangeText={(text) => {
+                  setEmail(text);
+                  setError(null);
+                }}
+                onSubmitEditing={sendCode}
+                accessibilityLabel={t('signIn.emailLabel')}
+                placeholder={t('signIn.emailPlaceholder')}
+                placeholderTextColor={theme.textSecondary}
+                autoCapitalize="none"
+                autoComplete="email"
+                autoCorrect={false}
+                editable={!busy}
+                inputMode="email"
+                returnKeyType="send"
+              />
+            </View>
             {error && <ErrorText message={t(error)} />}
-            <Button title={t('signIn.sendCode')} loading={busy} onPress={sendCode} />
+            <Button title={secondsLeft > 0 ? t('signIn.resendIn', { seconds: secondsLeft }) : t('signIn.sendCode')}
+              loading={busy} disabled={secondsLeft > 0} onPress={sendCode} />
+            {LEGAL_LINKS.map(({ label, url }) => url?.startsWith('https://') && (
+              <ThemedText key={label} type="linkPrimary" accessibilityRole="link"
+                onPress={() => void openURL(url).catch(() => setError('errors.unknown'))}>
+                {t(label)}
+              </ThemedText>
+            ))}
           </>
         ) : (
           <>
@@ -142,6 +174,7 @@ export default function SignInScreen() {
               placeholderTextColor={theme.textSecondary}
               autoComplete="one-time-code"
               autoFocus
+              editable={!busy}
               inputMode="numeric"
               maxLength={LOGIN_CODE_LENGTH}
             />
@@ -173,7 +206,7 @@ export default function SignInScreen() {
             />
           </>
         )}
-      </ScrollView>
+      </Animated.ScrollView>
     </KeyboardAvoidingView>
   );
 }
@@ -204,12 +237,13 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   content: {
-    padding: Spacing.four,
+    padding: Spacing.three,
     gap: Spacing.three,
     width: '100%',
     maxWidth: MaxContentWidth / 2,
     alignSelf: 'center',
   },
+  field: { gap: Spacing.one },
   title: {
     fontSize: 24,
     lineHeight: 32,
@@ -218,7 +252,7 @@ const styles = StyleSheet.create({
   input: {
     minHeight: 56,
     paddingHorizontal: Spacing.three,
-    borderRadius: Radius.card,
+    borderRadius: Radius.field,
     fontSize: 18,
   },
   codeInput: {

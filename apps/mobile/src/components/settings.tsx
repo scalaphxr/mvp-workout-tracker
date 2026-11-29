@@ -74,28 +74,11 @@ export function TrainingSettings() {
   const units = useUnits();
   const own = usePreferences((state) => state.weeklyGoal);
   const rest = usePreferences((state) => state.defaultRestSec);
+  const restAlerts = usePreferences((state) => state.restAlerts);
   const set = usePreferences((state) => state.set);
-
-  const theme = usePreferences((state) => state.theme);
 
   return (
     <ThemedView type="backgroundElement" style={styles.card}>
-      {/* Three choices do not fit beside their label on a phone: they go under it. */}
-      <View style={styles.stack}>
-        <ThemedText>{t('settings.theme')}</ThemedText>
-        <View style={styles.chips}>
-          {(['system', 'light', 'dark'] as const).map((value) => (
-            <Chip
-              key={value}
-              label={t(`settings.themes.${value}`)}
-              selected={theme === value}
-              onCard
-              onPress={() => set({ theme: value })}
-            />
-          ))}
-        </View>
-      </View>
-
       <View style={styles.toggle}>
         <ThemedText style={styles.grow}>{t('settings.units')}</ThemedText>
         <View style={styles.chips}>
@@ -150,7 +133,43 @@ export function TrainingSettings() {
       <ThemedText type="small" themeColor="textSecondary">
         {t('settings.defaultRestHint')}
       </ThemedText>
+      <Toggle title={t('stitch.restAlerts')} value={restAlerts} onChange={(value) => set({ restAlerts: value })} />
     </ThemedView>
+  );
+}
+
+export function AppearanceSettings() {
+  const { t } = useTranslation();
+  const theme = usePreferences((state) => state.theme);
+  const set = usePreferences((state) => state.set);
+  return (
+    <ThemedView type="backgroundElement" style={styles.card}>
+      <ThemedText>{t('settings.theme')}</ThemedText>
+      <View style={styles.chips}>
+        {(['light', 'dark', 'system'] as const).map((value) => (
+          <Chip key={value} label={t(`settings.themes.${value}`)} onCard selected={theme === value}
+            onPress={() => set({ theme: value })} />
+        ))}
+      </View>
+    </ThemedView>
+  );
+}
+
+export function IntervalFeedbackSettings() {
+  const { t } = useTranslation();
+  const feedback = usePreferences((state) => state.intervalFeedback);
+  const set = usePreferences((state) => state.set);
+  const change = (patch: Partial<Preferences['intervalFeedback']>) =>
+    set({ intervalFeedback: { ...usePreferences.getState().intervalFeedback, ...patch } });
+
+  return (
+    <>
+      <Toggle title={t('stitch.timerSound')} value={feedback.sound} onChange={(sound) => change({ sound })} />
+      <Toggle title={t('stitch.timerVibration')} value={feedback.vibration}
+        onChange={(vibration) => change({ vibration })} />
+      <Stepper label={t('stitch.timerCountdown')} min={0} max={30} value={feedback.prepareSec}
+        text={formatDuration(t, feedback.prepareSec)} onChange={(prepareSec) => change({ prepareSec })} />
+    </>
   );
 }
 

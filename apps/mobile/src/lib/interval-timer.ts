@@ -11,6 +11,7 @@ import i18n from '@/i18n';
 
 import { cancelAlert, scheduleIntervalAlerts } from './feedback';
 import { formatDuration } from './format';
+import { usePreferences } from './preferences';
 
 export interface IntervalRun {
   title: string;
@@ -27,8 +28,10 @@ interface IntervalTimer {
   /** The scheduled notifications of the coming phases. */
   notifications: string[];
   start(title: string, plan: IntervalPlan): void;
+  restart(): void;
   pause(): void;
   resume(): void;
+  jumpToPhase(index: number): void;
   stop(): void;
   /** Schedules the notifications again: iOS keeps only so many, so they are topped up. */
   refreshAlerts(): void;
@@ -98,18 +101,29 @@ export const useIntervalTimer = create<IntervalTimer>((set, get) => {
     const { run } = get();
     if (!run || run.pausedAt !== null) return;
     const current = generation;
-    void scheduleIntervalAlerts(alertsOf(run), i18n.t('interval.channel')).then((ids) => {
+    void scheduleIntervalAlerts(alertsOf(run), i18n.t('interval.channel'), usePreferences.getState().intervalFeedback).then((ids) => {
       // The timer may have been paused or stopped while the notifications were being scheduled.
       if (generation === current) set({ notifications: ids });
       else ids.forEach(cancelAlert);
     });
   };
+  usePreferences.subscribe((state, previous) => {
+    if (state.intervalFeedback.sound !== previous.intervalFeedback.sound ||
+      state.intervalFeedback.vibration !== previous.intervalFeedback.vibration) schedule();
+  });
 
   return {
     run: null,
     notifications: [],
     start(title, plan) {
-      set({ run: { title, plan, phases: intervalPhases(plan), startedAt: Date.now(), pausedAt: null } });
+      const { prepareSec } = usePreferences.getState().intervalFeedback;
+      set({ run: { title, plan, phases: intervalPhases(plan, prepareSec), startedAt: Date.now(), pausedAt: null } });
+      schedule();
+    },
+    restart() {
+      const { run } = get();
+      if (!run) return;
+      set({ run: { ...run, startedAt: Date.now(), pausedAt: run.pausedAt === null ? null : 0 } });
       schedule();
     },
     pause() {
@@ -122,6 +136,14 @@ export const useIntervalTimer = create<IntervalTimer>((set, get) => {
       const { run } = get();
       if (!run || run.pausedAt === null) return;
       set({ run: { ...run, startedAt: Date.now() - run.pausedAt, pausedAt: null } });
+      schedule();
+    },
+    jumpToPhase(index) {
+      const { run } = get();
+      const phase = run?.phases[index];
+      if (!run || !phase) return;
+      const at = phase.start_sec * 1000;
+      set({ run: { ...run, startedAt: Date.now() - at, pausedAt: run.pausedAt === null ? null : at } });
       schedule();
     },
     stop() {

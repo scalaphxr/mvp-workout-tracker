@@ -1,16 +1,16 @@
-import type { ProgramRow } from '@mvp/schemas';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Image, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/button';
 import { ThemedText } from '@/components/themed-text';
-import { Card, CardLabel, LinkRow, PictureNote, Screen, Section, Tile, TileGrid } from '@/components/ui';
+import { Card, CardLabel, LinkRow, PictureNote, ProgressTrack, Screen, Section, Tile, TileGrid } from '@/components/ui';
 import { Pictures } from '@/constants/pictures';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { createProgram, getProgramTree, listPrograms } from '@/data/programs';
+import { activeSession, nextWorkout, startSession } from '@/data/sessions';
 import { mutate, useActiveProgram, useLocal } from '@/lib/local';
 
 export default function ProgramsScreen() {
@@ -18,6 +18,7 @@ export default function ProgramsScreen() {
   const router = useRouter();
   const theme = useTheme();
   const activeId = useActiveProgram((state) => state.id);
+  const next = useLocal((ctx) => activeId ? nextWorkout(ctx, activeId) : null, [activeId]);
   const setActive = useActiveProgram((state) => state.set);
   const programs = useLocal((ctx) =>
     listPrograms(ctx).map((program) => {
@@ -26,6 +27,8 @@ export default function ProgramsScreen() {
         program,
         days: tree?.days.filter((day) => day.kind === 'regular').length ?? 0,
         exercises: tree?.items.length ?? 0,
+        dayIdsWithExercises: new Set(tree?.items.map((item) => item.program_day_id)),
+        everySessionDayId: tree?.days.find((day) => day.kind === 'every_session')?.id,
       };
     }),
   );
@@ -56,49 +59,70 @@ export default function ProgramsScreen() {
     />
   );
 
-  const active = programs.find(({ program }: { program: ProgramRow }) => program.id === activeId);
+  const active = programs.find(({ program }) => program.id === activeId);
   const others = programs.filter((entry) => entry !== active);
 
   return (
-    <Screen title={t('tabs.programs')}>
+    <Screen title="" showReminders>
+      <View style={styles.intro}>
+        <View style={styles.headingRow}>
+          <ThemedText type="largeTitle" style={styles.grow} accessibilityRole="header">{t('tabs.programs')}</ThemedText>
+          <View style={[styles.count, { backgroundColor: theme.backgroundSelected }]}>
+            <ThemedText type="smallBold">{t('stitch.programCount', { count: programs.length })}</ThemedText>
+          </View>
+        </View>
+        <ThemedText type="small" themeColor="textSecondary">{t('stitch.programsIntro')}</ThemedText>
+      </View>
       {programs.length === 0 && (
         <PictureNote picture={Pictures.calendar} title={t('programs.emptyTitle')} text={t('programs.emptyText')} />
       )}
 
       {/* The program trained by, large: the one the Today tab takes its next workout from. */}
       {active && (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`${t('programs.active')}: ${active.program.title}, ${describe(active)}`}
-          onPress={() => open(active.program.id)}
-          style={({ pressed }) => [
-            styles.hero,
-            { backgroundColor: theme.backgroundElement },
-            pressed && styles.pressed,
-          ]}>
-          <View style={styles.heroText}>
+        <View style={[styles.hero, { backgroundColor: theme.backgroundElement }]}>
+          <View style={styles.heroMeta}>
             <CardLabel icon="checkmark-circle" title={t('programs.active')} color={theme.accent} />
-            <ThemedText type="section" numberOfLines={3}>
-              {active.program.title}
-            </ThemedText>
-            <ThemedText themeColor="textSecondary">{describe(active)}</ThemedText>
-            <View style={styles.heroOpen}>
-              <ThemedText type="smallBold" style={{ color: theme.accent }}>
-                {t('programs.open')}
-              </ThemedText>
-              <Ionicons name="chevron-forward" size={16} color={theme.accent} />
-            </View>
+            {next && (
+              <ThemedText type="small" themeColor="textSecondary">{t('today.cycle', { cycle: next.cycle })}</ThemedText>
+            )}
           </View>
-          <Image source={Pictures.calendar} style={styles.heroPicture} accessibilityIgnoresInvertColors />
-        </Pressable>
+          <ThemedText type="largeTitle" numberOfLines={3}>{active.program.title}</ThemedText>
+          <ThemedText themeColor="textSecondary">{describe(active)}</ThemedText>
+          {next && <ThemedText type="small" themeColor="textSecondary">{next.day.title}</ThemedText>}
+          {next && (
+            <View style={styles.progress}>
+              <ThemedText type="smallBold">{t('stitch.programProgress')}</ThemedText>
+              <ProgressTrack label={t('stitch.programProgress')}
+                value={next.days.findIndex((day) => day.id === next.day.id) / next.days.length * 100} />
+            </View>
+          )}
+          <View style={styles.heroActions}>
+            <View style={styles.grow}>
+              <Button compact title={t('stitch.continueProgram')} onPress={() => {
+                if (!next || (!active.dayIdsWithExercises.has(next.day.id) &&
+                  (!active.everySessionDayId || !active.dayIdsWithExercises.has(active.everySessionDayId)))) {
+                  return open(active.program.id);
+                }
+                const session = mutate((ctx) => activeSession(ctx) ?? startSession(ctx, active.program.id, next.day.id));
+                router.navigate({ pathname: '/workout/[id]', params: { id: session.id } });
+              }} />
+            </View>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('stitch.manageProgram')}
+              onPress={() => open(active.program.id)}
+              style={({ pressed }) => [styles.heroOpen, { backgroundColor: theme.backgroundSelected }, pressed && styles.pressed]}>
+              <Ionicons name="options-outline" size={22} color={theme.text} />
+            </Pressable>
+          </View>
+        </View>
       )}
       {others.length > 0 && (
         <Section title={active ? t('programs.others') : t('tabs.programs')}>
-          <Card>{others.map(row)}</Card>
+          {others.map((entry) => <Card key={entry.program.id}>{row(entry)}</Card>)}
         </Section>
       )}
 
-      <Button title={t('programs.create')} onPress={create} />
+      <Button variant="contrast" title={t('programs.create')} onPress={create} />
+      <Card><LinkRow icon="qr-code" title={t('programs.enterCode')} onPress={() => router.push('/code')} /></Card>
 
       <Section title={t('programs.ways')}>
         <TileGrid>
@@ -123,7 +147,6 @@ export default function ProgramsScreen() {
             title={t('importText.open')}
             onPress={() => router.push('/import-text')}
           />
-          <LinkRow icon="qr-code" title={t('programs.enterCode')} onPress={() => router.push('/code')} />
         </Card>
       </Section>
     </Screen>
@@ -131,28 +154,31 @@ export default function ProgramsScreen() {
 }
 
 const styles = StyleSheet.create({
+  intro: { gap: Spacing.one },
+  headingRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: Spacing.two },
+  count: { paddingHorizontal: Spacing.two, paddingVertical: Spacing.one, borderRadius: Radius.pill },
+  progress: { gap: Spacing.one },
   hero: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.three,
+    gap: Spacing.two,
     padding: Spacing.three + Spacing.one,
     borderRadius: Radius.card,
     overflow: 'hidden',
   },
-  heroText: {
-    flex: 1,
-    gap: Spacing.one,
+  heroMeta: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    gap: Spacing.two,
   },
   heroOpen: {
-    flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.half,
-    marginTop: Spacing.one,
+    justifyContent: 'center',
+    minHeight: 44,
+    minWidth: 44,
+    borderRadius: Radius.field,
   },
-  heroPicture: {
-    width: 104,
-    height: 104,
-  },
+  heroActions: { flexDirection: 'row', alignItems: 'stretch', gap: Spacing.two, marginTop: Spacing.one },
+  grow: { flex: 1 },
   pressed: {
     opacity: 0.75,
   },

@@ -4,6 +4,7 @@ import { createDb } from '@mvp/db';
 import { createApp } from './app';
 import { loadConfig } from './config';
 import { consoleMailer, smtpMailer } from './mailer';
+import { createFoodRecognizer } from './nutrition';
 
 try {
   process.loadEnvFile();
@@ -20,6 +21,7 @@ const app = createApp({
   mailer: config.smtpUrl ? smtpMailer(config.smtpUrl, config.mailFrom, config.supportEmail) : consoleMailer(),
   jwtSecret: config.jwtSecret,
   adminToken: config.adminToken,
+  recognizeFood: config.openAiKey ? createFoodRecognizer(config.openAiKey) : undefined,
   now: () => new Date(),
 });
 

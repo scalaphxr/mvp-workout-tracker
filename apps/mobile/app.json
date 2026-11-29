@@ -50,9 +50,17 @@
       [
         "expo-audio",
         {
-          "microphonePermission": false,
-          "recordAudioAndroid": false,
+          "microphonePermission": "MVP использует микрофон для голосовой записи питания.",
+          "recordAudioAndroid": true,
           "enableBackgroundPlayback": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "MVP использует камеру, чтобы распознать еду на фотографии.",
+          "photosPermission": "MVP открывает выбранные фото еды для распознавания.",
+          "microphonePermission": "MVP использует микрофон для голосовой записи питания."
         }
       ],
       "expo-font",

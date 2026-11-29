@@ -2,6 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FlatList, Modal, Pressable, StyleSheet, View } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ScreenGlow } from '@/components/gradients';
@@ -13,11 +14,13 @@ import { ThemedText } from './themed-text';
 import { TextField } from './ui';
 
 export function ProgressExercisePicker({
+  visible,
   options,
   selected,
   onSelect,
   onClose,
 }: {
+  visible: boolean;
   options: readonly { id: string; name: string }[];
   selected: string | null;
   onSelect: (id: string) => void;
@@ -26,12 +29,22 @@ export function ProgressExercisePicker({
   const { t } = useTranslation();
   const theme = useTheme();
   const locale = useLocale();
+  const reduceMotion = useReducedMotion();
   const [query, setQuery] = useState('');
   const needle = query.trim().toLocaleLowerCase(locale);
   const matches = options.filter(({ name }) => name.toLocaleLowerCase(locale).includes(needle));
+  const close = () => {
+    setQuery('');
+    onClose();
+  };
 
   return (
-    <Modal visible animationType="slide" presentationStyle="pageSheet" allowSwipeDismissal onRequestClose={onClose}>
+    <Modal
+      visible={visible}
+      animationType={reduceMotion ? 'none' : 'slide'}
+      presentationStyle="pageSheet"
+      allowSwipeDismissal
+      onRequestClose={close}>
       <SafeAreaView style={[styles.fill, { backgroundColor: theme.background }]}>
         <ScreenGlow />
         <View style={styles.content}>
@@ -39,7 +52,7 @@ export function ProgressExercisePicker({
             <ThemedText type="section" style={styles.fill} accessibilityRole="header">
               {t('progress.chooseExercise')}
             </ThemedText>
-            <Pressable accessibilityRole="button" accessibilityLabel={t('summary.close')} onPress={onClose}
+            <Pressable accessibilityRole="button" accessibilityLabel={t('summary.close')} onPress={close}
               style={styles.close}>
               <Ionicons name="close" size={24} color={theme.text} />
             </Pressable>
@@ -53,7 +66,10 @@ export function ProgressExercisePicker({
             ListEmptyComponent={<ThemedText themeColor="textSecondary">{t('progress.noExerciseMatches')}</ThemedText>}
             renderItem={({ item }) => (
               <Pressable accessibilityRole="button" accessibilityState={{ selected: item.id === selected }}
-                onPress={() => onSelect(item.id)}
+                onPress={() => {
+                  onSelect(item.id);
+                  close();
+                }}
                 style={({ pressed }) => [
                   styles.row,
                   { borderBottomColor: theme.separator },

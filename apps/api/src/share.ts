@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import {
   type Db,
   equipment,
+  exercises,
   gymEquipment,
   gymProfiles,
   programDays,
@@ -12,16 +13,18 @@ import {
   shareCodeAttempts,
 } from '@mvp/db';
 import { generateShareCode, normalizeShareCode, planSubstitutions } from '@mvp/domain';
-import type {
-  AdoptResponse,
-  Exercise,
-  ProgramDayRow,
-  ProgramItemRow,
-  ProgramRow,
-  ProgramTree,
-  ShareCode,
+import {
+  asCustomExercise,
+  type CustomExerciseRow,
+  type AdoptResponse,
+  type Exercise,
+  type ProgramDayRow,
+  type ProgramItemRow,
+  type ProgramRow,
+  type ProgramTree,
+  type ShareCode,
 } from '@mvp/schemas';
-import { and, asc, desc, eq, gt, inArray, isNull, or, sql } from '@mvp/db';
+import { and, asc, desc, eq, gt, inArray, isNull, lt, or, sql } from '@mvp/db';
 import { v7 as uuidv7 } from 'uuid';
 
 import { ApiError, rateLimited } from './errors';
@@ -60,10 +63,16 @@ const toShareCode = (row: typeof programShares.$inferSelect): ShareCode => ({
   expires_at: iso(row.expiresAt),
   created_at: row.createdAt.toISOString(),
   uses_count: row.usesCount,
+  max_uses: row.maxUses,
 });
 
 export function createShareService(deps: ShareDeps) {
   const { db } = deps;
+  const usableCode = (now: Date) => and(
+    isNull(programShares.revokedAt),
+    or(isNull(programShares.expiresAt), gt(programShares.expiresAt, now)),
+    or(isNull(programShares.maxUses), lt(programShares.usesCount, programShares.maxUses)),
+  );
 
   async function ownProgram(userId: string, programId: string) {
     const [program] = await db
@@ -105,6 +114,14 @@ export function createShareService(deps: ShareDeps) {
       days: days.map((day) => toWire('program_days', day)),
       items: items.map((item) => toWire('program_items', item)),
     };
+  }
+
+  async function loadCustomExercises(tree: ProgramTree, ownerId: string): Promise<CustomExerciseRow[]> {
+    const ids = [...new Set(tree.items.map((item) => item.exercise_id))];
+    if (ids.length === 0) return [];
+    const rows = await db.select().from(exercises)
+      .where(and(eq(exercises.ownerId, ownerId), inArray(exercises.id, ids)));
+    return rows.filter((row) => row.customDefinition !== null).map((row) => toWire('custom_exercises', row));
   }
 
   /** Limits against guessing codes (spec 6.8). */
@@ -154,8 +171,7 @@ export function createShareService(deps: ShareDeps) {
           .where(
             and(
               eq(programShares.code, code),
-              isNull(programShares.revokedAt),
-              or(isNull(programShares.expiresAt), gt(programShares.expiresAt, now)),
+              usableCode(now),
               isNull(programs.deletedAt),
             ),
           )
@@ -173,7 +189,7 @@ export function createShareService(deps: ShareDeps) {
   }
 
   return {
-    async create(userId: string, programId: string, expiresInDays: 7 | 30 | null): Promise<ShareCode> {
+    async create(userId: string, programId: string, expiresInDays: 1 | 7 | 30 | null, maxUses?: number | null): Promise<ShareCode> {
       await ownProgram(userId, programId);
       const now = deps.now();
 
@@ -186,6 +202,7 @@ export function createShareService(deps: ShareDeps) {
             programId,
             createdBy: userId,
             expiresAt: expiresInDays === null ? null : new Date(now.getTime() + expiresInDays * DAY_MS),
+            maxUses: maxUses ?? null,
             createdAt: now,
           })
           .onConflictDoNothing()
@@ -233,7 +250,9 @@ export function createShareService(deps: ShareDeps) {
 
     async preview(caller: Caller, input: string) {
       const { share, program } = await resolve(caller, input);
-      return { tree: await loadTree(program), expires_at: iso(share.expiresAt) };
+      const tree = await loadTree(program);
+      const custom = await loadCustomExercises(tree, program.ownerId);
+      return { tree, expires_at: iso(share.expiresAt), ...(custom.length > 0 && { custom_exercises: custom }) };
     },
 
     /**
@@ -255,6 +274,7 @@ export function createShareService(deps: ShareDeps) {
 
       const { share, program } = await resolve(caller, input);
       const source = await loadTree(program);
+      const custom = await loadCustomExercises(source, program.ownerId);
       const now = deps.now().toISOString();
       const fresh = { created_at: now, updated_at: now, deleted_at: null };
 
@@ -286,7 +306,7 @@ export function createShareService(deps: ShareDeps) {
         .where(and(eq(gymEquipment.gymProfileId, gymProfileId), isNull(gymEquipment.deletedAt)));
       const substitutions = planSubstitutions(
         items,
-        await deps.exercises(),
+        [...await deps.exercises(), ...custom.map(({ id, definition }) => asCustomExercise(id, definition))],
         new Set(owned.map((row) => row.code)),
       );
       for (const substitution of substitutions) {
@@ -296,9 +316,28 @@ export function createShareService(deps: ShareDeps) {
         // The step was set for the equipment of the replaced exercise.
         item.increment_kg = null;
       }
+      const used = new Set(items.map((item) => item.exercise_id));
+      const customCopies = new Map(custom.filter((row) => used.has(row.id)).map((row) => [
+        row.id, { ...row, ...fresh, id: uuidv7() },
+      ]));
+      for (const item of items) {
+        const exercise = customCopies.get(item.exercise_id);
+        if (exercise) item.exercise_id = exercise.id;
+      }
 
       // The copy is new on the server, so the taker's other devices get it through sync pull.
       await db.transaction(async (tx) => {
+        const [reserved] = await tx.update(programShares)
+          .set({ usesCount: sql`${programShares.usesCount} + 1` })
+          .where(and(eq(programShares.code, share.code), usableCode(deps.now())))
+          .returning({ code: programShares.code });
+        if (!reserved) throw invalidCode();
+        if (customCopies.size > 0) {
+          await tx.insert(exercises).values([...customCopies.values()].map((row) => ({
+            ...(toColumns('custom_exercises', row, caller.userId) as typeof exercises.$inferInsert),
+            syncSeq: sql`nextval('sync_seq')`,
+          })));
+        }
         await tx
           .insert(programs)
           .values(toColumns('programs', copy, caller.userId) as typeof programs.$inferInsert);
@@ -322,13 +361,10 @@ export function createShareService(deps: ShareDeps) {
               ),
             );
         }
-        await tx
-          .update(programShares)
-          .set({ usesCount: sql`${programShares.usesCount} + 1` })
-          .where(eq(programShares.code, share.code));
       });
 
-      return { tree: { program: copy, days, items }, substitutions };
+      return { tree: { program: copy, days, items }, substitutions,
+        ...(customCopies.size > 0 && { custom_exercises: [...customCopies.values()] }) };
     },
   };
 }

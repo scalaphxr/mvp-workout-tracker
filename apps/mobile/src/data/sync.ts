@@ -78,7 +78,10 @@ export function pendingChanges(
  */
 export function markPushed(ctx: DataContext, sent: readonly Sent[], response: SyncPushResponse) {
   const waiting = new Set(
-    response.rejected.filter((entry) => entry.code === 'missing_parent').map((entry) => entry.id),
+    response.rejected.filter((entry) =>
+      entry.code === 'missing_parent' || (entry.code === 'unknown_table' &&
+        sent.some((row) => row.table === 'custom_exercises' && row.id === entry.id)),
+    ).map((entry) => entry.id),
   );
   ctx.db.transaction((tx) => {
     for (const { table, id, updated_at } of sent) {

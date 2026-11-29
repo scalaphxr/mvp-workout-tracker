@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { type StepGroup, stepGroup } from '@mvp/domain';
 import {
   type Equipment,
@@ -9,13 +8,13 @@ import {
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/button';
 import { Chip } from '@/components/chip';
 import { EmptyState } from '@/components/empty-state';
 import { ThemedText } from '@/components/themed-text';
-import { Card, ConfirmButton, Group, Screen, TextField } from '@/components/ui';
+import { ConfirmButton, Panel, Screen, StepButton, TextField } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import {
   deleteGymProfile,
@@ -25,7 +24,6 @@ import {
   updateGymProfile,
 } from '@/data/gym';
 import { useLocale } from '@/hooks/use-locale';
-import { useTheme } from '@/hooks/use-theme';
 import { useCatalog } from '@/lib/catalog';
 import { defaultSteps, presetSelection, stepsOf, useGym } from '@/lib/gym';
 import { mutate, useLocal } from '@/lib/local';
@@ -52,7 +50,6 @@ const STEP_TITLES = {
 export default function GymProfileScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { t } = useTranslation();
-  const theme = useTheme();
   const locale = useLocale();
   const router = useRouter();
   const { catalog } = useCatalog();
@@ -98,11 +95,8 @@ export default function GymProfileScreen() {
 
   return (
     <Screen>
-      <Group title={t('gym.nameLabel')}>
+      <Panel title={t('stitch.nameAndType')}>
         <TextField label={t('gym.nameLabel')} value={name} onChangeText={rename} maxLength={80} />
-      </Group>
-
-      <Group title={t('gym.type')}>
         <View style={styles.chips}>
           {LOCATION_TYPES.map((location) => (
             <Chip
@@ -115,8 +109,6 @@ export default function GymProfileScreen() {
             />
           ))}
         </View>
-      </Group>
-
       {profile.is_default ? (
         <ThemedText type="small" themeColor="textSecondary">
           {t('gym.isDefault')}
@@ -128,69 +120,61 @@ export default function GymProfileScreen() {
           onPress={() => mutate((ctx) => setDefaultGym(ctx, profile.id))}
         />
       )}
+      </Panel>
 
-      <Group title={t('gym.steps')}>
-        {(['dumbbells', 'plates', 'stack'] as const).map((group) => (
-          <View key={group} style={styles.step}>
-            <ThemedText>{t(STEP_TITLES[group])}</ThemedText>
-            <View style={styles.chips}>
-              {STEP_OPTIONS[units][group].map((option) => (
-                <Chip
-                  key={option}
-                  label={weight(fromUnits(option, units))}
-                  selected={same(steps[group], fromUnits(option, units))}
-                  onPress={() =>
-                    save((item) => gym.equipment.has(item.code), {
-                      ...steps,
-                      [group]: fromUnits(option, units),
-                    })
-                  }
-                />
-              ))}
+      <Panel title={t('gym.steps')}>
+        {(['dumbbells', 'plates', 'stack'] as const).map((group) => {
+          const current = steps[group];
+          const options = STEP_OPTIONS[units][group].map((option) => fromUnits(option, units));
+          const lower = options.findLast((value) => value < current && !same(value, current));
+          const higher = options.find((value) => value > current && !same(value, current));
+          const adjust = (value: number | undefined) => {
+            if (value !== undefined) save((item) => gym.equipment.has(item.code), { ...steps, [group]: value });
+          };
+          return <View key={group} style={styles.step}>
+            <View style={styles.stepRow}>
+              <ThemedText style={styles.stepName}>{t(STEP_TITLES[group])}</ThemedText>
+              <StepButton icon="remove" label={`${t(STEP_TITLES[group])} −`} disabled={lower === undefined} onPress={() => adjust(lower)} />
+              <ThemedText type="smallBold">{weight(current)}</ThemedText>
+              <StepButton icon="add" label={`${t(STEP_TITLES[group])} +`} disabled={higher === undefined} onPress={() => adjust(higher)} />
             </View>
             {group === 'plates' && (
               <ThemedText type="small" themeColor="textSecondary">
                 {t(units === 'lb' ? 'gym.stepPlatesHintLb' : 'gym.stepPlatesHint')}
               </ThemedText>
             )}
-          </View>
-        ))}
-      </Group>
+          </View>;
+        })}
+      </Panel>
 
-      <Group title={t('gym.presets')}>
+      <Panel title={t('gym.presets')}>
         <View style={styles.chips}>
           <Button variant="secondary" title={t('gym.presetFull')} onPress={() => applyPreset('gym')} />
           <Button variant="secondary" title={t('gym.presetHome')} onPress={() => applyPreset('home')} />
           <Button variant="secondary" title={t('gym.presetNone')} onPress={() => applyPreset(null)} />
         </View>
-      </Group>
+      </Panel>
 
       {EQUIPMENT_CATEGORIES.map((category) => {
         const items = catalog.equipment.filter((item) => item.category === category);
         if (items.length === 0) return null;
         return (
-          <Group key={category} title={t(`gym.category.${category}`)}>
-            <Card>
+          <Panel key={category} title={t(`gym.category.${category}`)}>
+            <View style={styles.chips}>
               {items.map((item) => {
                 const owned = gym.equipment.has(item.code);
                 return (
-                  <Pressable
+                  <Chip
                     key={item.id}
-                    accessibilityRole="checkbox"
-                    aria-checked={owned}
+                    label={item.name[locale]}
+                    selected={owned}
+                    onCard
                     onPress={() => toggle(item)}
-                    style={({ pressed }) => [styles.option, pressed && styles.pressed]}>
-                    <Ionicons
-                      name={owned ? 'checkbox' : 'square-outline'}
-                      size={26}
-                      color={owned ? theme.accent : theme.textSecondary}
-                    />
-                    <ThemedText style={styles.optionText}>{item.name[locale]}</ThemedText>
-                  </Pressable>
+                  />
                 );
               })}
-            </Card>
-          </Group>
+            </View>
+          </Panel>
         );
       })}
 
@@ -217,16 +201,6 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
     marginBottom: Spacing.two,
   },
-  option: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.three,
-    minHeight: 56,
-  },
-  optionText: {
-    flex: 1,
-  },
-  pressed: {
-    opacity: 0.5,
-  },
+  stepRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  stepName: { flex: 1, flexShrink: 1, minWidth: 0 },
 });

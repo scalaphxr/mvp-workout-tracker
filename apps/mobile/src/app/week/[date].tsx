@@ -7,7 +7,7 @@ import { AppleHealthDay } from '@/components/apple-health';
 import { Button } from '@/components/button';
 import { Chip } from '@/components/chip';
 import { ThemedText } from '@/components/themed-text';
-import { Card, CardLabel, ConfirmButton, LinkRow, Screen, Section, TextField } from '@/components/ui';
+import { Card, CardLabel, ConfirmButton, LinkRow, Panel, Screen, Section, TextField } from '@/components/ui';
 import { Radius, Spacing } from '@/constants/theme';
 import { activitiesSince } from '@/data/activities';
 import type { DataContext } from '@/data/context';
@@ -51,7 +51,7 @@ function DayScreen({ date, day }: { date: string; day: Date }) {
 
   return (
     <Screen>
-      <ThemedText type="subtitle" accessibilityRole="header">
+      <ThemedText type="largeTitle" accessibilityRole="header">
         {new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long' }).format(day)}
       </ThemedText>
       {date >= today && <DayPlan date={date} isToday={date === today} />}
@@ -61,8 +61,7 @@ function DayScreen({ date, day }: { date: string; day: Date }) {
         </Section>
       )}
       {history.activities.length > 0 && (
-        <Section title={t('week.activities')}>
-          <Card>
+        <Panel title={t('week.activities')}>
             {history.activities.map((activity) => (
               <LinkRow key={activity.id} icon="walk"
                 title={activityName(t, activity.activity_type)}
@@ -70,12 +69,11 @@ function DayScreen({ date, day }: { date: string; day: Date }) {
                 onPress={() => router.push({ pathname: '/activity', params: { id: activity.id } })}
               />
             ))}
-          </Card>
-        </Section>
+        </Panel>
       )}
       <AppleHealthDay health={health} />
       {date < today && !health.enabled && history.workouts.length === 0 && history.activities.length === 0 && (
-        <Card><ThemedText themeColor="textSecondary">{t('week.emptyDay')}</ThemedText></Card>
+        <Panel><ThemedText themeColor="textSecondary">{t('week.emptyDay')}</ThemedText></Panel>
       )}
     </Screen>
   );

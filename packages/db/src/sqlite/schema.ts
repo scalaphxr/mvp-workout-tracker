@@ -1,6 +1,7 @@
 import type {
   ActivityLogRow,
   BodyLogRow,
+  CustomExerciseRow,
   GymEquipmentRow,
   IntervalPresetRow,
   GymProfileRow,
@@ -218,6 +219,11 @@ export const activity_logs = sqliteTable(
   (t) => [index('activity_logs_started_at_idx').on(t.started_at)],
 );
 
+export const custom_exercises = sqliteTable('custom_exercises', {
+  ...sync,
+  definition: text('definition', { mode: 'json' }).$type<CustomExerciseRow['definition']>().notNull(),
+});
+
 // --- Sync bookkeeping: stays on the phone ---
 
 /**
@@ -241,6 +247,7 @@ export const sync_state = sqliteTable('sync_state', {
 
 /** The synced tables by their name in sync messages. */
 export const syncedTables = {
+  custom_exercises,
   gym_profiles,
   gym_equipment,
   programs,
@@ -259,6 +266,7 @@ export const syncedTables = {
 // A table and its sync row must have the same shape, in both directions.
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : never) : never;
 export const rowShapesMatch: [
+  Same<typeof custom_exercises.$inferSelect, CustomExerciseRow>,
   Same<typeof gym_profiles.$inferSelect, GymProfileRow>,
   Same<typeof gym_equipment.$inferSelect, GymEquipmentRow>,
   Same<typeof programs.$inferSelect, ProgramRow>,
@@ -272,4 +280,4 @@ export const rowShapesMatch: [
   Same<typeof body_logs.$inferSelect, BodyLogRow>,
   Same<typeof interval_presets.$inferSelect, IntervalPresetRow>,
   Same<typeof activity_logs.$inferSelect, ActivityLogRow>,
-] = [true, true, true, true, true, true, true, true, true, true, true, true, true];
+] = [true, true, true, true, true, true, true, true, true, true, true, true, true, true];

@@ -40,7 +40,22 @@ function loadCatalog(): Catalog {
   return { ...catalogSeed, version: 0 };
 }
 
-export const useCatalog = create<CatalogIndex>(() => index(loadCatalog()));
+let sourceCatalog = loadCatalog();
+let customExercises: readonly Exercise[] = [];
+
+function withCustomExercises(): CatalogIndex {
+  return index({
+    ...sourceCatalog,
+    exercises: [...sourceCatalog.exercises, ...customExercises],
+  });
+}
+
+export const useCatalog = create<CatalogIndex>(withCustomExercises);
+
+export function setCustomExercises(exercises: readonly Exercise[]): void {
+  customExercises = exercises;
+  useCatalog.setState(withCustomExercises());
+}
 
 /** Downloads the catalog when the server has a newer version than the phone. */
 export async function syncCatalog(): Promise<number> {
@@ -51,7 +66,8 @@ export async function syncCatalog(): Promise<number> {
   const { catalog } = await api.catalog(current);
   if (!catalog) return current;
 
-  useCatalog.setState(index(catalog));
+  sourceCatalog = catalog;
+  useCatalog.setState(withCustomExercises());
   try {
     settingsStorage.set(STORAGE_KEY, JSON.stringify(catalog));
   } catch {

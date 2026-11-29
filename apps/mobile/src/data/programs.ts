@@ -8,6 +8,7 @@ import {
   program_days,
   program_items,
   programs,
+  progression_state,
 } from '@mvp/db/sqlite';
 import { type ItemParams, linkWithNext, normalizeSupersets, unlink } from '@mvp/domain';
 import {
@@ -286,6 +287,33 @@ export function replaceExercise(ctx: DataContext, itemId: string, exerciseId: st
     .set({ exercise_id: exerciseId, increment_kg: null, updated_at: ctx.now() })
     .where(eq(program_items.id, itemId))
     .run();
+}
+
+/** Keeps recorded sets attached to their original exercise. Only the next plan can carry over. */
+export function replaceExerciseWithPlan(
+  ctx: DataContext,
+  itemId: string,
+  exerciseId: string,
+  weightRatio: number | null,
+): void {
+  ctx.db.transaction((tx) => {
+    const inTx = { ...ctx, db: tx };
+    const item = getItem(inTx, itemId);
+    if (!item || item.exercise_id === exerciseId) return;
+    replaceExercise(inTx, itemId, exerciseId);
+    const plan = tx.select().from(progression_state)
+      .where(and(eq(progression_state.program_item_id, itemId), isNull(progression_state.deleted_at))).get();
+    if (!plan) return;
+    const now = ctx.now();
+    const weight = plan.next_weight_kg;
+    tx.update(progression_state).set(weightRatio === null ? { deleted_at: now, updated_at: now } : {
+      next_weight_kg: weight === null ? null : Math.round(Math.min(2000, weight * weightRatio) * 100) / 100,
+      fail_streak: 0,
+      reason_code: weight === null ? 'reps_only' : 'same',
+      reason_params: { target_reps: plan.next_target_reps, set_number: 1 },
+      updated_at: now,
+    }).where(eq(progression_state.id, plan.id)).run();
+  });
 }
 
 export function deleteItem(ctx: DataContext, itemId: string): void {

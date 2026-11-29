@@ -9,6 +9,7 @@ const EnvSchema = z.object({
   SMTP_URL: z.string().min(1).optional(),
   MAIL_FROM: z.string().min(1).default('MVP <no-reply@localhost>'),
   SUPPORT_EMAIL: z.email().optional(),
+  OPENAI_API_KEY: z.string().trim().optional(),
 });
 
 export interface Config {
@@ -22,6 +23,7 @@ export interface Config {
   mailFrom: string;
   /** Where messages of the support form are sent on; they are kept in the database either way. */
   supportEmail: string | undefined;
+  openAiKey: string | undefined;
 }
 
 const DEV_DATABASE_URL = 'pglite://.data/pglite';
@@ -49,5 +51,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     smtpUrl: parsed.SMTP_URL,
     mailFrom: parsed.MAIL_FROM,
     supportEmail: parsed.SUPPORT_EMAIL,
+    openAiKey: parsed.OPENAI_API_KEY,
   };
 }

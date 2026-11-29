@@ -1,15 +1,16 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { Button } from '@/components/button';
 import { type ChartPoint, LineChart } from '@/components/line-chart';
 import { ProgressExercisePicker } from '@/components/progress-exercise-picker';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { WeightCard } from '@/components/weight-card';
-import { Card, CardLabel, LinkRow, PictureNote, Screen, Segmented } from '@/components/ui';
+import { Card, CardLabel, IconPlate, LinkRow, Panel, PictureNote, Screen, Section, Segmented } from '@/components/ui';
 import { Pictures } from '@/constants/pictures';
 import { Radius, Spacing } from '@/constants/theme';
 import { listActivities } from '@/data/activities';
@@ -28,27 +29,38 @@ import { useCatalog } from '@/lib/catalog';
 import { useLocal } from '@/lib/local';
 import { useWeightFormat } from '@/lib/units';
 import { activityName, formatActivity, formatDistance, formatDuration, formatNumber } from '@/lib/format';
+import { addExerciseToActiveWorkout } from '@/lib/workout';
 
 const TABS = ['weight', 'exercises', 'history'] as const;
 
 export default function ProgressScreen() {
   const { t } = useTranslation();
-  const [tab, setTab] = useState<(typeof TABS)[number]>('weight');
+  const router = useRouter();
+  const { view } = useLocalSearchParams<{ view?: string }>();
+  const [localTab, setTab] = useState<(typeof TABS)[number]>('exercises');
+  const tab = view === 'history' ? 'history' : localTab;
   const [exerciseId, setExerciseId] = useState<string | null>(null);
 
   return (
-    <Screen title={t('tabs.progress')}>
+    <Screen title={t('tabs.progress')} showReminders>
       <Segmented
         options={TABS.map((key) => ({
           value: key,
           label: t(`progress.${key}`),
         }))}
         value={tab}
-        onChange={setTab}
+        onChange={(next) => {
+          if (view) router.setParams({ view: '' });
+          setTab(next);
+        }}
       />
       {tab === 'weight' && <Weight />}
-      {tab === 'exercises' && <Exercises chosen={exerciseId} onChoose={setExerciseId} />}
-      {tab === 'history' && <History />}
+      {tab === 'exercises' && <>
+        <Exercises chosen={exerciseId} onChoose={setExerciseId} />
+        <ProgressLinks />
+        <History preview />
+      </>}
+      {tab === 'history' && <><ProgressLinks /><History /></>}
     </Screen>
   );
 }
@@ -86,13 +98,14 @@ function Exercises({
   const { t } = useTranslation();
   const locale = useLocale();
   const theme = useTheme();
+  const router = useRouter();
   const exerciseById = useCatalog((state) => state.exerciseById);
   const ids = useLocal(performedExerciseIds);
   const [open, setOpen] = useState(false);
   const options = ids
     .map((id) => ({ id, name: exerciseById.get(id)?.translations[locale].name ?? t('program.unknownExercise') }))
     .sort((a, b) => a.name.localeCompare(b.name, locale));
-  const selected = options.find(({ id }) => id === chosen);
+  const selected = options.find(({ id }) => id === chosen) ?? options[0];
 
   if (options.length === 0) {
     return <PictureNote picture={Pictures.dumbbell} text={t('progress.noExercises')} />;
@@ -110,6 +123,7 @@ function Exercises({
           { backgroundColor: theme.backgroundElement, borderColor: theme.separator },
           pressed && styles.pressed,
         ]}>
+        <IconPlate icon="barbell-outline" size={40} />
         <View style={styles.pickerText}>
           <ThemedText type="small" themeColor="textSecondary">{t('progress.exerciseLabel')}</ThemedText>
           <ThemedText type="smallBold">{selected?.name ?? t('progress.chooseExercise')}</ThemedText>
@@ -117,24 +131,28 @@ function Exercises({
         <Ionicons name="chevron-down" size={20} color={theme.accent} />
       </Pressable>
       {selected && (
-        <ExerciseChart
-          exerciseId={selected.id}
-          tracking={exerciseById.get(selected.id)?.tracking}
-        />
+        <>
+          <ExerciseChart exerciseId={selected.id} tracking={exerciseById.get(selected.id)?.tracking} />
+          {exerciseById.get(selected.id)?.tracking === 'weight_reps' && (
+            <Button variant="secondary" title={t('stitch.recordStrength')} onPress={() => {
+              const id = addExerciseToActiveWorkout(selected.id, 1);
+              router.navigate({ pathname: '/workout/[id]', params: { id } });
+            }} />
+          )}
+        </>
       )}
-      {open && (
-        <ProgressExercisePicker
-          options={options}
-          selected={chosen}
-          onClose={() => setOpen(false)}
-          onSelect={(id) => { onChoose(id); setOpen(false); }}
-        />
-      )}
+      <ProgressExercisePicker
+        visible={open}
+        options={options}
+        selected={selected?.id ?? null}
+        onClose={() => setOpen(false)}
+        onSelect={onChoose}
+      />
     </>
   );
 }
 
-type ExerciseMetric = 'topWeight' | 'repetitions' | 'distance' | 'time';
+type ExerciseMetric = 'e1rm' | 'repetitions' | 'distance' | 'time';
 
 function exerciseSeries(ctx: DataContext, id: string, timed: boolean): {
   metric: ExerciseMetric;
@@ -144,8 +162,8 @@ function exerciseSeries(ctx: DataContext, id: string, timed: boolean): {
     const weighted = exerciseProgress(ctx, id).filter((entry) => entry.weight_kg > 0);
     if (weighted.length) {
       return {
-        metric: 'topWeight',
-        points: weighted.map((entry) => ({ date: new Date(entry.date), value: entry.weight_kg })),
+        metric: 'e1rm',
+        points: weighted.map((entry) => ({ date: new Date(entry.date), value: entry.e1rm })),
       };
     }
     const reps = repetitionProgress(ctx, id);
@@ -175,30 +193,71 @@ function ExerciseChart({ exerciseId, tracking }: { exerciseId: string; tracking?
   const timed = tracking === 'distance_time' || tracking === 'time';
   const { metric, points } = useLocal((ctx) => exerciseSeries(ctx, exerciseId, timed), [exerciseId, timed]);
   const formatters: Record<ExerciseMetric, (value: number) => string> = {
-    topWeight: weight,
+    e1rm: (value) => weight(Math.round(value * 10) / 10),
     repetitions: (value) => formatNumber(Math.round(value), locale),
     distance: (value) => formatDistance(t, locale, value),
     time: (value) => formatDuration(t, Math.round(value)),
   };
+  const latest = points.at(-1);
+  const best = points.reduce<ChartPoint | undefined>((record, point) =>
+    !record || point.value >= record.value ? point : record, undefined);
+  const label = metric === 'e1rm' ? t('stitch.estimatedMax') : t(`progress.${metric}`);
 
   return (
+    <>
     <ThemedView type="backgroundElement" style={styles.chartCard}>
+      {latest && (
+        <View>
+          <CardLabel icon="trending-up" title={label} />
+          <ThemedText type="metric" themeColor="highlight">{formatters[metric](latest.value)}</ThemedText>
+        </View>
+      )}
       {points.length > 0
-        ? <LineChart points={points} axis={t(`progress.${metric}`)} format={formatters[metric]} />
+        ? <LineChart points={points} axis={label} format={formatters[metric]} />
         : <ThemedText themeColor="textSecondary">{t('progress.noExerciseData')}</ThemedText>}
     </ThemedView>
+    {best && (
+      <Panel title={t('stitch.personalRecords')}>
+        <CardLabel icon="trophy-outline" title={formatters[metric](best.value)} />
+        <ThemedText type="small" themeColor="textSecondary">
+          {new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(best.date)}
+        </ThemedText>
+      </Panel>
+    )}
+    </>
+  );
+}
+
+function ProgressLinks() {
+  const { t } = useTranslation();
+  const router = useRouter();
+  const workouts = useLocal(listWorkoutTotals);
+  const latest = workouts[0]?.session;
+  const programmed = workouts.find(({ session }) => session.program_id !== null)?.session;
+  const programId = programmed?.program_id;
+  return (
+    <Card>
+      <LinkRow icon="calendar" title={t('progress.weekReport')}
+        onPress={() => router.push({ pathname: '/report', params: { kind: 'week' } })} />
+      {programmed && programId && <LinkRow icon="repeat" title={t('progress.cycleReport')}
+        onPress={() => router.push({ pathname: '/report', params: {
+          kind: 'cycle', program: programId, cycle: String(programmed.cycle_number),
+        } })} />}
+      {latest && <LinkRow icon="stats-chart-outline" title={t('stitch.latestSummary')}
+        onPress={() => router.push({ pathname: '/workout/summary/[id]', params: { id: latest.id } })} />}
+      <LinkRow icon="walk-outline" title={t('activity.newTitle')} onPress={() => router.push('/activity')} />
+    </Card>
   );
 }
 
 /** Workouts and free activities together, newest first. */
-function History() {
+function History({ preview = false }: Readonly<{ preview?: boolean }>) {
   const { t } = useTranslation();
   const locale = useLocale();
   const router = useRouter();
   const workouts = useLocal(listWorkoutTotals);
   const weight = useWeightFormat();
   const activities = useLocal(listActivities);
-  const [latest] = workouts;
   const date = (iso: string) =>
     new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(iso));
 
@@ -232,38 +291,17 @@ function History() {
   ].sort((a, b) => b.at.localeCompare(a.at));
 
   if (entries.length === 0) {
-    return <PictureNote picture={Pictures.calendar} text={t('progress.noHistory')} />;
+    return preview ? null : <PictureNote picture={Pictures.calendar} text={t('progress.noHistory')} />;
   }
   return (
     <>
-      <Card>
-        <LinkRow
-          icon="calendar"
-          title={t('progress.weekReport')}
-          onPress={() => router.push({ pathname: '/report', params: { kind: 'week' } })}
-        />
-        {latest && (
-          <LinkRow
-            icon="repeat"
-            title={t('progress.cycleReport')}
-            onPress={() =>
-              router.push({
-                pathname: '/report',
-                params: {
-                  kind: 'cycle',
-                  program: latest.session.program_id,
-                  cycle: String(latest.session.cycle_number),
-                },
-              })
-            }
-          />
-        )}
-      </Card>
-      <Card>
-        {entries.map((entry) => (
-          <LinkRow key={entry.key} title={entry.title} subtitle={entry.subtitle} onPress={entry.open} />
-        ))}
-      </Card>
+      <Section title={t('progress.history')}>
+        <Card>
+          {(preview ? entries.slice(0, 3) : entries).map((entry) => (
+            <LinkRow key={entry.key} icon="calendar-outline" title={entry.title} subtitle={entry.subtitle} onPress={entry.open} />
+          ))}
+        </Card>
+      </Section>
     </>
   );
 }

@@ -1,14 +1,16 @@
 import { create } from 'zustand';
 
 import { getSyncState, pendingCount, runSync, setSyncState, wipeLocalData } from '@/data/sync';
+import { listCustomExercises } from '@/data/custom-exercises';
 import i18n from '@/i18n';
 
 import { api } from './api';
 import { useAuthStore } from './auth-store';
-import { useCatalog } from './catalog';
+import { setCustomExercises, useCatalog } from './catalog';
 import { data } from './db';
 import { ensureDefaultGym } from './gym';
 import { mutate, useActiveProgram } from './local';
+import { usePreferences } from './preferences';
 import { settingsStorage } from './storage';
 
 const DEVICE_ID_KEY = 'device.id';
@@ -87,7 +89,10 @@ async function sync(): Promise<void> {
     setSyncState(ctx, SYNCED_AT_KEY, syncedAt);
     useSync.setState({ status: 'idle', syncedAt });
     // Rows from the server changed the database behind the screens: let them read again.
-    if (pulled > 0) mutate(() => {});
+    if (pulled > 0) {
+      setCustomExercises(listCustomExercises(ctx));
+      mutate(() => {});
+    }
   } catch (error) {
     useSync.setState({ status: 'failed' });
     throw error;
@@ -114,6 +119,10 @@ export async function deleteAccount(): Promise<void> {
       ensureDefaultGym(ctx, useCatalog.getState().catalog, i18n.t('gym.defaultName'));
     });
     useActiveProgram.getState().set(null);
+    setCustomExercises([]);
+    usePreferences.getState().set({
+      heightCm: null, nutritionProfile: null, nutritionGoals: {}, nutritionTargetMode: 'manual',
+    });
     useSync.setState({ syncedAt: null });
   }
   useSync.setState({ status: 'idle' });

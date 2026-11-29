@@ -2,7 +2,7 @@ import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/button';
-import { Card, LinkRow, Screen } from '@/components/ui';
+import { LinkRow, Panel, Screen } from '@/components/ui';
 import { createGymProfile, getGymEquipment, listGymProfiles } from '@/data/gym';
 import { useCatalog } from '@/lib/catalog';
 import { presetSelection } from '@/lib/gym';
@@ -32,20 +32,28 @@ export default function GymProfilesScreen() {
     open(profile.id);
   };
 
+  const primary = profiles.find(({ profile }) => profile.is_default);
+  const others = profiles.filter((entry) => entry !== primary);
+  const renderPlace = ({ profile, equipment }: (typeof profiles)[number]) => (
+    <LinkRow
+      key={profile.id}
+      icon={profile.location_type === 'gym' ? 'business-outline' :
+        profile.location_type === 'outdoor' ? 'leaf-outline' : 'home-outline'}
+      title={profile.name}
+      subtitle={`${t(`gym.location.${profile.location_type}`)} · ${t('gym.equipment', { count: equipment })}`}
+      onPress={() => open(profile.id)}
+    />
+  );
+
   return (
     <Screen>
-      <Card>
-        {profiles.map(({ profile, equipment }) => (
-          <LinkRow
-            key={profile.id}
-            title={profile.name}
-            badge={profile.is_default ? t('gym.default') : undefined}
-            subtitle={`${t(`gym.location.${profile.location_type}`)}, ${t('gym.equipment', { count: equipment })}`}
-            onPress={() => open(profile.id)}
-          />
-        ))}
-      </Card>
-      <Button variant="secondary" title={t('gym.add')} onPress={add} />
+      {primary && (
+        <Panel title={t('gym.primaryPlace')}>{renderPlace(primary)}</Panel>
+      )}
+      {others.length > 0 && (
+        <Panel title={t('gym.otherPlaces')}>{others.map(renderPlace)}</Panel>
+      )}
+      <Button title={t('gym.add')} onPress={add} />
     </Screen>
   );
 }

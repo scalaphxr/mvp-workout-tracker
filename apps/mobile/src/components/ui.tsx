@@ -3,9 +3,10 @@ import { parseNumber } from '@mvp/domain';
 import { type ComponentProps, type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  Animated,
   Image,
   type ImageSourcePropType,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
   type ScrollViewProps,
@@ -16,115 +17,74 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { FloatingTabBarSpace, MaxContentWidth, Radius, Spacing, Typeface } from '@/constants/theme';
+import { FloatingTabBarAddonSpace, FloatingTabBarSpace, MaxContentWidth, Radius, Spacing, Typeface } from '@/constants/theme';
 import { useLocale } from '@/hooks/use-locale';
 import { useTheme } from '@/hooks/use-theme';
 import { formatNumber } from '@/lib/format';
+import { useRestTimer } from '@/lib/rest-timer';
 
 import { Button } from './button';
+import { EntrancePressable, EntranceView } from './entrance';
 import { ScreenGlow } from './gradients';
+import { ScreenHeader } from './screen-header';
 import { ThemedText } from './themed-text';
 import { ThemedView } from './themed-view';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 
-/** How far a large title scrolls before the compact one takes its place. */
-const TITLE_SCROLL = 48;
-
 /**
  * A scrolling screen with the usual padding, centred on wide windows.
- *
- * With a `title` it is a tab screen: it draws its own large title under the status bar, which
- * gives way to a compact one as the content scrolls, and leaves room for the floating tab bar.
+ * The optional footer stays visible below the scrolling content.
+ * A title adds the fixed tab header and leaves room for the bottom navigation.
  */
 export function Screen({
   children,
   title,
-  headerRight,
+  showProfile,
+  showReminders,
+  avoidKeyboard,
+  footer,
+  contentContainerStyle,
   ...rest
-}: ScrollViewProps & { title?: string; headerRight?: ReactNode }) {
+}: ScrollViewProps & {
+  title?: string;
+  showProfile?: boolean;
+  showReminders?: boolean;
+  avoidKeyboard?: boolean;
+  footer?: ReactNode;
+}) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const [scrollY] = useState(() => new Animated.Value(0));
+  const isTab = title !== undefined;
+  const tabResting = useRestTimer((state) => isTab && state.endsAt !== null);
 
-  if (title === undefined) {
-    return (
-      <View style={[styles.fill, { backgroundColor: theme.background }]}>
-        <ScreenGlow />
+  return (
+    <EntranceView screen style={[styles.fill, { backgroundColor: theme.background }]}>
+      <ScreenGlow />
+      {isTab && <ScreenHeader title={title} showProfile={showProfile} showReminders={showReminders} />}
+      <KeyboardAvoidingView
+        style={styles.fill}
+        enabled={avoidKeyboard ?? (footer !== undefined && !isTab)}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView
-          style={styles.fill}
-          contentContainerStyle={styles.screen}
           keyboardShouldPersistTaps="handled"
-          {...rest}>
+          keyboardDismissMode="on-drag"
+          automaticallyAdjustKeyboardInsets={footer === undefined && !isTab}
+          {...rest}
+          style={[styles.fill, { marginLeft: insets.left, marginRight: insets.right }, rest.style]}
+          contentContainerStyle={[
+            styles.screen,
+            !isTab && footer === undefined && { paddingBottom: Spacing.three + insets.bottom },
+            contentContainerStyle,
+            isTab && {
+              paddingBottom: insets.bottom + FloatingTabBarSpace + (tabResting ? FloatingTabBarAddonSpace : 0),
+            },
+          ]}>
           {children}
         </ScrollView>
-      </View>
-    );
-  }
-
-  const compact = scrollY.interpolate({
-    inputRange: [TITLE_SCROLL - 8, TITLE_SCROLL + 8],
-    outputRange: [0, 1],
-    extrapolate: 'clamp',
-  });
-
-  return (
-    <View style={[styles.fill, { backgroundColor: theme.background }]}>
-      <ScreenGlow />
-      <Animated.ScrollView
-        style={styles.fill}
-        contentContainerStyle={[
-          styles.screen,
-          { paddingTop: insets.top + Spacing.three, paddingBottom: insets.bottom + FloatingTabBarSpace },
-        ]}
-        keyboardShouldPersistTaps="handled"
-        scrollEventThrottle={16}
-        onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], {
-          useNativeDriver: true,
-        })}
-        {...rest}>
-        <View style={styles.largeTitle}>
-          <ThemedText type="largeTitle" accessibilityRole="header" style={styles.shrink}>
-            {title}
-          </ThemedText>
-          {headerRight}
-        </View>
-        {children}
-      </Animated.ScrollView>
-      <Animated.View
-        style={[
-          styles.compactTitle,
-          {
-            paddingTop: insets.top,
-            height: insets.top + 48,
-            backgroundColor: theme.background,
-            borderBottomColor: theme.separator,
-            opacity: compact,
-          },
-        ]}>
-        <ThemedText type="smallBold" style={styles.compactText} numberOfLines={1}>
-          {title}
-        </ThemedText>
-      </Animated.View>
-    </View>
-  );
-}
-
-/** A round button with a person in it, the way to the profile. */
-export function Avatar({ label, onPress }: { label: string; onPress: () => void }) {
-  const theme = useTheme();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.avatar,
-        { backgroundColor: theme.accentSoft, borderColor: theme.backgroundSelected },
-        pressed && styles.pressed,
-      ]}>
-      <Ionicons name="person" size={22} color={theme.accent} />
-    </Pressable>
+        {footer}
+      </KeyboardAvoidingView>
+    </EntranceView>
   );
 }
 
@@ -171,7 +131,7 @@ export function CardLabel({ icon, title, color }: { icon: IconName; title: strin
   return (
     <View style={styles.cardLabel}>
       <Ionicons name={icon} size={18} color={tint} />
-      <ThemedText type="smallBold" style={[styles.shrink, { color: tint }]} numberOfLines={1}>
+      <ThemedText type="smallBold" style={[styles.shrink, { color: tint }]}>
         {title}
       </ThemedText>
     </View>
@@ -404,7 +364,7 @@ export function Segmented<T extends string>({
 }) {
   const theme = useTheme();
   return (
-    <View style={styles.segments} accessibilityRole="tablist">
+    <EntranceView style={styles.segments} accessibilityRole="tablist">
       {options.map((option) => {
         const selected = option.value === value;
         return (
@@ -418,7 +378,6 @@ export function Segmented<T extends string>({
             {/* Headings side by side: the chosen one in the accent, underlined. */}
             <ThemedText
               type="section"
-              numberOfLines={1}
               style={[styles.segmentText, { color: selected ? theme.highlight : theme.text }]}>
               {option.label}
             </ThemedText>
@@ -428,21 +387,21 @@ export function Segmented<T extends string>({
           </Pressable>
         );
       })}
-    </View>
+    </EntranceView>
   );
 }
 
-/** A quiet title above a group of controls. */
+/** A heading above a group of controls. */
 export function Group({ title, children }: { title?: string; children: ReactNode }) {
   return (
-    <View style={styles.group}>
+    <EntranceView style={styles.group}>
       {title !== undefined && (
-        <ThemedText type="smallBold" themeColor="textSecondary">
+        <ThemedText type="section" accessibilityRole="header" style={styles.groupTitle}>
           {title}
         </ThemedText>
       )}
       {children}
-    </View>
+    </EntranceView>
   );
 }
 
@@ -455,6 +414,43 @@ export function Card({ children }: { children: ReactNode }) {
   );
 }
 
+export function Panel({ title, children }: Readonly<{ title?: string; children: ReactNode }>) {
+  return (
+    <ThemedView type="backgroundElement" style={styles.panel}>
+      {title && <ThemedText type="section" accessibilityRole="header" style={styles.groupTitle}>{title}</ThemedText>}
+      {children}
+    </ThemedView>
+  );
+}
+
+export function ProgressTrack({ label, value }: Readonly<{ label: string; value: number }>) {
+  const theme = useTheme();
+  const progress = Math.min(100, Math.max(0, Math.round(value)));
+  return (
+    <View accessibilityRole="progressbar" accessibilityLabel={label}
+      accessibilityValue={{ min: 0, max: 100, now: progress }}
+      style={[styles.track, { backgroundColor: theme.backgroundSelected }]}>
+      <View style={[styles.trackFill, { width: `${progress}%`, backgroundColor: theme.accent }]} />
+    </View>
+  );
+}
+
+export function ScreenActions({ children }: Readonly<{ children: ReactNode }>) {
+  const theme = useTheme();
+  const insets = useSafeAreaInsets();
+  return (
+    <View style={[styles.actionSurface, {
+      backgroundColor: theme.background,
+      borderTopColor: theme.separator,
+      paddingBottom: Math.max(Spacing.two, insets.bottom),
+      paddingLeft: insets.left,
+      paddingRight: insets.right,
+    }]}>
+      <View style={styles.actionContent}>{children}</View>
+    </View>
+  );
+}
+
 /** A row that leads somewhere. */
 export function LinkRow({
   title,
@@ -462,6 +458,8 @@ export function LinkRow({
   badge,
   icon,
   iconColor,
+  selected,
+  expanded,
   onPress,
 }: {
   title: string;
@@ -470,12 +468,16 @@ export function LinkRow({
   badge?: string;
   icon?: IconName;
   iconColor?: string;
+  selected?: boolean;
+  expanded?: boolean;
   onPress: () => void;
 }) {
   const theme = useTheme();
   return (
-    <Pressable
+    <EntrancePressable
       accessibilityRole="button"
+      accessibilityLabel={[title, subtitle, badge].filter(Boolean).join(', ')}
+      accessibilityState={{ selected, expanded }}
       onPress={onPress}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
       {icon && <IconPlate icon={icon} color={iconColor} size={40} />}
@@ -494,23 +496,26 @@ export function LinkRow({
           </ThemedText>
         )}
       </View>
-      <Ionicons name="chevron-forward" size={20} color={theme.textSecondary} />
-    </Pressable>
+      <Ionicons name={expanded ? 'chevron-up' : 'chevron-forward'} size={20} color={theme.textSecondary} aria-hidden />
+    </EntrancePressable>
   );
 }
 
 /** A text field with a label a screen reader announces. */
-export function TextField({ label, style, ...rest }: TextInputProps & { label: string }) {
+export function TextField({ label, style, onFocus, onBlur, ...rest }: TextInputProps & { label: string }) {
   const theme = useTheme();
+  const [focused, setFocused] = useState(false);
   return (
     <TextInput
       accessibilityLabel={label}
       placeholderTextColor={theme.textSecondary}
       style={[
         styles.input,
-        { color: theme.text, backgroundColor: theme.backgroundElement, borderColor: theme.separator },
+        { color: theme.text, backgroundColor: theme.backgroundElement, borderColor: focused ? theme.accent : theme.separator },
         style,
       ]}
+      onFocus={(event) => { setFocused(true); onFocus?.(event); }}
+      onBlur={(event) => { setFocused(false); onBlur?.(event); }}
       {...rest}
     />
   );
@@ -533,6 +538,7 @@ export function StepButton({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [
@@ -639,17 +645,29 @@ export function ConfirmButton({ title, onConfirm }: { title: string; onConfirm: 
 
   if (!asking) return <Button variant="secondary" title={title} onPress={() => setAsking(true)} />;
   return (
-    <View style={styles.confirm}>
+    <EntranceView style={styles.confirm}>
       <ThemedText themeColor="danger" style={styles.shrink}>
         {t('common.confirm')}
       </ThemedText>
       <Button variant="secondary" title={t('common.cancel')} onPress={() => setAsking(false)} />
       <Button title={t('common.yes')} onPress={onConfirm} />
-    </View>
+    </EntranceView>
   );
 }
 
 const styles = StyleSheet.create({
+  groupTitle: { fontSize: 20, lineHeight: 26 },
+  panel: { padding: Spacing.three, gap: Spacing.two, borderRadius: Radius.card },
+  track: { height: Spacing.two, borderRadius: Radius.pill, overflow: 'hidden' },
+  trackFill: { height: '100%', borderRadius: Radius.pill },
+  actionSurface: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: Spacing.two },
+  actionContent: {
+    width: '100%',
+    maxWidth: MaxContentWidth,
+    alignSelf: 'center',
+    paddingHorizontal: Spacing.three,
+    gap: Spacing.two,
+  },
   fill: {
     flex: 1,
   },
@@ -660,36 +678,6 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: MaxContentWidth,
     alignSelf: 'center',
-  },
-  largeTitle: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: Spacing.three,
-    minHeight: 48,
-  },
-  compactTitle: {
-    position: 'absolute',
-    pointerEvents: 'none',
-    top: 0,
-    left: 0,
-    right: 0,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  compactText: {
-    fontSize: 17,
-    paddingHorizontal: Spacing.five,
-  },
-  avatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    overflow: 'hidden',
-    borderWidth: 2,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   section: {
     gap: Spacing.two + Spacing.one,
@@ -806,16 +794,19 @@ const styles = StyleSheet.create({
   },
   segments: {
     flexDirection: 'row',
-    gap: Spacing.four,
+    gap: Spacing.two,
   },
   segment: {
+    flex: 1,
+    minWidth: 0,
     minHeight: 44,
     justifyContent: 'center',
     gap: Spacing.one,
   },
   segmentText: {
-    fontSize: 22,
+    fontSize: 20,
     lineHeight: 28,
+    textAlign: 'center',
   },
   segmentLine: {
     height: 3,
@@ -871,6 +862,7 @@ const styles = StyleSheet.create({
   },
   stepper: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: Spacing.three,
@@ -880,16 +872,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.two,
+    marginLeft: 'auto',
   },
   stepButton: {
-    width: 56,
-    height: 56,
+    width: 44,
+    height: 44,
     borderRadius: 28,
     alignItems: 'center',
     justifyContent: 'center',
   },
   stepValue: {
-    minWidth: 72,
+    minWidth: 64,
+    maxWidth: 144,
     textAlign: 'center',
     fontSize: 20,
     fontWeight: 600,
@@ -901,7 +895,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 2,
   },
   stepInput: {
-    minWidth: 96,
+    minWidth: 80,
     minHeight: 48,
     paddingHorizontal: Spacing.two,
     borderWidth: 2,
@@ -909,6 +903,7 @@ const styles = StyleSheet.create({
   },
   confirm: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: Spacing.two,
   },

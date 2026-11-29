@@ -144,6 +144,7 @@ export const Radius = {
 
 /** The floating tab bar covers the bottom of a tab screen: its content scrolls out from under it. */
 export const FloatingTabBarSpace = 96;
+export const FloatingTabBarAddonSpace = 44 + Spacing.three;
 
 export const BottomTabInset = Platform.select({ ios: 50, android: 80 }) ?? 0;
 export const MaxContentWidth = 800;

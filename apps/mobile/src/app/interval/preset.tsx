@@ -6,9 +6,11 @@ import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/button';
+import { Chip } from '@/components/chip';
 import { EmptyState } from '@/components/empty-state';
+import { IntervalFeedbackSettings } from '@/components/settings';
 import { ThemedText } from '@/components/themed-text';
-import { Card, ConfirmButton, Group, Screen, Stepper, TextField } from '@/components/ui';
+import { ConfirmButton, Panel, Screen, ScreenActions, Stepper, TextField } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import {
   deleteIntervalPreset,
@@ -17,6 +19,7 @@ import {
   saveIntervalPreset,
 } from '@/data/intervals';
 import { formatDuration } from '@/lib/format';
+import { useIntervalTimer } from '@/lib/interval-timer';
 import { mutate, useLocal } from '@/lib/local';
 
 const NEW_PRESET: Omit<IntervalPresetInput, 'title'> = {
@@ -32,6 +35,7 @@ export default function IntervalPresetScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const { t } = useTranslation();
   const router = useRouter();
+  const start = useIntervalTimer((state) => state.start);
   const existing = useLocal((ctx) => (id ? getIntervalPreset(ctx, id) : null), [id]);
   const [form, setForm] = useState<IntervalPresetInput>(() => existing ?? { ...NEW_PRESET, title: '' });
 
@@ -43,9 +47,15 @@ export default function IntervalPresetScreen() {
   const title = form.title.trim();
   const total = intervalTotalSec(intervalPhases(form, 0));
 
-  const save = () => {
-    mutate((ctx) => saveIntervalPreset(ctx, { ...form, title }, existing?.id));
-    router.back();
+  const save = (run: boolean) => {
+    if (!title) return;
+    const preset = mutate((ctx) => saveIntervalPreset(ctx, { ...form, title }, existing?.id));
+    if (run) {
+      start(preset.title, preset);
+      router.replace('/interval/run');
+    } else {
+      router.back();
+    }
   };
 
   /** A stepper of one field, in seconds shown as "1 min 30 s" or as a bare count. */
@@ -62,11 +72,13 @@ export default function IntervalPresetScreen() {
   );
 
   return (
-    <Screen>
+    <Screen footer={<ScreenActions>
+      <Button title={t('stitch.saveAndStartTimer')} disabled={title === ''} onPress={() => save(true)} />
+    </ScreenActions>}>
       <Stack.Screen
         options={{ title: existing ? t('interval.form.editTitle') : t('interval.form.newTitle') }}
       />
-      <Group title={t('interval.form.title')}>
+      <Panel title={t('interval.form.title')}>
         <TextField
           label={t('interval.form.title')}
           value={form.title}
@@ -74,22 +86,37 @@ export default function IntervalPresetScreen() {
           maxLength={80}
           onChangeText={(text) => change({ title: text })}
         />
-      </Group>
+        <Button compact variant="secondary" title={t('interval.form.save')} disabled={title === ''} onPress={() => save(false)} />
+      </Panel>
 
-      <Card>
+      <Panel>
         {field('work_sec', t('interval.form.work'), 5, true)}
+        <View style={styles.chips}>
+          {[20, 30, 45, 60].map((seconds) => (
+            <Chip key={seconds} label={formatDuration(t, seconds)} onCard selected={form.work_sec === seconds}
+              onPress={() => change({ work_sec: seconds })} />
+          ))}
+        </View>
         {field('rest_sec', t('interval.form.rest'), 5, true)}
+        <View style={styles.chips}>
+          {[10, 15, 30, 60].map((seconds) => (
+            <Chip key={seconds} label={formatDuration(t, seconds)} onCard selected={form.rest_sec === seconds}
+              onPress={() => change({ rest_sec: seconds })} />
+          ))}
+        </View>
+      </Panel>
+      <Panel>
         {field('rounds', t('interval.form.rounds'), 1, false)}
         {field('cycles', t('interval.form.cycles'), 1, false)}
         {form.cycles > 1 && field('cycle_rest_sec', t('interval.form.cycleRest'), 15, true)}
-      </Card>
+      </Panel>
 
-      <ThemedText themeColor="textSecondary">
+      <Panel title={t('stitch.timerFeedback')}><IntervalFeedbackSettings /></Panel>
+      <Panel><ThemedText type="section" themeColor="accent">
         {t('interval.form.total', { time: formatDuration(t, total) })}
-      </ThemedText>
+      </ThemedText></Panel>
 
       <View style={styles.actions}>
-        <Button title={t('interval.form.save')} disabled={title === ''} onPress={save} />
         {existing && (
           <ConfirmButton
             title={t('interval.form.delete')}
@@ -105,6 +132,7 @@ export default function IntervalPresetScreen() {
 }
 
 const styles = StyleSheet.create({
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.one },
   actions: {
     gap: Spacing.two,
   },

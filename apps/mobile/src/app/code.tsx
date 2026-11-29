@@ -1,5 +1,5 @@
 import { planSubstitutions } from '@mvp/domain';
-import type { ProgramTree } from '@mvp/schemas';
+import { asCustomExercise, type ShareCodePreviewResponse } from '@mvp/schemas';
 import { useMutation } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
@@ -10,14 +10,15 @@ import { Button } from '@/components/button';
 import { Chip } from '@/components/chip';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Group, Screen, TextField } from '@/components/ui';
+import { CardLabel, Group, Panel, Screen, TextField } from '@/components/ui';
 import { Radius, Spacing } from '@/constants/theme';
 import { listGymProfiles } from '@/data/gym';
+import { listCustomExercises } from '@/data/custom-exercises';
 import { applyPulled } from '@/data/sync';
 import { useLocale } from '@/hooks/use-locale';
 import { api, ApiRequestError } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
-import { useCatalog } from '@/lib/catalog';
+import { setCustomExercises, useCatalog } from '@/lib/catalog';
 import { formatItemPlan } from '@/lib/format';
 import { useGym } from '@/lib/gym';
 import { mutate, useActiveProgram, useLocal } from '@/lib/local';
@@ -46,7 +47,10 @@ export default function ProgramByCodeScreen() {
   if (!signedIn) {
     return (
       <Screen>
-        <ThemedText themeColor="textSecondary">{t('code.signInText')}</ThemedText>
+        <Panel title={t('code.label')}>
+          <CardLabel icon="key-outline" title={t('code.title')} />
+          <ThemedText themeColor="textSecondary">{t('code.signInText')}</ThemedText>
+        </Panel>
         <Button title={t('share.signIn')} onPress={() => router.push('/sign-in')} />
       </Screen>
     );
@@ -54,7 +58,8 @@ export default function ProgramByCodeScreen() {
 
   return (
     <Screen>
-      <Group title={t('code.label')}>
+      <ThemedText themeColor="textSecondary">{t('stitch.codeIntro')}</ThemedText>
+      <Panel title={t('code.label')}>
         <TextField
           label={t('code.label')}
           value={code}
@@ -62,7 +67,9 @@ export default function ProgramByCodeScreen() {
             setCode(text);
             preview.reset();
           }}
-          onSubmitEditing={() => preview.mutate(code)}
+          onSubmitEditing={() => {
+            if (code.trim() && !preview.isPending && !preview.data) preview.mutate(code);
+          }}
           placeholder="XXXX-XXXX"
           autoCapitalize="characters"
           autoCorrect={false}
@@ -82,14 +89,15 @@ export default function ProgramByCodeScreen() {
             onPress={() => preview.mutate(code)}
           />
         )}
-      </Group>
+      </Panel>
 
-      {preview.data && <Preview code={code} tree={preview.data.tree} />}
+      {preview.data && <Preview code={code} preview={preview.data} />}
     </Screen>
   );
 }
 
-function Preview({ code, tree }: { code: string; tree: ProgramTree }) {
+function Preview({ code, preview }: { code: string; preview: ShareCodePreviewResponse }) {
+  const { tree } = preview;
   const { t } = useTranslation();
   const locale = useLocale();
   const router = useRouter();
@@ -99,11 +107,13 @@ function Preview({ code, tree }: { code: string; tree: ProgramTree }) {
   const gym = useGym(gymId);
   const hasActive = useActiveProgram((state) => state.id !== null);
   const setActive = useActiveProgram((state) => state.set);
+  const custom = (preview.custom_exercises ?? []).map(({ id, definition }) => asCustomExercise(id, definition));
+  const known = (id: string) => exerciseById.get(id) ?? custom.find((exercise) => exercise.id === id);
 
   const name = (exerciseId: string) =>
-    exerciseById.get(exerciseId)?.translations[locale].name ?? t('program.unknownExercise');
+    known(exerciseId)?.translations[locale].name ?? t('program.unknownExercise');
   // The same rules the server applies when the program is taken.
-  const substitutions = gym ? planSubstitutions(tree.items, catalog.exercises, gym.equipment) : [];
+  const substitutions = gym ? planSubstitutions(tree.items, [...catalog.exercises, ...custom], gym.equipment) : [];
 
   const adopt = useMutation({
     mutationFn: async () => {
@@ -112,15 +122,17 @@ function Preview({ code, tree }: { code: string; tree: ProgramTree }) {
       await syncNow(true);
       return api.adoptShareCode(code, gym.profile.id);
     },
-    onSuccess: ({ tree: copy }) => {
+    onSuccess: ({ tree: copy, custom_exercises: received = [] }) => {
       // The copy is already on the server: it is written here as a row that came from there.
-      mutate((ctx) =>
+      mutate((ctx) => {
         applyPulled(ctx, [
+          ...received.map((row) => ({ table: 'custom_exercises' as const, row })),
           { table: 'programs', row: copy.program },
           ...copy.days.map((row) => ({ table: 'program_days' as const, row })),
           ...copy.items.map((row) => ({ table: 'program_items' as const, row })),
-        ]),
-      );
+        ]);
+        if (received.length > 0) setCustomExercises(listCustomExercises(ctx));
+      });
       if (!hasActive) setActive(copy.program.id);
       router.replace({ pathname: '/program/[id]', params: { id: copy.program.id } });
     },
@@ -128,7 +140,14 @@ function Preview({ code, tree }: { code: string; tree: ProgramTree }) {
 
   return (
     <>
-      <ThemedText style={styles.title}>{tree.program.title}</ThemedText>
+      <Panel>
+        <CardLabel icon="checkmark-circle-outline" title={t('stitch.planFound')} />
+        <ThemedText type="largeTitle">{tree.program.title}</ThemedText>
+        <ThemedText type="small" themeColor="textSecondary">
+          {t('programs.days', { count: tree.days.filter((day) => day.kind === 'regular').length })}
+          {' · '}{t('programs.exercises', { count: tree.items.length })}
+        </ThemedText>
+      </Panel>
 
       {tree.days.map((day) => (
         <ThemedView key={day.id} type="backgroundElement" style={styles.day}>
@@ -141,7 +160,7 @@ function Preview({ code, tree }: { code: string; tree: ProgramTree }) {
               <View key={item.id}>
                 <ThemedText>{name(item.exercise_id)}</ThemedText>
                 <ThemedText type="small" themeColor="textSecondary">
-                  {formatItemPlan(t, item, exerciseById.get(item.exercise_id))}
+                  {formatItemPlan(t, item, known(item.exercise_id))}
                 </ThemedText>
               </View>
             ))}
@@ -194,11 +213,6 @@ const styles = StyleSheet.create({
   code: {
     fontSize: 24,
     letterSpacing: 2,
-  },
-  title: {
-    fontSize: 24,
-    lineHeight: 30,
-    fontWeight: 700,
   },
   day: {
     borderRadius: Radius.card,

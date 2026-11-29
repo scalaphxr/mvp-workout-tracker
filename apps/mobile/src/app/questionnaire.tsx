@@ -1,3 +1,4 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { programTemplates } from '@mvp/content';
 import {
   type Answers,
@@ -15,18 +16,19 @@ import { GOALS, LEVELS } from '@mvp/schemas';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/button';
 import { Chip } from '@/components/chip';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Group, Screen } from '@/components/ui';
+import { Group, IconPlate, ProgressTrack, Screen, ScreenActions } from '@/components/ui';
 import { Radius, Spacing } from '@/constants/theme';
 import { listGymProfiles } from '@/data/gym';
 import { createProgramFromDraft, getProgramTree } from '@/data/programs';
 import { knownExercises } from '@/data/sessions';
 import { useLocale } from '@/hooks/use-locale';
+import { useTheme } from '@/hooks/use-theme';
 import { useCatalog } from '@/lib/catalog';
 import { formatItemPlan } from '@/lib/format';
 import { useGym } from '@/lib/gym';
@@ -42,6 +44,7 @@ const SPLITS = ['auto', 'full_body', 'chest_back_legs'] as const;
 export default function QuestionnaireScreen() {
   const { t } = useTranslation();
   const locale = useLocale();
+  const theme = useTheme();
   const router = useRouter();
   const params = useLocalSearchParams<{ focus?: string }>();
   const { catalog, exerciseById, muscleByCode } = useCatalog();
@@ -72,14 +75,41 @@ export default function QuestionnaireScreen() {
   const steps: { title: string; body: ReactNode }[] = [
     {
       title: t('questionnaire.goal'),
-      body: GOALS.map((goal) => (
-        <Chip
-          key={goal}
-          label={t(`questionnaire.goals.${goal}`)}
-          selected={answers.goal === goal}
-          onPress={() => answer({ goal })}
-        />
-      )),
+      body: (
+        <View accessibilityRole="radiogroup" style={styles.goalList}>
+          {GOALS.map((goal, index) => {
+            const selected = answers.goal === goal;
+            return (
+              <Pressable
+                key={goal}
+                accessibilityRole="radio"
+                accessibilityLabel={t(`questionnaire.goals.${goal}`)}
+                accessibilityState={{ checked: selected }}
+                onPress={() => answer({ goal })}
+                style={({ pressed }) => [
+                  styles.goal,
+                  {
+                    backgroundColor: selected ? theme.accentSoft : theme.backgroundElement,
+                    borderColor: selected ? theme.accent : theme.backgroundElement,
+                  },
+                  pressed && styles.pressed,
+                ]}>
+                <IconPlate icon={(['barbell-outline', 'flash-outline', 'flame-outline',
+                  'heart-outline', 'pulse-outline', 'fitness-outline'] as const)[index] ?? 'flag-outline'} size={36} />
+                <View style={styles.goalLabel}>
+                  <ThemedText type="heading" style={styles.goalTitle}>{t(`questionnaire.goals.${goal}`)}</ThemedText>
+                  <ThemedText type="small" themeColor="textSecondary">{t(`stitch.goalDetails.${goal}`)}</ThemedText>
+                </View>
+                <Ionicons
+                  name={selected ? 'checkmark-circle' : 'ellipse-outline'}
+                  size={20}
+                  color={selected ? theme.accent : theme.textSecondary}
+                />
+              </Pressable>
+            );
+          })}
+        </View>
+      ),
     },
     {
       title: t('questionnaire.level'),
@@ -155,13 +185,9 @@ export default function QuestionnaireScreen() {
 
   const current = steps[step];
   if (current) {
+    const progress = Math.round((step + 1) / steps.length * 100);
     return (
-      <Screen>
-        <ThemedText type="small" themeColor="textSecondary">
-          {t('questionnaire.step', { step: step + 1, total: steps.length })}
-        </ThemedText>
-        <ThemedText type="heading" style={styles.title}>{current.title}</ThemedText>
-        <View style={styles.chips}>{current.body}</View>
+      <Screen footer={<ScreenActions>
         <View style={styles.nav}>
           {step > 0 && (
             <Button variant="secondary" title={t('questionnaire.back')} onPress={() => setStep(step - 1)} />
@@ -170,6 +196,15 @@ export default function QuestionnaireScreen() {
             <Button title={t('questionnaire.next')} onPress={() => setStep(step + 1)} />
           </View>
         </View>
+      </ScreenActions>}>
+        <View style={styles.stepProgress}>
+          <ThemedText type="smallBold" themeColor="accent">
+            {t('questionnaire.step', { step: step + 1, total: steps.length })}
+          </ThemedText>
+          <ProgressTrack label={t('questionnaire.step', { step: step + 1, total: steps.length })} value={progress} />
+        </View>
+        <ThemedText accessibilityRole="header" type="section">{current.title}</ThemedText>
+        <View style={styles.chips}>{current.body}</View>
       </Screen>
     );
   }
@@ -326,6 +361,19 @@ export default function QuestionnaireScreen() {
 }
 
 const styles = StyleSheet.create({
+  stepProgress: { gap: Spacing.one },
+  goalList: { width: '100%', gap: Spacing.two },
+  goal: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+    padding: Spacing.three,
+    borderRadius: Radius.card,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  goalLabel: { flex: 1, minWidth: 0 },
+  goalTitle: { fontSize: 19, lineHeight: 24 },
+  pressed: { opacity: 0.7 },
   title: {
     fontSize: 24,
     lineHeight: 30,

@@ -17,8 +17,10 @@ import {
   type ExerciseListResponse,
   type ExerciseResponse,
   ExerciseSearchQuerySchema,
+  FoodRecognitionRequestSchema,
   GenerateRequestSchema,
   type MeResponse,
+  MAX_FOOD_MEDIA_BYTES,
   MeUpdateSchema,
   RefreshRequestSchema,
   type ShareCode,
@@ -35,6 +37,7 @@ import {
 import { eq } from '@mvp/db';
 import { getConnInfo } from '@hono/node-server/conninfo';
 import { type Context, Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { cors } from 'hono/cors';
 
 import {
@@ -49,11 +52,12 @@ import {
 } from './auth';
 import { type CatalogDeps, createCatalogService, requireAdmin } from './catalog';
 import { ApiError, parseBody, parseQuery } from './errors';
+import { foodRecognitionLimit, type RecognizeFood } from './nutrition';
 import { type Caller, createShareService } from './share';
 import { sendSupportMessage } from './support';
-import { pullChanges, pushChanges } from './sync';
+import { PULL_PAGE, pullChanges, pushChanges } from './sync';
 
-export type AppDeps = AuthDeps & CatalogDeps;
+export type AppDeps = AuthDeps & CatalogDeps & { recognizeFood?: RecognizeFood };
 
 type Env = { Variables: { userId: string } };
 
@@ -61,6 +65,7 @@ export function createApp(deps: AppDeps) {
   const app = new Hono<Env>();
   const catalog = createCatalogService(deps);
   const share = createShareService({ ...deps, exercises: catalog.exercises });
+  const limitFood = foodRecognitionLimit(deps.now);
 
   /**
    * The reverse proxy puts the client address into X-Forwarded-For; without a proxy
@@ -104,6 +109,27 @@ export function createApp(deps: AppDeps) {
     return c.body(null, 204);
   });
 
+  app.get('/v1/nutrition/status', (c) => c.json({ available: Boolean(deps.recognizeFood) }));
+
+  app.post(
+    '/v1/nutrition/recognize',
+    async (c, next) => {
+      if (!deps.recognizeFood) throw new ApiError(503, 'food_ai_unavailable', 'Food recognition is not configured');
+      const [scheme, token] = (c.req.header('Authorization') ?? '').split(' ');
+      c.set('userId', await verifyAccessToken(deps, scheme === 'Bearer' && token ? token : ''));
+      await next();
+    },
+    bodyLimit({
+      maxSize: 4 * Math.ceil(MAX_FOOD_MEDIA_BYTES / 3) + 1024,
+      onError: () => { throw new ApiError(413, 'food_media_size', 'Food media is too large'); },
+    }),
+    async (c) => {
+      const recognize = deps.recognizeFood!;
+      const body = await parseBody(c, FoodRecognitionRequestSchema);
+      return c.json(await limitFood(c.get('userId'), () => recognize(body)));
+    },
+  );
+
   // Everything below needs a signed-in user.
   for (const path of ['/v1/me', '/v1/sync/*', '/v1/programs/*', '/v1/share-codes/*']) {
     app.use(path, async (c, next) => {
@@ -119,9 +145,9 @@ export function createApp(deps: AppDeps) {
   });
 
   app.get('/v1/sync/pull', async (c) => {
-    const { cursor } = parseQuery(c, SyncPullQuerySchema);
+    const { cursor, custom_exercises } = parseQuery(c, SyncPullQuerySchema);
     return c.json<SyncPullResponse>(
-      await pullChanges(deps, c.get('userId'), Number(cursor ?? 0)),
+      await pullChanges(deps, c.get('userId'), Number(cursor ?? 0), PULL_PAGE, custom_exercises === '1'),
     );
   });
 
@@ -141,7 +167,7 @@ export function createApp(deps: AppDeps) {
   app.post('/v1/programs/:id/share-codes', async (c) => {
     const body = await parseBody(c, ShareCodeCreateRequestSchema);
     return c.json<ShareCode>(
-      await share.create(c.get('userId'), c.req.param('id'), body.expires_in_days),
+      await share.create(c.get('userId'), c.req.param('id'), body.expires_in_days, body.max_uses),
     );
   });
 

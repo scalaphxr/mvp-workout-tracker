@@ -13,6 +13,7 @@ export const BUILT_IN_INTERVAL_PRESETS = [
   { key: 'emom', work_sec: 60, rest_sec: 0, rounds: 10, cycles: 1, cycle_rest_sec: 0 },
   { key: 'hiit', work_sec: 40, rest_sec: 20, rounds: 10, cycles: 1, cycle_rest_sec: 0 },
   { key: 'circuit', work_sec: 45, rest_sec: 15, rounds: 6, cycles: 3, cycle_rest_sec: 90 },
+  { key: 'boxing', work_sec: 180, rest_sec: 60, rounds: 3, cycles: 1, cycle_rest_sec: 0 },
 ] as const satisfies readonly (IntervalPlan & { key: string })[];
 
 export type BuiltInIntervalKey = (typeof BUILT_IN_INTERVAL_PRESETS)[number]['key'];

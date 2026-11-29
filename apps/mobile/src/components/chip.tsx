@@ -1,8 +1,9 @@
-import { Pressable, StyleSheet } from 'react-native';
+import { StyleSheet } from 'react-native';
 
 import { Spacing, Typeface } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
+import { EntrancePressable } from './entrance';
 import { ThemedText } from './themed-text';
 
 /** A filter option that is either on or off. */
@@ -23,7 +24,7 @@ export function Chip({
   const theme = useTheme();
 
   return (
-    <Pressable
+    <EntrancePressable
       accessibilityRole="checkbox"
       accessibilityLabel={label}
       aria-checked={selected}
@@ -47,7 +48,7 @@ export function Chip({
         themeColor={selected ? 'accent' : 'text'}>
         {label}
       </ThemedText>
-    </Pressable>
+    </EntrancePressable>
   );
 }
 

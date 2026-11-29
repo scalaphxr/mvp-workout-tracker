@@ -1,3 +1,4 @@
+import type { CustomExerciseDefinition } from '@mvp/schemas';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -105,13 +106,15 @@ export const exercises = pgTable('exercises', {
   slug: text('slug').notNull().unique(),
   /** `null` – an exercise of the catalog, otherwise a user's own exercise. */
   ownerId: uuid('owner_id').references(() => users.id, { onDelete: 'cascade' }),
+  syncSeq: bigint('sync_seq', { mode: 'number' }).notNull().default(sql`0`),
+  customDefinition: jsonb('custom_definition').$type<CustomExerciseDefinition>(),
   kind: text('kind').notNull(),
   tracking: text('tracking').notNull(),
   movementPattern: text('movement_pattern').notNull(),
   mechanics: text('mechanics').notNull(),
   level: text('level').notNull(),
   isUnilateral: boolean('is_unilateral').notNull().default(false),
-});
+}, (t) => [index('exercises_owner_sync_idx').on(t.ownerId, t.syncSeq)]);
 
 const exerciseId = () =>
   uuid('exercise_id')
@@ -485,6 +488,7 @@ export const programShares = pgTable(
     expiresAt: timestamptz('expires_at'),
     revokedAt: timestamptz('revoked_at'),
     usesCount: integer('uses_count').notNull().default(0),
+    maxUses: integer('max_uses'),
     createdAt: timestamptz('created_at').notNull().defaultNow(),
   },
   (t) => [index('program_shares_program_id_idx').on(t.programId)],

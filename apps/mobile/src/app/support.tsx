@@ -1,18 +1,24 @@
 import Constants from 'expo-constants';
+import { EmailSchema } from '@mvp/schemas';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Platform, StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, Switch, View } from 'react-native';
 
 import { Button } from '@/components/button';
+import { Chip } from '@/components/chip';
 import { ThemedText } from '@/components/themed-text';
-import { Group, Screen, TextField } from '@/components/ui';
+import { CardLabel, Panel, Screen, ScreenActions, TextField } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useLocale } from '@/hooks/use-locale';
+import { useTheme } from '@/hooks/use-theme';
+import { listWorkoutTotals } from '@/data/history';
 import { api, ApiRequestError } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
+import { useLocal } from '@/lib/local';
 import { useSync } from '@/lib/sync';
 
+const CATEGORIES = ['supportIssue', 'supportSync', 'supportIdea', 'supportOther'] as const;
 /** What is attached to every message: the version, the device and the last sync. */
 function details() {
   return {
@@ -26,17 +32,28 @@ function details() {
 export default function SupportScreen() {
   const { t } = useTranslation();
   const locale = useLocale();
+  const theme = useTheme();
   const router = useRouter();
   const signedIn = useAuthStore((state) => state.session !== null);
   const [message, setMessage] = useState('');
   const [email, setEmail] = useState('');
+  const [category, setCategory] = useState<(typeof CATEGORIES)[number]>('supportIssue');
   const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'failed' | 'limited'>('idle');
+  const [attach, setAttach] = useState(false);
+  const last = useLocal((ctx) => listWorkoutTotals(ctx, 1)[0] ?? null);
+  const categoryLabel = t(`stitch.${category}`);
+  const log = attach && last ? `\n\n${t('stitch.workoutDiagnostics', {
+    type: last.session.program_id ? t('screenHeader.program') : t('workout.freeTitle'),
+    seconds: Math.round(last.durationSec),
+  })}` : '';
+  const limit = 5000 - categoryLabel.length - 2 - log.length;
+  const wrongEmail = email.trim() !== '' && !EmailSchema.safeParse(email.trim()).success;
 
   const send = async () => {
     setState('sending');
     try {
       await api.support({
-        message: message.trim(),
+        message: `${categoryLabel}\n\n${message.trim()}${log}`,
         ...(email.trim() && { email: email.trim() }),
         locale,
         ...details(),
@@ -59,36 +76,49 @@ export default function SupportScreen() {
 
   const { app_version, device, last_sync_at } = details();
   return (
-    <Screen>
+    <Screen footer={<ScreenActions><Button
+      title={t('support.send')} loading={state === 'sending'}
+      disabled={wrongEmail || message.trim() === '' || message.trim().length > limit} onPress={() => void send()} />
+    </ScreenActions>}>
       <ThemedText themeColor="textSecondary">{t('support.intro')}</ThemedText>
-      <Group title={t('support.message')}>
+      <Panel title={t('stitch.activityCategory')}>
+        <View style={styles.categories}>
+          {CATEGORIES.map((item) => (
+            <Chip key={item} label={t(`stitch.${item}`)} onCard selected={category === item} onPress={() => setCategory(item)} />
+          ))}
+        </View>
+      </Panel>
+      {!signedIn && (
+        <Panel title={t('support.email')}>
+          <TextField
+            label={t('support.email')} value={email} placeholder="you@example.com" keyboardType="email-address"
+            autoCapitalize="none" autoComplete="email" onChangeText={setEmail} />
+          {wrongEmail && <ThemedText type="small" themeColor="danger">{t('errors.invalidEmail')}</ThemedText>}
+        </Panel>
+      )}
+      <Panel title={t('support.message')}>
         <TextField
           label={t('support.message')}
           value={message}
           placeholder={t('support.messagePlaceholder')}
-          maxLength={5000}
+          maxLength={limit}
           multiline
           style={styles.message}
           onChangeText={setMessage}
         />
-      </Group>
-      {!signedIn && (
-        <Group title={t('support.email')}>
-          <TextField
-            label={t('support.email')}
-            value={email}
-            placeholder="you@example.com"
-            keyboardType="email-address"
-            autoCapitalize="none"
-            autoComplete="email"
-            onChangeText={setEmail}
-          />
-        </Group>
-      )}
-      <View>
-        <ThemedText type="small" themeColor="textSecondary">
-          {t('support.attached')}
-        </ThemedText>
+        <ThemedText type="small" themeColor="textSecondary" style={styles.counter}>{message.length} / {limit}</ThemedText>
+        <Button compact variant="secondary" title={t('stitch.clear')} disabled={!message} onPress={() => setMessage('')} />
+      </Panel>
+      {last && <Panel>
+        <View style={styles.toggleRow}>
+          <ThemedText type="smallBold" style={styles.toggleLabel}>{t('stitch.attachWorkout')}</ThemedText>
+          <Switch accessibilityLabel={t('stitch.attachWorkout')} value={attach} onValueChange={setAttach}
+            trackColor={{ true: theme.accent }} />
+        </View>
+        <ThemedText type="small" themeColor="textSecondary">{t('stitch.attachWorkoutHint')}</ThemedText>
+      </Panel>}
+      <Panel>
+        <CardLabel icon="attach-outline" title={t('support.attached')} />
         <ThemedText type="small" themeColor="textSecondary">
           {t('support.details', {
             version: app_version,
@@ -100,23 +130,21 @@ export default function SupportScreen() {
               : t('support.never'),
           })}
         </ThemedText>
-      </View>
+      </Panel>
       {(state === 'failed' || state === 'limited') && (
         <ThemedText type="small" themeColor="danger">
           {state === 'limited' ? t('support.limited') : t('support.failed')}
         </ThemedText>
       )}
-      <Button
-        title={t('support.send')}
-        loading={state === 'sending'}
-        disabled={message.trim() === ''}
-        onPress={() => void send()}
-      />
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
+  categories: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+  counter: { textAlign: 'right' },
+  toggleRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  toggleLabel: { flex: 1 },
   title: {
     fontSize: 24,
     lineHeight: 30,

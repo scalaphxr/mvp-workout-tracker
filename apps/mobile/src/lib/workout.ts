@@ -3,13 +3,26 @@ import type { ProgressionStateRow } from '@mvp/schemas';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 
-import type { ExerciseFacts, SetRecords } from '@/data/sessions';
+import { activeSession, addFreeExercise, type ExerciseFacts, type SetRecords, startFreeSession } from '@/data/sessions';
 import { useLocale } from '@/hooks/use-locale';
 
 import { useCatalog } from './catalog';
 import { formatDistance, formatDuration } from './format';
 import { useGym } from './gym';
+import { mutate } from './local';
 import { formatWeight, type Units, useUnits, useWeightFormat } from './units';
+import { useWorkoutExerciseFocus } from './workout-exercise-focus';
+
+export function addExerciseToActiveWorkout(exerciseId: string, defaultSets?: number): string {
+  const entry = mutate((ctx) => ctx.db.transaction((tx) => {
+    const context = { ...ctx, db: tx };
+    const current = activeSession(context);
+    const session = current ?? startFreeSession(context);
+    return addFreeExercise(context, session.id, exerciseId, current ? undefined : defaultSets);
+  }));
+  useWorkoutExerciseFocus.getState().set(entry.id);
+  return entry.session_id;
+}
 
 /** "Record! 85 kg × 8", "Record! 5,1 km, 30 min" – one line however many records it is. */
 export function useRecordText(): (records: SetRecords) => string | null {

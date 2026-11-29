@@ -11,6 +11,9 @@ import {
   gymEquipment,
   gymProfiles,
   intervalPresets,
+  isNull,
+  lt,
+  or,
   type PgColumn,
   type PgTable,
   programDays,
@@ -24,6 +27,7 @@ import {
   sql,
 } from '@mvp/db';
 import {
+  customExerciseSlug,
   SYNC_ROW_SCHEMAS,
   SYNC_TABLES,
   type SyncChange,
@@ -67,6 +71,19 @@ const date = (value: string | null) => (value === null ? null : new Date(value))
 const as = <V>(value: unknown) => value as V;
 
 const HANDLERS: { [T in SyncTable]: Handler<T> } = {
+  custom_exercises: {
+    table: exercises,
+    toDb: ({ id, definition }) => ({
+      slug: customExerciseSlug(id),
+      kind: definition.kind,
+      tracking: definition.tracking,
+      movementPattern: definition.movement_pattern,
+      mechanics: definition.mechanics,
+      level: definition.level,
+      customDefinition: definition,
+    }),
+    fromDb: (row) => ({ definition: as(row.customDefinition) }),
+  },
   gym_profiles: {
     table: gymProfiles,
     toDb: (row) => ({
@@ -379,7 +396,7 @@ async function find(db: Db, table: SyncedTable, id: string) {
     .select({ ownerId: table.ownerId, updatedAt: table.updatedAt })
     .from(table)
     .where(eq(table.id, id));
-  return row as { ownerId: string; updatedAt: Date } | undefined;
+  return row as { ownerId: string | null; updatedAt: Date } | undefined;
 }
 
 async function upsert<T extends SyncTable>(
@@ -401,12 +418,16 @@ async function upsert<T extends SyncTable>(
       ? await find(db, HANDLERS[handler.parent.table].table, parentId)
       : { ownerId: userId };
   if (!parent) return 'missing_parent';
+  if (parent.ownerId === null || existing?.ownerId === null) return 'forbidden';
   for (const ownerId of new Set([parent.ownerId, existing?.ownerId ?? parent.ownerId])) {
     if (!(await canAccess(db, userId, ownerId))) return 'forbidden';
   }
   for (const [referenced, id] of handler.references?.(row) ?? []) {
     if (id === null) continue;
-    const found = await db.select({ id: referenced.id }).from(referenced).where(eq(referenced.id, id));
+    const found = await db.select({ id: referenced.id }).from(referenced).where(and(
+      eq(referenced.id, id),
+      referenced === exercises ? or(isNull(exercises.ownerId), eq(exercises.ownerId, parent.ownerId)) : undefined,
+    ));
     if (found.length === 0) return 'missing_parent';
   }
 
@@ -417,10 +438,13 @@ async function upsert<T extends SyncTable>(
   const { id: _id, ...columns } = toColumns(table, row, parent.ownerId);
   await db
     .insert(handler.table)
-    .values({ id: row.id, ...columns })
+    .values({ id: row.id, ...columns, ...(table === 'custom_exercises' && { syncSeq: sql`nextval('sync_seq')` }) })
     .onConflictDoUpdate({
       target: handler.table.id,
       set: { ...columns, syncSeq: sql`nextval('sync_seq')` },
+      setWhere: table === 'custom_exercises'
+        ? and(eq(handler.table.ownerId, parent.ownerId), lt(handler.table.updatedAt, new Date(row.updated_at)))
+        : undefined,
     });
   return null;
 }
@@ -436,7 +460,7 @@ async function softDelete(
   const existing = await find(db, handler.table, id);
   // Deleting what is not there is not an error: the push may be a repeat.
   if (!existing) return null;
-  if (!(await canAccess(db, userId, existing.ownerId))) return 'forbidden';
+  if (!existing.ownerId || !(await canAccess(db, userId, existing.ownerId))) return 'forbidden';
 
   const at = new Date(updatedAt);
   if (existing.updatedAt >= at) return null;
@@ -492,9 +516,11 @@ export async function pullChanges(
   userId: string,
   cursor: number,
   limit = PULL_PAGE,
+  includeCustomExercises = true,
 ): Promise<SyncPullResponse> {
   const found: { seq: number; table: SyncTable; row: DbRow }[] = [];
   for (const table of SYNC_TABLES) {
+    if (table === 'custom_exercises' && !includeCustomExercises) continue;
     const { table: source } = HANDLERS[table];
     const rows = await deps.db
       .select()

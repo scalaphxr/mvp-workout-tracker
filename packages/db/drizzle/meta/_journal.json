@@ -64,6 +64,20 @@
       "when": 1793381649200,
       "tag": "0008_free_workouts",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1795923641568,
+      "tag": "0009_custom_exercises",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1795964968513,
+      "tag": "0010_share_code_limits",
+      "breakpoints": true
     }
   ]
 }

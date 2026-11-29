@@ -295,12 +295,77 @@ export function knownExercises(ctx: DataContext): Set<string> {
 
 /** Takes an exercise out of the workout (a mistap in the search); not once it has sets. */
 export function removeFreeExercise(ctx: DataContext, sessionExerciseId: string): void {
-  if (setsOf(ctx, [sessionExerciseId]).length > 0) return;
-  ctx.db
-    .update(session_exercises)
-    .set({ deleted_at: ctx.now(), updated_at: ctx.now() })
-    .where(eq(session_exercises.id, sessionExerciseId))
-    .run();
+  removeWorkoutExercise(ctx, sessionExerciseId);
+}
+
+/** Removes an exercise and its logged sets from the active workout. */
+export function removeWorkoutExercise(
+  ctx: DataContext,
+  sessionExerciseId: string,
+  { includeSets = false } = {},
+): boolean {
+  return ctx.db.transaction((tx) => {
+    const inTx = { ...ctx, db: tx };
+    const session = activeSession(inTx);
+    if (!session || !exercisesOf(inTx, session.id).some((row) => row.id === sessionExerciseId)) return false;
+    if (!includeSets && setsOf(inTx, [sessionExerciseId]).length > 0) return false;
+    const now = ctx.now();
+    const deleted = { deleted_at: now, updated_at: now };
+    tx.update(set_logs)
+      .set(deleted)
+      .where(and(eq(set_logs.session_exercise_id, sessionExerciseId), isNull(set_logs.deleted_at)))
+      .run();
+    tx.update(session_exercises).set(deleted).where(eq(session_exercises.id, sessionExerciseId)).run();
+    return true;
+  });
+}
+
+/** Keeps completed sets on the original exercise and assigns the remaining sets to the replacement. */
+export function replaceWorkoutExercise(
+  ctx: DataContext,
+  sessionExerciseId: string,
+  exerciseId: string,
+  expectedUpdatedAt: string,
+): string | null {
+  return ctx.db.transaction((tx) => {
+    const inTx = { ...ctx, db: tx };
+    const session = activeSession(inTx);
+    const entry = session && getSession(inTx, session.id)?.exercises.find(
+      ({ exercise }) => exercise.id === sessionExerciseId,
+    );
+    if (!entry || entry.exercise.updated_at !== expectedUpdatedAt || entry.exercise.exercise_id === exerciseId) {
+      return null;
+    }
+
+    const { exercise: row, sets, plannedSets } = entry;
+    if (sets.length === 0) {
+      substituteExercise(inTx, row.id, exerciseId, false);
+      return row.id;
+    }
+
+    const now = ctx.now();
+    const following = exercisesOf(inTx, row.session_id).filter((exercise) => exercise.position > row.position);
+    for (const exercise of following) {
+      tx.update(session_exercises)
+        .set({ position: exercise.position + 1, updated_at: now })
+        .where(eq(session_exercises.id, exercise.id))
+        .run();
+    }
+    tx.update(session_exercises)
+      .set({ planned_sets: sets.length, program_item_id: null, updated_at: now })
+      .where(eq(session_exercises.id, row.id))
+      .run();
+    const replacement = SessionExerciseRowSchema.parse({
+      ...row,
+      ...fresh(ctx),
+      position: row.position + 1,
+      exercise_id: exerciseId,
+      substituted_from_id: row.substituted_from_id ?? row.exercise_id,
+      planned_sets: Math.max(1, plannedSets - sets.length),
+    });
+    tx.insert(session_exercises).values(replacement).run();
+    return replacement.id;
+  });
 }
 
 /** Changes how many sets are meant: at least one, and never fewer than were done. */
@@ -314,8 +379,8 @@ export function setPlannedSets(ctx: DataContext, sessionExerciseId: string, coun
 }
 
 /**
- * Makes a program of one day out of a workout without a program: the exercises that were
- * done, with as many sets. `params` gives the rest of an item; `null` leaves the exercise out.
+ * Makes a program of one day from the exercises and sets actually logged.
+ * `params` gives the rest of an item; `null` leaves the exercise out.
  * The workout stays as it is. Its weights reach the program through the history.
  */
 export function saveSessionAsProgram(
@@ -324,11 +389,12 @@ export function saveSessionAsProgram(
   input: {
     title: string;
     dayTitle: string;
+    allowPlanned?: boolean;
     params: (exerciseId: string) => ItemParams | null;
   },
 ): ProgramRow | null {
   const view = getSession(ctx, sessionId);
-  if (!view || view.session.program_id !== null) return null;
+  if (!view || (view.session.program_id !== null && !input.allowPlanned)) return null;
   const items = view.exercises.flatMap(({ exercise, sets }) => {
     const params = sets.length > 0 ? input.params(exercise.exercise_id) : null;
     return params ? [{ exerciseId: exercise.exercise_id, params: { ...params, sets: sets.length } }] : [];
@@ -692,14 +758,6 @@ export function abandonSession(ctx: DataContext, sessionId: string): void {
     .update(sessions)
     .set({ status: 'abandoned', finished_at: ctx.now(), updated_at: ctx.now() })
     .where(and(eq(sessions.id, sessionId), eq(sessions.status, 'active')))
-    .run();
-}
-
-export function setWellbeing(ctx: DataContext, sessionId: string, wellbeing: number | null): void {
-  ctx.db
-    .update(sessions)
-    .set({ wellbeing, updated_at: ctx.now() })
-    .where(eq(sessions.id, sessionId))
     .run();
 }
 

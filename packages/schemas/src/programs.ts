@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { LevelSchema } from './catalog';
+import { CustomExerciseDefinitionSchema, LevelSchema } from './catalog';
 import {
   type ActivityLogRow,
   ActivityLogRowSchema,
@@ -124,8 +124,15 @@ export type ProgramTree = z.infer<typeof ProgramTreeSchema>;
 
 // --- Sync ---
 
+export const CustomExerciseRowSchema = z.object({
+  ...syncFields,
+  definition: CustomExerciseDefinitionSchema,
+});
+export type CustomExerciseRow = z.infer<typeof CustomExerciseRowSchema>;
+
 /** Tables the server accepts through sync, parents before children. */
 export const SYNC_TABLES = [
+  'custom_exercises',
   'gym_profiles',
   'gym_equipment',
   'programs',
@@ -143,6 +150,7 @@ export const SYNC_TABLES = [
 export type SyncTable = (typeof SYNC_TABLES)[number];
 
 export interface SyncRows {
+  custom_exercises: CustomExerciseRow;
   gym_profiles: GymProfileRow;
   gym_equipment: GymEquipmentRow;
   programs: ProgramRow;
@@ -159,6 +167,7 @@ export interface SyncRows {
 }
 
 export const SYNC_ROW_SCHEMAS = {
+  custom_exercises: CustomExerciseRowSchema,
   gym_profiles: GymProfileRowSchema,
   gym_equipment: GymEquipmentRowSchema,
   programs: ProgramRowSchema,
@@ -220,6 +229,7 @@ export type SyncPushResponse = z.infer<typeof SyncPushResponseSchema>;
 export const SyncPullQuerySchema = z.object({
   /** The cursor of the previous pull; absent on the first one. */
   cursor: z.string().regex(/^\d+$/).optional(),
+  custom_exercises: z.literal('1').optional(),
 });
 
 export const SyncPullResponseSchema = z.object({
@@ -237,7 +247,8 @@ export type SyncPullResponse = z.infer<typeof SyncPullResponseSchema>;
 // POST /v1/programs/{id}/share-codes
 export const ShareCodeCreateRequestSchema = z.object({
   /** `null` – the code never expires. */
-  expires_in_days: z.union([z.literal(7), z.literal(30)]).nullable(),
+  expires_in_days: z.union([z.literal(1), z.literal(7), z.literal(30)]).nullable(),
+  max_uses: z.number().int().min(1).max(1000).nullable().optional(),
 });
 export type ShareCodeCreateRequest = z.infer<typeof ShareCodeCreateRequestSchema>;
 
@@ -249,6 +260,7 @@ export const ShareCodeSchema = z.object({
   created_at: z.iso.datetime(),
   /** How many times the program was taken by this code. */
   uses_count: z.number().int().nonnegative(),
+  max_uses: z.number().int().positive().nullable().optional(),
 });
 export type ShareCode = z.infer<typeof ShareCodeSchema>;
 
@@ -260,6 +272,7 @@ export type ShareCodeListResponse = z.infer<typeof ShareCodeListResponseSchema>;
 export const ShareCodePreviewResponseSchema = z.object({
   tree: ProgramTreeSchema,
   expires_at: z.iso.datetime().nullable(),
+  custom_exercises: z.array(CustomExerciseRowSchema).optional(),
 });
 export type ShareCodePreviewResponse = z.infer<typeof ShareCodePreviewResponseSchema>;
 
@@ -280,6 +293,7 @@ export const AdoptResponseSchema = z.object({
   tree: ProgramTreeSchema,
   /** Exercises replaced because the user's gym lacks the equipment. */
   substitutions: z.array(SubstitutionSchema),
+  custom_exercises: z.array(CustomExerciseRowSchema).optional(),
 });
 export type AdoptResponse = z.infer<typeof AdoptResponseSchema>;
 

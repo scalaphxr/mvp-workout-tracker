@@ -5,6 +5,9 @@ import {
   CatalogResponseSchema,
   CatalogVersionResponseSchema,
   EmailStartResponseSchema,
+  type FoodRecognitionRequest,
+  FoodRecognitionResponseSchema,
+  FoodRecognitionStatusSchema,
   type Locale,
   MeResponseSchema,
   type MeUpdate,
@@ -38,6 +41,7 @@ interface RequestOptions<S extends z.ZodType | null> {
   method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   body?: unknown;
   accessToken?: string;
+  signal?: AbortSignal;
   /** Schema of the response body, `null` for responses without a body. */
   schema: S;
 }
@@ -55,6 +59,7 @@ async function request<S extends z.ZodType | null>(
         ...(options.accessToken && { Authorization: `Bearer ${options.accessToken}` }),
       },
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      signal: options.signal,
     });
   } catch {
     throw new ApiRequestError('network', 'The server is unreachable');
@@ -161,6 +166,12 @@ export const api = {
   catalog: (since: number) =>
     request(`/v1/catalog?since=${since}`, { schema: CatalogResponseSchema }),
 
+  foodRecognitionStatus: () =>
+    request('/v1/nutrition/status', { schema: FoodRecognitionStatusSchema }),
+
+  recognizeFood: (body: FoodRecognitionRequest, signal: AbortSignal) =>
+    authedRequest('/v1/nutrition/recognize', { method: 'POST', body, signal, schema: FoodRecognitionResponseSchema }),
+
   syncPush: (deviceId: string, changes: SyncChange[]) =>
     authedRequest('/v1/sync/push', {
       method: 'POST',
@@ -169,17 +180,17 @@ export const api = {
     }),
 
   syncPull: (cursor: string | null) =>
-    authedRequest(`/v1/sync/pull${cursor ? `?cursor=${cursor}` : ''}`, {
+    authedRequest(`/v1/sync/pull?custom_exercises=1${cursor ? `&cursor=${cursor}` : ''}`, {
       schema: SyncPullResponseSchema,
     }),
 
   shareCodes: (programId: string) =>
     authedRequest(`/v1/programs/${programId}/share-codes`, { schema: ShareCodeListResponseSchema }),
 
-  createShareCode: (programId: string, expiresInDays: 7 | 30 | null) =>
+  createShareCode: (programId: string, expiresInDays: 1 | 7 | 30 | null, maxUses: number | null) =>
     authedRequest(`/v1/programs/${programId}/share-codes`, {
       method: 'POST',
-      body: { expires_in_days: expiresInDays },
+      body: { expires_in_days: expiresInDays, max_uses: maxUses },
       schema: ShareCodeSchema,
     }),
 

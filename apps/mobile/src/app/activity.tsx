@@ -3,6 +3,7 @@ import {
   CARDIO_LIMITS,
   formatClock,
   isKnownActivity,
+  MAX_DURATION_SEC,
   parseDuration,
   parseNumber,
 } from '@mvp/domain';
@@ -15,23 +16,25 @@ import { Button } from '@/components/button';
 import { Chip } from '@/components/chip';
 import { EmptyState } from '@/components/empty-state';
 import { ThemedText } from '@/components/themed-text';
-import { ConfirmButton, Group, Screen, TextField } from '@/components/ui';
+import { ConfirmButton, LinkRow, Panel, Screen, ScreenActions, StepButton, TextField } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { deleteActivity, getActivity, saveActivity } from '@/data/activities';
 import { useLocale } from '@/hooks/use-locale';
 import { activityName, toLocalDate } from '@/lib/format';
 import { mutate, useLocal } from '@/lib/local';
+import { parseWeekDate } from '@/lib/week';
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 const DAYS = ['today', 'yesterday', 'dayBefore'] as const;
 const INTENSITIES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 
 /** A number field of the form, as typed: kilometres for a distance stored in metres. */
 const typed = (value: number | null, scale = 1) => (value === null ? '' : String(value / scale));
+const clockTime = (date: Date) =>
+  `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
 
 /** A free record of any activity outside the program: a new one, or the one with `id`. */
 export default function ActivityScreen() {
-  const { id } = useLocalSearchParams<{ id?: string }>();
+  const { id, date } = useLocalSearchParams<{ id?: string; date?: string }>();
   const { t } = useTranslation();
   const locale = useLocale();
   const router = useRouter();
@@ -44,6 +47,7 @@ export default function ActivityScreen() {
   const [own, setOwn] = useState(existing !== null && !isKnownActivity(existing.activity_type));
   // How many days ago it was; an older record keeps its own day until another one is picked.
   const [daysAgo, setDaysAgo] = useState<number | null>(existing ? null : 0);
+  const [time, setTime] = useState(existing ? clockTime(new Date(existing.started_at)) : '');
   const [duration, setDuration] = useState(existing ? formatClock(existing.duration_sec) : '');
   const [intensity, setIntensity] = useState<number | null>(existing?.intensity ?? null);
   const [distance, setDistance] = useState(typed(existing?.distance_m ?? null, 1000));
@@ -51,12 +55,24 @@ export default function ActivityScreen() {
   const [calories, setCalories] = useState(typed(existing?.calories ?? null));
   const [notes, setNotes] = useState(existing?.notes ?? '');
   // A message is about what was filled in: once any of it changes, the message no longer applies.
-  const filled = JSON.stringify([type, ownType, own, duration, distance, hr, calories]);
+  const filled = JSON.stringify([type, ownType, own, duration, distance, hr, calories, daysAgo, date, time]);
   const [failure, setFailure] = useState<{ text: string; filled: string } | null>(null);
   const error = failure?.filled === filled ? failure.text : null;
   const setError = (text: string) => setFailure({ text, filled });
   // The days the chips stand for, fixed when the screen opens.
   const [openedAt] = useState(() => Date.now());
+  const selectedDate = date ? parseWeekDate(date) : null;
+  const day = (offset: number) => {
+    const result = new Date(openedAt);
+    result.setDate(result.getDate() - offset);
+    return toLocalDate(result);
+  };
+  const existingDay = existing ? toLocalDate(new Date(existing.started_at)) : null;
+  const currentDay = selectedDate ? toLocalDate(selectedDate) : daysAgo === null ? existingDay : day(daysAgo);
+  const chooseQuickDate = (offset: number) => {
+    if (date) router.setParams({ date: '' });
+    setDaysAgo(offset);
+  };
 
   if (id && !existing) {
     return <EmptyState title={t('activity.notFoundTitle')} text={t('activity.notFoundText')} />;
@@ -76,7 +92,7 @@ export default function ActivityScreen() {
     const activityType = own ? ownType.trim() : type;
     if (activityType === '') return setError(t('activity.chooseType'));
     const seconds = parseDuration(duration);
-    if (!seconds) return setError(t('cardio.invalidTime'));
+    if (!seconds || seconds > MAX_DURATION_SEC) return setError(t('cardio.invalidTime'));
     const fields = {
       distance_m: number(distance, 'distance_m', 1000),
       avg_hr: number(hr, 'avg_hr'),
@@ -88,11 +104,24 @@ export default function ActivityScreen() {
         return setError(t('cardio.invalidField', { field: label }));
       }
     }
-    // It ended about now on the day picked; an older record keeps the time it had.
-    const startedAt =
-      daysAgo === null && existing
-        ? existing.started_at
-        : new Date(Date.now() - (daysAgo ?? 0) * DAY_MS - seconds * 1000).toISOString();
+    const now = new Date();
+    const elapsed = new Date(now.getTime() - seconds * 1000);
+    const chosen = currentDay ? parseWeekDate(currentDay) : null;
+    if (chosen) {
+      if (!time.trim() && currentDay === toLocalDate(now) && elapsed < chosen) {
+        elapsed.setTime(chosen.getTime());
+      } else {
+        elapsed.setFullYear(chosen.getFullYear(), chosen.getMonth(), chosen.getDate());
+      }
+    }
+    if (time.trim()) {
+      const clock = time.trim().match(/^([01]?\d|2[0-3]):([0-5]\d)$/);
+      if (!clock) return setError(t('stitch.invalidActivityTime'));
+      elapsed.setHours(Number(clock[1]), Number(clock[2]), 0, 0);
+      if (elapsed > now) return setError(t('stitch.futureActivityTime'));
+    }
+    const startedAt = existing && currentDay === existingDay && time === clockTime(new Date(existing.started_at))
+      ? existing.started_at : new Date(Math.min(now.getTime(), elapsed.getTime())).toISOString();
 
     mutate((ctx) =>
       saveActivity(
@@ -113,17 +142,21 @@ export default function ActivityScreen() {
     router.back();
   };
 
-  const day = (offset: number) => toLocalDate(new Date(openedAt - offset * DAY_MS));
-  const existingDay = existing ? toLocalDate(new Date(existing.started_at)) : null;
-  const olderDay = existingDay !== null && ![0, 1, 2].some((offset) => day(offset) === existingDay);
+  const olderDay = currentDay !== null && !DAYS.some((_, offset) => day(offset) === currentDay);
+  const seconds = parseDuration(duration) ?? 0;
+  const shiftDuration = (amount: number) =>
+    setDuration(formatClock(Math.min(MAX_DURATION_SEC, Math.max(60, seconds + amount))));
 
   return (
-    <Screen>
+    <Screen footer={<ScreenActions><Button title={t('activity.save')} onPress={save} /></ScreenActions>}>
       <Stack.Screen
         options={{ title: existing ? t('activity.editTitle') : t('activity.newTitle') }}
       />
 
-      <Group title={t('activity.type')}>
+      <Panel><LinkRow icon="time-outline" title={t('stitch.activityHistory')}
+        onPress={() => router.navigate({ pathname: '/progress', params: { view: 'history' } })} /></Panel>
+
+      <Panel title={t('activity.type')}>
         <View style={styles.chips}>
           {ACTIVITY_TYPES.map((key) => (
             <Chip
@@ -148,41 +181,51 @@ export default function ActivityScreen() {
             onChangeText={setOwnType}
           />
         )}
-      </Group>
+      </Panel>
 
-      <Group title={t('activity.day')}>
+      <Panel title={t('activity.day')}>
         <View style={styles.chips}>
-          {olderDay && existing && (
+          {olderDay && (
             <Chip
               label={new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' }).format(
-                new Date(existing.started_at),
+                parseWeekDate(currentDay)!,
               )}
-              selected={daysAgo === null}
-              onPress={() => setDaysAgo(null)}
+              selected
+              onPress={() => router.push({ pathname: '/calendar', params: { pickActivity: '1', id, date: currentDay } })}
             />
           )}
           {DAYS.map((key, offset) => (
             <Chip
               key={key}
               label={t(`activity.${key}`)}
-              selected={daysAgo === offset || (daysAgo === null && !olderDay && day(offset) === existingDay)}
-              onPress={() => setDaysAgo(offset)}
+              selected={day(offset) === currentDay}
+              onPress={() => chooseQuickDate(offset)}
             />
           ))}
+          <Chip label={t('stitch.chooseActivityDate')} selected={false}
+            onPress={() => router.push({ pathname: '/calendar', params: { pickActivity: '1', id, date: currentDay ?? undefined } })} />
         </View>
-      </Group>
+        <TextField label={t('stitch.activityTime')} placeholder={t('stitch.activityTime')} value={time}
+          maxLength={5} keyboardType="numbers-and-punctuation" onChangeText={setTime} />
+      </Panel>
 
-      <Group title={t('activity.duration')}>
-        <TextField
+      <Panel title={t('activity.duration')}>
+        <View style={styles.duration}>
+          <StepButton label={t('item.decrease')} icon="remove" disabled={seconds <= 60} onPress={() => shiftDuration(-300)} />
+          <TextField
           label={t('activity.duration')}
           value={duration}
           placeholder={t('cardio.timePlaceholder')}
           keyboardType="numbers-and-punctuation"
           onChangeText={setDuration}
-        />
-      </Group>
+          style={styles.durationValue}
+          />
+          <StepButton label={t('item.increase')} icon="add" disabled={seconds >= MAX_DURATION_SEC}
+            onPress={() => shiftDuration(300)} />
+        </View>
+      </Panel>
 
-      <Group title={t('activity.intensity')}>
+      <Panel title={t('activity.intensity')}>
         <ThemedText type="small" themeColor="textSecondary">
           {t('activity.intensityHint')}
         </ThemedText>
@@ -196,9 +239,9 @@ export default function ActivityScreen() {
             />
           ))}
         </View>
-      </Group>
+      </Panel>
 
-      <View style={styles.numbers}>
+      <Panel><View style={styles.numbers}>
         {(
           [
             ['distance_m', distance, setDistance],
@@ -218,9 +261,9 @@ export default function ActivityScreen() {
             />
           </View>
         ))}
-      </View>
+      </View></Panel>
 
-      <Group title={t('activity.notes')}>
+      <Panel title={t('activity.notes')}>
         <TextField
           label={t('activity.notes')}
           value={notes}
@@ -229,7 +272,7 @@ export default function ActivityScreen() {
           multiline
           onChangeText={setNotes}
         />
-      </Group>
+      </Panel>
 
       {error && (
         <ThemedText type="small" themeColor="danger">
@@ -237,7 +280,6 @@ export default function ActivityScreen() {
         </ThemedText>
       )}
       <View style={styles.actions}>
-        <Button title={t('activity.save')} onPress={save} />
         {existing && (
           <ConfirmButton
             title={t('activity.delete')}
@@ -253,6 +295,8 @@ export default function ActivityScreen() {
 }
 
 const styles = StyleSheet.create({
+  duration: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  durationValue: { flex: 1, textAlign: 'center' },
   chips: {
     flexDirection: 'row',
     flexWrap: 'wrap',

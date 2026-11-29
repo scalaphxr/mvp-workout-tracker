@@ -38,7 +38,9 @@ interface FocusEdits {
   replaced: Record<string, string>;
   /** Planned exercises the user took out. */
   removed: string[];
+  added: { exercise_id: string; muscle: string; sets: number }[];
   replace(plannedId: string, exerciseId: string): void;
+  add(item: FocusEdits['added'][number]): void;
   remove(plannedId: string): void;
   reset(): void;
 }
@@ -47,8 +49,13 @@ interface FocusEdits {
 export const useFocusEdits = create<FocusEdits>((set) => ({
   replaced: {},
   removed: [],
+  added: [],
   replace: (plannedId, exerciseId) =>
     set((state) => ({ replaced: { ...state.replaced, [plannedId]: exerciseId } })),
+  add: (item) => set((state) => ({
+    added: [...state.added.filter((entry) => entry.exercise_id !== item.exercise_id), item],
+    removed: state.removed.filter((id) => id !== item.exercise_id),
+  })),
   remove: (plannedId) => set((state) => ({ removed: [...state.removed, plannedId] })),
-  reset: () => set({ replaced: {}, removed: [] }),
+  reset: () => set({ replaced: {}, removed: [], added: [] }),
 }));

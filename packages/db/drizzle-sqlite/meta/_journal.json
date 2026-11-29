@@ -57,6 +57,13 @@
       "when": 1793381660369,
       "tag": "0007_restore_sessions_triggers",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1795923642358,
+      "tag": "0008_custom_exercises",
+      "breakpoints": true
     }
   ]
 }

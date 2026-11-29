@@ -8,7 +8,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { type CardioValues, CardioSet } from '@/components/cardio-set';
 import { ThemedText } from '@/components/themed-text';
 import { Stepper, TextField } from '@/components/ui';
-import { Radius, Spacing } from '@/constants/theme';
+import { Radius, Spacing, Typeface } from '@/constants/theme';
 import {
   removeLastSet,
   type SessionExerciseView,
@@ -44,6 +44,7 @@ export function ExerciseSets({
   plannedMinutes,
   leading,
   trailing,
+  expandedByDefault = true,
   details,
   footer,
   onSave,
@@ -61,6 +62,7 @@ export function ExerciseSets({
   leading?: ReactNode;
   /** After the name of the exercise. */
   trailing?: ReactNode;
+  expandedByDefault?: boolean;
   /** Under the name of the exercise. */
   details?: ReactNode;
   /** Under the table. */
@@ -72,6 +74,8 @@ export function ExerciseSets({
   const locale = useLocale();
   const units = useUnits();
   const { exercise: row, sets, plannedSets } = entry;
+  const [open, setOpen] = useState<{ defaultValue: boolean; value: boolean } | null>(null);
+  const expanded = open?.defaultValue === expandedByDefault ? open.value : expandedByDefault;
 
   const tracking = exercise?.tracking ?? 'weight_reps';
   const unit = t(units === 'lb' ? 'units.lb' : 'units.kg', { value: '' }).trim();
@@ -80,25 +84,25 @@ export function ExerciseSets({
   return (
     <View style={[styles.card, { backgroundColor: theme.backgroundElement }]}>
       <View style={styles.cardHeader}>
-        {leading}
-        <ThemedText style={styles.name} numberOfLines={2}>
-          {exercise?.translations[locale].name ?? t('program.unknownExercise')}
-        </ThemedText>
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded }}
+          onPress={() => setOpen({ defaultValue: expandedByDefault, value: !expanded })}
+          style={styles.cardHeading}>
+          {leading}
+          <View style={styles.headingText}>
+            <ThemedText style={styles.name} numberOfLines={2}>
+              {exercise?.translations[locale].name ?? t('program.unknownExercise')}
+            </ThemedText>
+            {!expanded && <ThemedText type="small" themeColor="textSecondary">
+              {sets.length} / {plannedSets}
+            </ThemedText>}
+          </View>
+          <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={16} color={theme.textSecondary} />
+        </Pressable>
         {trailing}
       </View>
       {details}
 
-      <Stepper
-        label={t('workout.plannedSets')}
-        value={plannedSets}
-        min={Math.max(1, sets.length)}
-        max={MAX_SETS}
-        onChange={(count) => {
-          haptic('tap');
-          mutate((ctx) => setPlannedSets(ctx, row.id, count));
-        }}
-      />
-
+      <View style={[styles.table, !expanded && styles.collapsed]}>
       <View style={styles.row}>
         <ThemedText type="small" themeColor="textSecondary" style={styles.number}>
           {t('workout.setNumber')}
@@ -153,7 +157,18 @@ export function ExerciseSets({
           onSave={(values: CardioValues) => onSave(values)}
         />
       )}
+      <Stepper
+        label={t('workout.plannedSets')}
+        value={plannedSets}
+        min={Math.max(1, sets.length)}
+        max={MAX_SETS}
+        onChange={(count) => {
+          haptic('tap');
+          mutate((ctx) => setPlannedSets(ctx, row.id, count));
+        }}
+      />
       {footer}
+      </View>
     </View>
   );
 }
@@ -271,7 +286,7 @@ function SetRow({
       keyboardType={keyboardType}
       returnKeyType="done"
       selectTextOnFocus
-      style={[styles.field, styles.column, { backgroundColor: theme.backgroundSelected }]}
+      style={[styles.field, styles.column]}
     />
   );
 
@@ -306,7 +321,7 @@ function SetRow({
   const marked = done !== undefined;
   const enabled = marked ? canUndo : canSave && !cardio;
   return (
-    <View style={styles.row}>
+    <View style={[styles.row, styles.setRow, { backgroundColor: current ? theme.accentSoft : theme.background }]}>
       <ThemedText style={styles.number}>{number}</ThemedText>
       <ThemedText type="small" themeColor="textSecondary" style={styles.last} numberOfLines={2}>
         {cardio && done ? formatCardio(t, locale, done) : shown(before)}
@@ -322,7 +337,8 @@ function SetRow({
         style={[
           styles.tick,
           {
-            backgroundColor: marked ? theme.accent : theme.backgroundSelected,
+            backgroundColor: marked ? theme.accent : theme.backgroundElement,
+            borderColor: marked ? theme.accent : theme.separator,
             opacity: enabled || marked ? 1 : 0.5,
           },
         ]}>
@@ -343,18 +359,23 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: Spacing.two,
   },
+  cardHeading: { flex: 1, flexDirection: 'row', alignItems: 'center', minHeight: 44, gap: Spacing.two },
+  headingText: { flex: 1, minWidth: 0 },
+  table: { gap: Spacing.two },
+  collapsed: { display: 'none' },
   name: {
-    flex: 1,
     fontSize: 18,
     lineHeight: 24,
-    fontWeight: 600,
+    fontFamily: Typeface.display,
   },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.two,
+    gap: Spacing.one,
     minHeight: 40,
+    paddingHorizontal: Spacing.two,
   },
+  setRow: { borderRadius: Radius.field, minHeight: 48 },
   number: {
     width: 20,
     fontVariant: ['tabular-nums'],
@@ -381,6 +402,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: Spacing.two,
+    borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
     justifyContent: 'center',
   },

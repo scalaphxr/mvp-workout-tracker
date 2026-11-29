@@ -4,13 +4,14 @@ import type { ProgramDayRow, ProgramItemRow } from '@mvp/schemas';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/button';
+import { Chip } from '@/components/chip';
 import { EmptyState } from '@/components/empty-state';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { ConfirmButton, Group, Screen, TextField } from '@/components/ui';
+import { CardLabel, ConfirmButton, Panel, Screen, ScreenActions, Section, TextField } from '@/components/ui';
 import { Radius, Spacing } from '@/constants/theme';
 import {
   addDay,
@@ -22,6 +23,7 @@ import {
   renameDay,
   updateProgram,
 } from '@/data/programs';
+import { nextWorkout, startSession } from '@/data/sessions';
 import { useLocale } from '@/hooks/use-locale';
 import { useTheme } from '@/hooks/use-theme';
 import { useCatalog } from '@/lib/catalog';
@@ -34,10 +36,12 @@ export default function ProgramScreen() {
   const { t } = useTranslation();
   const router = useRouter();
   const tree = useLocal((ctx) => getProgramTree(ctx, id), [id]);
+  const next = useLocal((ctx) => tree ? nextWorkout(ctx, id) : null, [id, tree !== null]);
   const activeId = useActiveProgram((state) => state.id);
   const setActive = useActiveProgram((state) => state.set);
   // Saved as it is typed; an empty title is not saved and the last good one stays.
   const [title, setTitle] = useState(tree?.program.title ?? '');
+  const [selectedDay, selectDay] = useState<string | null>(null);
 
   if (!tree) {
     return <EmptyState title={t('program.notFoundTitle')} text={t('program.notFoundText')} />;
@@ -46,6 +50,8 @@ export default function ProgramScreen() {
   const regular = tree.days.filter((day) => day.kind === 'regular');
   const block = tree.days.find((day) => day.kind === 'every_session');
   const itemsOf = (day: ProgramDayRow) => tree.items.filter((item) => item.program_day_id === day.id);
+  const day = regular.find((entry) => entry.id === selectedDay) ?? next?.day ?? regular[0];
+  const dayIndex = day ? regular.findIndex((entry) => entry.id === day.id) : -1;
 
   const rename = (text: string) => {
     setTitle(text);
@@ -53,8 +59,21 @@ export default function ProgramScreen() {
   };
 
   return (
-    <Screen>
-      <Group title={t('program.titleLabel')}>
+    <Screen footer={day && (itemsOf(day).length > 0 || (block && itemsOf(block).length > 0)) ? (
+      <ScreenActions>
+        <Button title={t('today.start')} onPress={() => {
+          const session = mutate((ctx) => startSession(ctx, program.id, day.id));
+          router.push({ pathname: '/workout/[id]', params: { id: session.id } });
+        }} />
+      </ScreenActions>
+    ) : undefined}>
+      <Panel>
+        {program.id === activeId && <CardLabel icon="checkmark-circle" title={t('program.isActive')} />}
+        <ThemedText type="largeTitle" accessibilityRole="header">{program.title}</ThemedText>
+        <ThemedText type="small" themeColor="textSecondary">
+          {t('programs.days', { count: regular.length })} · {t('programs.exercises', { count: tree.items.length })}
+          {next ? ` · ${t('today.cycle', { cycle: next.cycle })}` : ''}
+        </ThemedText>
         <TextField
           label={t('program.titleLabel')}
           value={title}
@@ -66,28 +85,33 @@ export default function ProgramScreen() {
             {t('program.forked')}
           </ThemedText>
         )}
-      </Group>
-
-      {regular.map((day, index) => (
-        <Day
-          key={day.id}
-          programId={program.id}
-          day={day}
-          items={itemsOf(day)}
-          canMoveUp={index > 0}
-          canMoveDown={index < regular.length - 1}
-          canDelete={regular.length > 1}
+        {program.id !== activeId && (
+          <Button title={t('program.makeActive')} onPress={() => setActive(program.id)} />
+        )}
+        <Button
+          variant="secondary"
+          title={t('program.share')}
+          onPress={() => router.push({ pathname: '/program/share/[id]', params: { id: program.id } })}
         />
-      ))}
-      <Button
-        variant="secondary"
-        title={t('program.addDay')}
-        onPress={() =>
-          mutate((ctx) =>
+      </Panel>
+
+      <Section title={t('stitch.split')}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.days}>
+          {regular.map((entry) => (
+            <Chip key={entry.id} label={entry.title} selected={entry.id === day?.id} onPress={() => selectDay(entry.id)} />
+          ))}
+        </ScrollView>
+        {day && (
+          <Day key={day.id} programId={program.id} day={day} items={itemsOf(day)}
+            canMoveUp={dayIndex > 0} canMoveDown={dayIndex < regular.length - 1} canDelete={regular.length > 1} />
+        )}
+        <Button variant="secondary" title={t('program.addDay')} onPress={() => {
+          const added = mutate((ctx) =>
             addDay(ctx, program.id, t('programs.dayTitle', { number: regular.length + 1 }), 'regular'),
-          )
-        }
-      />
+          );
+          selectDay(added.id);
+        }} />
+      </Section>
 
       {block ? (
         <Day programId={program.id} day={block} items={itemsOf(block)} canDelete />
@@ -102,18 +126,6 @@ export default function ProgramScreen() {
       )}
 
       <View style={styles.actions}>
-        {program.id === activeId ? (
-          <ThemedText type="small" themeColor="textSecondary">
-            {t('program.isActive')}
-          </ThemedText>
-        ) : (
-          <Button title={t('program.makeActive')} onPress={() => setActive(program.id)} />
-        )}
-        <Button
-          variant="secondary"
-          title={t('program.share')}
-          onPress={() => router.push({ pathname: '/program/share/[id]', params: { id: program.id } })}
-        />
         <ConfirmButton
           title={t('program.delete')}
           onConfirm={() => {
@@ -194,6 +206,7 @@ function Day({
           <Item
             key={item.id}
             item={item}
+            number={index + 1}
             // A superset is drawn as one block: its items are tied with a line on the left.
             joinsPrevious={
               item.superset_group !== null && items[index - 1]?.superset_group === item.superset_group
@@ -223,11 +236,13 @@ function Day({
 
 function Item({
   item,
+  number,
   joinsPrevious,
   canMoveUp,
   canMoveDown,
 }: {
   item: ProgramItemRow;
+  number: number;
   joinsPrevious: boolean;
   canMoveUp: boolean;
   canMoveDown: boolean;
@@ -254,9 +269,11 @@ function Item({
     <View
       style={[
         styles.item,
+        { backgroundColor: theme.background },
         inSuperset && { borderLeftWidth: 3, borderLeftColor: theme.accent, paddingLeft: Spacing.two },
         joinsPrevious && styles.joined,
       ]}>
+      <ThemedText type="smallBold" themeColor="accent">{String(number).padStart(2, '0')}</ThemedText>
       <Pressable
         accessibilityRole="button"
         onPress={() => router.push({ pathname: '/program/item/[id]', params: { id: item.id } })}
@@ -323,6 +340,7 @@ function IconButton({
 }
 
 const styles = StyleSheet.create({
+  days: { gap: Spacing.two },
   day: {
     borderRadius: Radius.card,
     padding: Spacing.three,
@@ -336,18 +354,18 @@ const styles = StyleSheet.create({
   dayTitle: {
     flex: 1,
     minWidth: 0,
-    paddingHorizontal: 0,
+    paddingHorizontal: Spacing.two,
     fontWeight: 600,
   },
   item: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.two,
+    gap: Spacing.one,
+    padding: Spacing.two,
+    borderRadius: Radius.field,
   },
   joined: {
-    // Pulls the item up against the one above it: the line on the left runs unbroken.
-    marginTop: -Spacing.three,
-    paddingTop: Spacing.three,
+    marginTop: -Spacing.two,
   },
   itemText: {
     flex: 1,

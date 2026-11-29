@@ -19,3 +19,10 @@ deploy/backups/
 
 # Python scripts of the UI skill
 __pycache__/
+.codex/
+.playwright-mcp/
+.stitch/
+everything-codex/
+error.log
+photo_*.jpg
+*.numbers

@@ -1,95 +1,141 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { useIsFocused } from 'expo-router';
 import { type ReactNode, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { haptic } from '@/lib/feedback';
+import { beep, haptic } from '@/lib/feedback';
+import { usePreferences } from '@/lib/preferences';
 import { useRestTimer } from '@/lib/rest-timer';
 
-import { Button } from './button';
+import { EntranceView } from './entrance';
+import { AccentGradient } from './gradients';
 import { ThemedText } from './themed-text';
 
 const clock = (seconds: number) =>
   `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 
-/**
- * The rest count-down shown over the workout; nothing when no rest is running. `aside` sits to
- * the left of the count-down: what the next exercise works.
- */
-export function RestTimer({ aside }: { aside?: ReactNode }) {
+export function RestTimer({ aside, onResume }: { aside?: ReactNode; onResume?: () => void }) {
   const { t } = useTranslation();
   const theme = useTheme();
+  const focused = useIsFocused();
   const endsAt = useRestTimer((state) => state.endsAt);
   const add = useRestTimer((state) => state.add);
   const stop = useRestTimer((state) => state.stop);
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
-    if (endsAt === null) return;
+    if (!focused || endsAt === null) return;
     const tick = setInterval(() => {
       const time = Date.now();
       setNow(time);
-      if (time >= endsAt) {
+      if (time >= endsAt && useRestTimer.getState().endsAt === endsAt) {
         // The notification covers a locked screen; this is for a phone in the hand.
-        haptic('alarm');
+        if (usePreferences.getState().restAlerts) {
+          beep();
+          haptic('alarm');
+        }
         stop();
       }
     }, 250);
     return () => clearInterval(tick);
-  }, [endsAt, stop]);
+  }, [endsAt, focused, stop]);
 
   if (endsAt === null) return null;
   const left = Math.max(0, Math.ceil((endsAt - now) / 1000));
+  const time = clock(left);
+  const tint = theme.onAction;
+  const countdown = (
+    <>
+      <Ionicons name="timer-outline" size={17} color={tint} aria-hidden />
+      <ThemedText type="smallBold" style={[styles.time, { color: tint }]} numberOfLines={1}>
+        {time}
+      </ThemedText>
+    </>
+  );
 
   return (
-    <View
-      style={[styles.panel, { backgroundColor: theme.backgroundElement }]}
-      accessibilityRole="timer"
-      accessibilityLabel={`${t('rest.title')}: ${clock(left)}`}>
-      <View style={styles.top}>
-        {aside}
-        <View style={styles.count}>
-          <ThemedText type="smallBold" themeColor="textSecondary">
-            {t('rest.title')}
-          </ThemedText>
-          <ThemedText type="metric" style={styles.time}>{clock(left)}</ThemedText>
+    <EntranceView
+      testID="rest-timer"
+      style={[styles.capsule, { backgroundColor: theme.action }]}>
+      <AccentGradient />
+      {aside && <View style={[styles.aside, { backgroundColor: theme.backgroundElement }]}>{aside}</View>}
+      {onResume ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${t('rest.title')}, ${time}. ${t('today.resumeWorkout')}`}
+          onPress={onResume}
+          style={({ pressed }) => [styles.count, pressed && styles.pressed]}>
+          {countdown}
+        </Pressable>
+      ) : (
+        <View accessible accessibilityRole="timer" accessibilityLabel={`${t('rest.title')}, ${time}`} style={styles.count}>
+          {countdown}
         </View>
-      </View>
-      <View style={styles.actions}>
-        <Button variant="secondary" title={t('rest.less')} onPress={() => add(-15)} />
-        <Button variant="secondary" title={t('rest.more')} onPress={() => add(15)} />
-        <Button title={t('rest.skip')} onPress={stop} />
-      </View>
-    </View>
+      )}
+      <View style={[styles.divider, { backgroundColor: tint }]} />
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t('rest.less')}
+        onPress={() => add(-15)}
+        style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
+        <ThemedText type="smallBold" style={{ color: tint }}>−15</ThemedText>
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t('rest.more')}
+        onPress={() => add(15)}
+        style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
+        <ThemedText type="smallBold" style={{ color: tint }}>+15</ThemedText>
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t('rest.skip')}
+        onPress={stop}
+        style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
+        <Ionicons name="play-skip-forward-outline" size={18} color={tint} aria-hidden />
+      </Pressable>
+    </EntranceView>
   );
 }
 
 const styles = StyleSheet.create({
-  panel: {
-    alignItems: 'center',
-    gap: Spacing.one,
-    padding: Spacing.three,
-    borderRadius: Radius.card,
-  },
-  top: {
+  capsule: {
+    alignSelf: 'center',
+    width: '100%',
+    maxWidth: 352,
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
-    alignSelf: 'stretch',
-    gap: Spacing.two,
+    borderRadius: Radius.pill,
+    overflow: 'hidden',
+  },
+  aside: {
+    marginLeft: Spacing.one,
+    borderRadius: Radius.pill,
   },
   count: {
     flex: 1,
+    minWidth: 0,
+    minHeight: 44,
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.one,
   },
   time: {
-    fontSize: 56,
-    lineHeight: 64,
-    fontWeight: 700,
+    fontSize: 20,
+    lineHeight: 25,
     fontVariant: ['tabular-nums'],
+    flexShrink: 1,
   },
-  actions: {
-    flexDirection: 'row',
-    gap: Spacing.two,
+  divider: {
+    height: 22,
+    width: StyleSheet.hairlineWidth,
+    opacity: 0.3,
   },
+  action: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
+  pressed: { opacity: 0.65 },
 });

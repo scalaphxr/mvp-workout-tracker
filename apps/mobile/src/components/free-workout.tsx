@@ -1,24 +1,25 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   ScrollView,
   type ScrollViewInstance,
   StyleSheet,
   View,
 } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/button';
 import { ExerciseSets } from '@/components/exercise-sets';
+import { elementEntrance, elementExit } from '@/components/entrance';
 import { RecordBanner } from '@/components/record-banner';
 import { RestTimer } from '@/components/rest-timer';
 import { ThemedText } from '@/components/themed-text';
 import { ConfirmButton } from '@/components/ui';
+import { WorkoutExerciseSwipe, workoutExerciseLayout } from '@/components/workout-exercise-swipe';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import {
   abandonSession,
@@ -26,7 +27,6 @@ import {
   lastPerformance,
   logSet,
   recordsOfSet,
-  removeFreeExercise,
   type SessionExerciseView,
   type SessionView,
   type SetRecords,
@@ -35,12 +35,12 @@ import {
 import { useTheme } from '@/hooks/use-theme';
 import { useCatalog } from '@/lib/catalog';
 import { haptic } from '@/lib/feedback';
-import { useFreeWorkoutFocus } from '@/lib/free-workout';
 import { itemDefaults } from '@/lib/item-defaults';
 import { mutate, useLocal } from '@/lib/local';
 import { useRestTimer } from '@/lib/rest-timer';
 import { syncNow } from '@/lib/sync';
 import { useRecordText } from '@/lib/workout';
+import { useWorkoutExerciseFocus } from '@/lib/workout-exercise-focus';
 
 /** The workout without a program: the exercises the user picked, each with a table of sets. */
 export function FreeWorkout({ view }: { view: SessionView }) {
@@ -50,8 +50,8 @@ export function FreeWorkout({ view }: { view: SessionView }) {
   const insets = useSafeAreaInsets();
   const stopRest = useRestTimer((state) => state.stop);
   const resting = useRestTimer((state) => state.endsAt !== null);
-  const focusId = useFreeWorkoutFocus((state) => state.id);
-  const clearFocus = useFreeWorkoutFocus((state) => state.set);
+  const focusId = useWorkoutExerciseFocus((state) => state.id);
+  const clearFocus = useWorkoutExerciseFocus((state) => state.set);
   const scroll = useRef<ScrollViewInstance>(null);
   const positions = useRef(new Map<string, number>());
   // A record just set: shown for a few seconds.
@@ -104,7 +104,11 @@ export function FreeWorkout({ view }: { view: SessionView }) {
         <ScrollView
           ref={scroll}
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + Spacing.four }]}>
+          contentContainerStyle={[styles.list, {
+            paddingLeft: insets.left + Spacing.three,
+            paddingRight: insets.right + Spacing.three,
+            paddingBottom: insets.bottom + Spacing.four,
+          }]}>
           <ThemedText type="heading" style={styles.title}>{t('workout.freeTitle')}</ThemedText>
           {exercises.length === 0 && (
             <ThemedText themeColor="textSecondary" style={styles.empty}>
@@ -112,14 +116,27 @@ export function FreeWorkout({ view }: { view: SessionView }) {
             </ThemedText>
           )}
           {exercises.map((entry) => (
-            <View
+            <Animated.View
               key={entry.exercise.id}
+              entering={elementEntrance}
+              exiting={elementExit}
+              layout={workoutExerciseLayout}
               onLayout={({ nativeEvent }) => {
                 positions.current.set(entry.exercise.id, nativeEvent.layout.y);
                 if (focusId === entry.exercise.id) showCard(entry.exercise.id);
               }}>
-              <ExerciseCard sessionId={session.id} entry={entry} onRecord={setRecord} />
-            </View>
+              <WorkoutExerciseSwipe entry={entry} onRemoved={() => positions.current.delete(entry.exercise.id)}>
+                {(actions) => (
+                  <ExerciseCard
+                    key={entry.exercise.exercise_id}
+                    sessionId={session.id}
+                    entry={entry}
+                    onRecord={setRecord}
+                    actions={actions}
+                  />
+                )}
+              </WorkoutExerciseSwipe>
+            </Animated.View>
           ))}
           <View style={styles.ending}>
             <Button
@@ -152,13 +169,14 @@ function ExerciseCard({
   sessionId,
   entry,
   onRecord,
+  actions,
 }: {
   sessionId: string;
   entry: SessionExerciseView;
   onRecord: (text: string) => void;
+  actions: ReactNode;
 }) {
   const { t } = useTranslation();
-  const theme = useTheme();
   const { exerciseById } = useCatalog();
   const startRest = useRestTimer((state) => state.start);
   const recordText = useRecordText();
@@ -197,17 +215,7 @@ function ExerciseCard({
       // The set before this one, else the same set the last time.
       hintOf={(index) => sets[index - 1] ?? last[index]}
       plannedMinutes={null}
-      trailing={
-        sets.length === 0 && (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t('workout.removeExercise')}
-            hitSlop={Spacing.two}
-            onPress={() => mutate((ctx) => removeFreeExercise(ctx, row.id))}>
-            <Ionicons name="close" size={22} color={theme.textSecondary} />
-          </Pressable>
-        )
-      }
+      trailing={actions}
       onSave={save}
     />
   );
