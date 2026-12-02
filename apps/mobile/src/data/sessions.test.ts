@@ -956,9 +956,10 @@ describe('stage 4 data', () => {
     expect(workoutsOfCycle(ctx, programId, 1).map((entry) => entry.session.id)).toEqual([first, second]);
     expect(workoutsOfCycle(ctx, programId, 2)).toEqual([]);
 
-    expect(exerciseProgress(ctx, BENCH).map((point) => [point.weight_kg, Math.round(point.e1rm)])).toEqual([
-      [80, 107],
-      [82.5, 105],
+    expect(exerciseProgress(ctx, BENCH).map(({ weight_kg, e1rm, volume_kg, ten_rep_weight_kg }) =>
+      [weight_kg, Math.round(e1rm), volume_kg, ten_rep_weight_kg])).toEqual([
+      [80, 107, 1600, 80],
+      [82.5, 105, 660, 0],
     ]);
     expect(exercisesWithProgress(ctx)).toEqual([BENCH]);
   });

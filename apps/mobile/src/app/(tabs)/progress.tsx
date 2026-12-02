@@ -7,10 +7,10 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { Button } from '@/components/button';
 import { type ChartPoint, LineChart } from '@/components/line-chart';
 import { ProgressExercisePicker } from '@/components/progress-exercise-picker';
+import { type ProgressRecord, ProgressRecords } from '@/components/progress-records';
 import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
 import { WeightCard } from '@/components/weight-card';
-import { Card, CardLabel, IconPlate, LinkRow, Panel, PictureNote, Screen, Section, Segmented } from '@/components/ui';
+import { Card, IconPlate, LinkRow, PictureNote, Screen, Section, Segmented } from '@/components/ui';
 import { Pictures } from '@/constants/pictures';
 import { Radius, Spacing } from '@/constants/theme';
 import { listActivities } from '@/data/activities';
@@ -27,7 +27,7 @@ import { useLocale } from '@/hooks/use-locale';
 import { useTheme } from '@/hooks/use-theme';
 import { useCatalog } from '@/lib/catalog';
 import { useLocal } from '@/lib/local';
-import { useWeightFormat } from '@/lib/units';
+import { toUnits, useUnits, useWeightFormat } from '@/lib/units';
 import { activityName, formatActivity, formatDistance, formatDuration, formatNumber } from '@/lib/format';
 import { addExerciseToActiveWorkout } from '@/lib/workout';
 
@@ -69,18 +69,18 @@ function Weight() {
   const { t } = useTranslation();
   const weights = useLocal(listWeights);
   const weight = useWeightFormat();
+  const units = useUnits();
 
   return (
     <>
       {weights.length > 0 && (
-        <ThemedView type="backgroundElement" style={styles.chartCard}>
-          <CardLabel icon="trending-up" title={t('progress.weightHistory')} />
-          <LineChart
-            points={weights.map((entry) => ({ date: new Date(entry.date + 'T00:00:00'), value: entry.weight_kg }))}
-            format={weight}
-            axis={t('progress.recordedWeight')}
-          />
-        </ThemedView>
+        <LineChart
+          active
+          points={weights.map((entry) => ({ date: new Date(entry.date + 'T00:00:00'), value: entry.weight_kg }))}
+          format={weight}
+          axis={t('progress.weightHistory')}
+          unit={t(units === 'lb' ? 'units.lb' : 'units.kg', { value: '' }).trim()}
+        />
       )}
       <WeightCard />
       {weights.length === 0 && <PictureNote picture={Pictures.stopwatch} text={t('weight.empty')} />}
@@ -154,9 +154,16 @@ function Exercises({
 
 type ExerciseMetric = 'e1rm' | 'repetitions' | 'distance' | 'time';
 
+function bestPoint(points: readonly ChartPoint[]) {
+  return points.reduce<ChartPoint | undefined>((record, point) =>
+    !record || point.value >= record.value ? point : record, undefined);
+}
+
 function exerciseSeries(ctx: DataContext, id: string, timed: boolean): {
   metric: ExerciseMetric;
   points: ChartPoint[];
+  tonnage?: ChartPoint;
+  tenReps?: ChartPoint;
 } {
   if (!timed) {
     const weighted = exerciseProgress(ctx, id).filter((entry) => entry.weight_kg > 0);
@@ -164,6 +171,9 @@ function exerciseSeries(ctx: DataContext, id: string, timed: boolean): {
       return {
         metric: 'e1rm',
         points: weighted.map((entry) => ({ date: new Date(entry.date), value: entry.e1rm })),
+        tonnage: bestPoint(weighted.map(({ date, volume_kg }) => ({ date: new Date(date), value: volume_kg }))),
+        tenReps: bestPoint(weighted.filter((entry) => entry.ten_rep_weight_kg > 0)
+          .map(({ date, ten_rep_weight_kg }) => ({ date: new Date(date), value: ten_rep_weight_kg }))),
       };
     }
     const reps = repetitionProgress(ctx, id);
@@ -190,40 +200,32 @@ function ExerciseChart({ exerciseId, tracking }: { exerciseId: string; tracking?
   const { t } = useTranslation();
   const locale = useLocale();
   const weight = useWeightFormat();
+  const units = useUnits();
   const timed = tracking === 'distance_time' || tracking === 'time';
-  const { metric, points } = useLocal((ctx) => exerciseSeries(ctx, exerciseId, timed), [exerciseId, timed]);
+  const { metric, points, tonnage, tenReps } = useLocal((ctx) => exerciseSeries(ctx, exerciseId, timed), [exerciseId, timed]);
   const formatters: Record<ExerciseMetric, (value: number) => string> = {
     e1rm: (value) => weight(Math.round(value * 10) / 10),
     repetitions: (value) => formatNumber(Math.round(value), locale),
     distance: (value) => formatDistance(t, locale, value),
     time: (value) => formatDuration(t, Math.round(value)),
   };
-  const latest = points.at(-1);
-  const best = points.reduce<ChartPoint | undefined>((record, point) =>
-    !record || point.value >= record.value ? point : record, undefined);
+  const best = bestPoint(points);
   const label = metric === 'e1rm' ? t('stitch.estimatedMax') : t(`progress.${metric}`);
+  const unit = t(units === 'lb' ? 'units.lb' : 'units.kg', { value: '' }).trim();
+  const decimals = new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const recordWeight = (point: ChartPoint | undefined) => point ? decimals.format(toUnits(point.value, units)) : undefined;
+  const records: ProgressRecord[] = metric === 'e1rm' ? [
+    { kind: 'best', label: '1RM', value: recordWeight(best), unit, date: best?.date },
+    { kind: 'volume', label: t('progress.recordTonnage'), unit, date: tonnage?.date,
+      value: tonnage ? formatNumber(Math.round(toUnits(tonnage.value, units)), locale) : undefined },
+    { kind: 'repetitions', label: t('progress.recordTenReps'), value: recordWeight(tenReps), unit, date: tenReps?.date },
+  ] : best ? [{ kind: 'best', label, value: formatters[metric](best.value), date: best.date }] : [];
 
   return (
     <>
-    <ThemedView type="backgroundElement" style={styles.chartCard}>
-      {latest && (
-        <View>
-          <CardLabel icon="trending-up" title={label} />
-          <ThemedText type="metric" themeColor="highlight">{formatters[metric](latest.value)}</ThemedText>
-        </View>
-      )}
-      {points.length > 0
-        ? <LineChart points={points} axis={label} format={formatters[metric]} />
-        : <ThemedText themeColor="textSecondary">{t('progress.noExerciseData')}</ThemedText>}
-    </ThemedView>
-    {best && (
-      <Panel title={t('stitch.personalRecords')}>
-        <CardLabel icon="trophy-outline" title={formatters[metric](best.value)} />
-        <ThemedText type="small" themeColor="textSecondary">
-          {new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(best.date)}
-        </ThemedText>
-      </Panel>
-    )}
+      <LineChart active points={points} axis={label} format={formatters[metric]}
+        unit={metric === 'e1rm' ? unit : undefined} emptyMessage={t('progress.noExerciseData')} />
+      {records.length > 0 && <ProgressRecords records={records} />}
     </>
   );
 }
@@ -318,9 +320,4 @@ const styles = StyleSheet.create({
   },
   pickerText: { flex: 1, gap: Spacing.one },
   pressed: { opacity: 0.7 },
-  chartCard: {
-    padding: Spacing.three,
-    borderRadius: Radius.card,
-    gap: Spacing.three,
-  },
 });

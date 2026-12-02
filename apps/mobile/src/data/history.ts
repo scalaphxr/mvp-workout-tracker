@@ -214,9 +214,9 @@ export function workoutsSince(ctx: DataContext, since: string): WorkoutRecord[] 
 export function exerciseProgress(
   ctx: DataContext,
   exerciseId: string,
-): { date: string; weight_kg: number; e1rm: number }[] {
+): { date: string; weight_kg: number; e1rm: number; volume_kg: number; ten_rep_weight_kg: number }[] {
   const rows = ctx.db
-    .select({ started_at: sessions.started_at, weight_kg: set_logs.weight_kg, reps: set_logs.reps })
+    .select({ session_id: sessions.id, started_at: sessions.started_at, weight_kg: set_logs.weight_kg, reps: set_logs.reps })
     .from(set_logs)
     .innerJoin(session_exercises, eq(session_exercises.id, set_logs.session_exercise_id))
     .innerJoin(sessions, eq(sessions.id, session_exercises.session_id))
@@ -224,16 +224,22 @@ export function exerciseProgress(
       finished, eq(session_exercises.exercise_id, exerciseId), isNull(session_exercises.deleted_at),
       isNull(set_logs.deleted_at), eq(set_logs.is_warmup, false),
     ))
-    .orderBy(asc(sessions.started_at))
+    .orderBy(asc(sessions.started_at), asc(sessions.id))
     .all();
 
-  const byWorkout = new Map<string, { date: string; weight_kg: number; e1rm: number }>();
+  const byWorkout = new Map<string, {
+    date: string; weight_kg: number; e1rm: number; volume_kg: number; ten_rep_weight_kg: number;
+  }>();
   for (const row of rows) {
     if (row.weight_kg === null || row.reps === null || row.reps === 0) continue;
-    const point = byWorkout.get(row.started_at) ?? { date: row.started_at, weight_kg: 0, e1rm: 0 };
+    const point = byWorkout.get(row.session_id) ?? {
+      date: row.started_at, weight_kg: 0, e1rm: 0, volume_kg: 0, ten_rep_weight_kg: 0,
+    };
     point.weight_kg = Math.max(point.weight_kg, row.weight_kg);
     point.e1rm = Math.max(point.e1rm, epley(row.weight_kg, row.reps));
-    byWorkout.set(row.started_at, point);
+    point.volume_kg += row.weight_kg * row.reps;
+    if (row.reps >= 10) point.ten_rep_weight_kg = Math.max(point.ten_rep_weight_kg, row.weight_kg);
+    byWorkout.set(row.session_id, point);
   }
   return [...byWorkout.values()];
 }
