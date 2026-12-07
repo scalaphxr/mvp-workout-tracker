@@ -15,8 +15,9 @@ export const secureStorage: KeyValueStorage = {
 };
 
 /** Plain settings that are not worth a table of their own. */
-export const settingsStorage: KeyValueStorage = {
+export const settingsStorage: KeyValueStorage & { keys(): string[] } = {
   get: (key) => Storage.getItemSync(key),
   set: (key, value) => Storage.setItemSync(key, value),
   remove: (key) => void Storage.removeItemSync(key),
+  keys: () => Storage.getAllKeysSync(),
 };

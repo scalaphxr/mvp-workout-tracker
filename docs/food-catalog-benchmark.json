@@ -1,0 +1,2210 @@
+{
+  "coverage": {
+    "published": 180193,
+    "barcoded": 180093,
+    "unique_keys": 170687,
+    "full_core": 153831,
+    "full_core_with_package": 95577,
+    "packages": 102074,
+    "package_convertible": 97532,
+    "russian": 23080,
+    "provenance": 150783,
+    "total": 180775,
+    "merged": 1,
+    "extreme_sodium": 0,
+    "review_profiles": 98783,
+    "prepared_profiles": 0,
+    "measured_servings": 148703,
+    "regions": {
+      "KZ": 718,
+      "RU": 25395
+    },
+    "nutrients": {
+      "fat": 156869,
+      "kcal": 155792,
+      "carbs": 156220,
+      "fiber": 123165,
+      "sugar": 141005,
+      "iron_mg": 120253,
+      "protein": 156893,
+      "zinc_mg": 3906,
+      "omega3_g": 106,
+      "vit_c_mg": 105006,
+      "vit_e_mg": 608,
+      "sodium_mg": 148753,
+      "vit_a_mcg": 4929,
+      "vit_b1_mg": 8002,
+      "vit_b2_mg": 7654,
+      "vit_b3_mg": 7727,
+      "vit_b6_mg": 5528,
+      "vit_d_mcg": 20720,
+      "vit_k_mcg": 857,
+      "calcium_mg": 119360,
+      "iodine_mcg": 410,
+      "vit_b9_mcg": 3768,
+      "vit_b12_mcg": 4066,
+      "magnesium_mg": 5022,
+      "potassium_mg": 35314,
+      "selenium_mcg": 1159,
+      "saturated_fat": 128253
+    }
+  },
+  "summary": {
+    "totalQueries": 100,
+    "top": 95,
+    "top5": 99,
+    "totalBarcodes": 100,
+    "found": 70,
+    "keyMatch": 70,
+    "identityByRetailText": 63,
+    "inReview": 1,
+    "servings": 6
+  },
+  "queries": [
+    {
+      "q": "молоко",
+      "first": "эго молоко",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "молоко 2,5%",
+      "first": "Lactel Laktel молоко 2,5%",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "молоко 3,2%",
+      "first": "Лебедянь Молоко 3,2%",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "кефир",
+      "first": "Экомилк Кефир",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "ряженка",
+      "first": "FoodMaster Ряженка",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "айран",
+      "first": "Ферма Айран",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "тан",
+      "first": "Ростагроэкспорт Тан",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "сметана",
+      "first": "Лазовское Сметана",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "сметана 10%",
+      "first": "Сметана 10%",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "простоквашино сметана 10%",
+      "first": "Сметана 10%",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "творог",
+      "first": "Савушкин творог",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "творог 5%",
+      "first": "Хозяйство Васильевой А.В. Творог 5%",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "йогурт",
+      "first": "йогурт",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "йогурт греческий",
+      "first": "ВкусВилл Йогурт Греческий",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "сыр",
+      "first": "Cheetos Сыр",
+      "top": false,
+      "top5": true
+    },
+    {
+      "q": "адыгейский сыр",
+      "first": "Fresh Сыр Адыгейский",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "сулугуни",
+      "first": "Умалат Сулугуни Сыр",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "масло сливочное",
+      "first": "Масло сливочное",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "сливки",
+      "first": "Село Зелёное Сливки",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "сырок глазированный",
+      "first": "Романов Луг Сырок глазированный",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "яйцо сырое",
+      "first": "Яйцо сырое",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "яйцо варёное",
+      "first": "Яйцо варёное",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "яйца куриные",
+      "first": "Яйца куриные",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "куриная грудка",
+      "first": "Куриная грудка запечённая",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "куриное филе",
+      "first": "Куриное Филе Запеченное С Картофелем",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "куриное бедро",
+      "first": "Ясенка 30 куриных яиц",
+      "top": false,
+      "top5": false
+    },
+    {
+      "q": "говядина",
+      "first": "Тёма Говядина",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "фарш говяжий",
+      "first": "Рестория Фарш говяжий",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "индейка",
+      "first": "Индейка",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "свинина",
+      "first": "свинина",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "баранина",
+      "first": "Баранина",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "ветчина",
+      "first": "Черкизово ветчина",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "колбаса докторская",
+      "first": "Вязанка Колбаса докторская",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "сосиски молочные",
+      "first": "Азбука Сосиски молочные",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "треска",
+      "first": "Треска запечённая",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "лосось",
+      "first": "лосось",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "скумбрия",
+      "first": "Балтийский берег Скумбрия",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "тунец консервированный",
+      "first": "Тунец консервированный в воде",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "горбуша",
+      "first": "Горбуша",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "селёдка",
+      "first": "селедка",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "гречка",
+      "first": "Мистраль Гречка",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "гречневая крупа",
+      "first": "Селяночка Гречневая крупа",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "гречка варёная",
+      "first": "Гречка варёная",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "рис",
+      "first": "SenSoy Рис",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "рис варёный",
+      "first": "Рис белый варёный",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "овсянка",
+      "first": "Mrs Katy Овсянка",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "овсяные хлопья",
+      "first": "Myllyn Paras Овсяные хлопья",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "пшено",
+      "first": "Варим Парим Пшено",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "перловка",
+      "first": "Перловка варёная",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "булгур",
+      "first": "Global Village Булгур",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "макароны",
+      "first": "Maltagliati Макароны",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "спагетти",
+      "first": "Makfa Спагетти",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "мука пшеничная",
+      "first": "Предпортовая Мука пшеничная",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "хлеб ржаной",
+      "first": "Группа ИНТЕР Хлеб ржаной",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "хлеб бородинский",
+      "first": "Зеленоград хлеб Хлеб Бородинский",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "батон",
+      "first": "Батон",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "лаваш",
+      "first": "Лаваш Torino Roll",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "лепёшка",
+      "first": "ВкусВилл Лепёшка &quot;Три Сыра&quot;",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "хлебцы",
+      "first": "Bioelement Хлебцы",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "булочка",
+      "first": "Белоручка Булочка",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "картофель",
+      "first": "Картофель варёный без кожуры",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "морковь",
+      "first": "Морковь сырая",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "помидор",
+      "first": "Помидор сырой",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "огурец",
+      "first": "Огурец с кожурой",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "капуста белокочанная",
+      "first": "Капуста белокочанная сырая",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "капуста квашеная",
+      "first": "капуста квашеная",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "лук репчатый",
+      "first": "Лук репчатый сырой",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "свёкла",
+      "first": "Свёкла сырая",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "брокколи",
+      "first": "Каждый День Брокколи",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "горошек зелёный",
+      "first": "Global Village Горошек зелёный",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "банан",
+      "first": "Банан",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "яблоко",
+      "first": "ЛЮБИМЫЙ ЯБЛОКО",
+      "top": false,
+      "top5": true
+    },
+    {
+      "q": "апельсин",
+      "first": "Апельсин",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "груша",
+      "first": "Натахтари Груша",
+      "top": false,
+      "top5": true
+    },
+    {
+      "q": "виноград",
+      "first": "Aro Виноград сушеный кишмиш",
+      "top": false,
+      "top5": true
+    },
+    {
+      "q": "пельмени",
+      "first": "Лавка Пельмени",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "манты",
+      "first": "Манты",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "бешбармак",
+      "first": "бешбармак",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "вареники с картошкой",
+      "first": "Вареники в картошкой и грибами",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "хинкали",
+      "first": "Крутим-Лепим Хинкали",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "плов",
+      "first": "Кнорр Плов",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "оливье",
+      "first": "оливье",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "борщ",
+      "first": "Mazzali Борщ",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "шаурма",
+      "first": "Рестория шеф Шаурма с курицей",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "сырники",
+      "first": "Самокат Сырники",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "латяо",
+      "first": "Chinese Latiao Snack",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "латтяо",
+      "first": "Chinese Latiao Snack",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "latiao",
+      "first": "Yujinlong Latiao",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "чипсы",
+      "first": "Lay's Чипсы",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "шоколад молочный",
+      "first": "Alpen Gold Шоколад молочный",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "печенье овсяное",
+      "first": "Слодыч Печенье овсяное",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "сухарики",
+      "first": "Сухарики",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "арахис",
+      "first": "Арахис",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "кола без сахара",
+      "first": "Добрый Кола без сахара",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "квас",
+      "first": "квас",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "минеральная вода",
+      "first": "Галерея источников #4 Минеральная вода",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "яблочный сок",
+      "first": "Titta Яблочный сок",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "гранатовый сок",
+      "first": "Тихвинский Гранатовый сок",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "напиток энергетический",
+      "first": "Beatpower Напиток энергетический Arctic",
+      "top": true,
+      "top5": true
+    },
+    {
+      "q": "добрый кола",
+      "first": "Добрый кола",
+      "top": true,
+      "top5": true
+    }
+  ],
+  "barcodes": [
+    {
+      "country": "RU",
+      "gtin": "4660114240820",
+      "label": "Вода минеральная природная столовая питьевая гидрокарбонатная натриево-магниево-кальциевая негазированная",
+      "retail_date": "2025-10-31",
+      "location": 3307,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4660114240820",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "Вода минеральная природная столовая питьевая гидрокарбонатная натриево-магниево-кальциевая негазированная"
+    },
+    {
+      "country": "RU",
+      "gtin": "4603413007169",
+      "label": "Хлеб «Русский» подовый в упаковке",
+      "retail_date": "2026-10-02",
+      "location": 5333,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4603413007169",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "Хлеб «Русский» подовый в упаковке"
+    },
+    {
+      "country": "RU",
+      "gtin": "8445291046788",
+      "label": "MAISON PERRIER & JUICE Boisson Gazeuse Ananas Mangue 25cl",
+      "retail_date": "2025-07-06",
+      "location": 3307,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/8445291046788",
+      "found": false,
+      "match": false,
+      "identity": false,
+      "reasons": [],
+      "name": null
+    },
+    {
+      "country": "RU",
+      "gtin": "4601713009357",
+      "label": "Prjanik Tulskij Fruchtfüllung",
+      "retail_date": "2025-08-24",
+      "location": 3785,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4601713009357",
+      "found": false,
+      "match": false,
+      "identity": false,
+      "reasons": [],
+      "name": null
+    },
+    {
+      "country": "RU",
+      "gtin": "7613033212949",
+      "label": "NESTLE NESQUIK Cerealien",
+      "retail_date": "2025-10-12",
+      "location": 4252,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/7613033212949",
+      "found": false,
+      "match": false,
+      "identity": false,
+      "reasons": [],
+      "name": null
+    },
+    {
+      "country": "RU",
+      "gtin": "4607016245966",
+      "label": "Овсяные хлопья питательные",
+      "retail_date": "2026-02-07",
+      "location": 5334,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4607016245966",
+      "found": true,
+      "match": true,
+      "identity": false,
+      "reasons": [],
+      "name": "Увелка Oat Flakes"
+    },
+    {
+      "country": "RU",
+      "gtin": "4605246019579",
+      "label": "Tee Citrus Breeze",
+      "retail_date": "2025-09-28",
+      "location": 4146,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4605246019579",
+      "found": false,
+      "match": false,
+      "identity": false,
+      "reasons": [],
+      "name": null
+    },
+    {
+      "country": "RU",
+      "gtin": "4607003128500",
+      "label": "Начос «Пикантная Сальса» с кусочками перца чили",
+      "retail_date": "2025-10-12",
+      "location": 4252,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4607003128500",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "Начос «Пикантная Сальса» с кусочками перца чили"
+    },
+    {
+      "country": "RU",
+      "gtin": "4607048836705",
+      "label": "Чипсы картофельные &quot;Naturals&quot; с белыми грибами",
+      "retail_date": "2025-10-31",
+      "location": 3307,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4607048836705",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "Чипсы картофельные &quot;Naturals&quot; с белыми грибами"
+    },
+    {
+      "country": "RU",
+      "gtin": "80803829",
+      "label": "Конфитюр из апельсинов с пониженной калорийностью",
+      "retail_date": "2025-09-27",
+      "location": 4134,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/80803829",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "Конфитюр из апельсинов с пониженной калорийностью"
+    },
+    {
+      "country": "RU",
+      "gtin": "4600819311050",
+      "label": "Хлопья овсяные",
+      "retail_date": "2026-03-05",
+      "location": 3785,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4600819311050",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "Ясно солнышко Хлопья овсяные"
+    },
+    {
+      "country": "RU",
+      "gtin": "4630118830945",
+      "label": "&quot;Морской микс с овощами в масле&quot;",
+      "retail_date": "2026-01-14",
+      "location": 5333,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4630118830945",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "&quot;Морской микс с овощами в масле&quot;"
+    },
+    {
+      "country": "RU",
+      "gtin": "4600068052971",
+      "label": "Cool cola zero",
+      "retail_date": "2026-09-23",
+      "location": 7371,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4600068052971",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "Очаково Cool cola zero"
+    },
+    {
+      "country": "RU",
+      "gtin": "4630179970840",
+      "label": "Печенье-мюсли «Штрудель» с яблоком и корицей",
+      "retail_date": "2025-03-25",
+      "location": 3030,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4630179970840",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "Печенье-мюсли «Штрудель» с яблоком и корицей"
+    },
+    {
+      "country": "RU",
+      "gtin": "4606038095948",
+      "label": "Крем-паста с антарктическим крилем и кальмаром",
+      "retail_date": "2026-10-31",
+      "location": 5400,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4606038095948",
+      "found": true,
+      "match": true,
+      "identity": false,
+      "reasons": [],
+      "name": "Кальмар и криль"
+    },
+    {
+      "country": "RU",
+      "gtin": "4607048836682",
+      "label": "Чипсы картофельные &quot;Naturals&quot; классические с солью",
+      "retail_date": "2025-08-17",
+      "location": 3030,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4607048836682",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "Чипсы картофельные &quot;Naturals&quot; классические с солью"
+    },
+    {
+      "country": "RU",
+      "gtin": "4660043858974",
+      "label": "Сырок Клубничный чизкейк",
+      "retail_date": "2025-09-27",
+      "location": 4123,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4660043858974",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "Ростагрокомплекс Сырок Клубничный чизкейк"
+    },
+    {
+      "country": "RU",
+      "gtin": "4600648585172",
+      "label": "Крекерсы со вкусом итальянского сыра",
+      "retail_date": "2025-09-27",
+      "location": 4123,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4600648585172",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "Крекерсы со вкусом итальянского сыра"
+    },
+    {
+      "country": "RU",
+      "gtin": "4600494694202",
+      "label": "Adrenaline Rush",
+      "retail_date": "2026-09-04",
+      "location": 5483,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4600494694202",
+      "found": true,
+      "match": true,
+      "identity": false,
+      "reasons": [],
+      "name": "Adrenaline adrenalin"
+    },
+    {
+      "country": "RU",
+      "gtin": "4600680032160",
+      "label": "Молочный шоколад с хрустящей вафлей",
+      "retail_date": "2024-11-28",
+      "location": 1594,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4600680032160",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "Молочный шоколад с хрустящей вафлей"
+    },
+    {
+      "country": "RU",
+      "gtin": "4607065712129",
+      "label": "Crisp buckweat bread",
+      "retail_date": "2025-09-27",
+      "location": 4123,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4607065712129",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "dr-korner Crisp buckweat bread"
+    },
+    {
+      "country": "RU",
+      "gtin": "4602481108686",
+      "label": "Макаронные изделия Спираль из пшеничной муки",
+      "retail_date": "2026-11-21",
+      "location": 5333,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4602481108686",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "Макаронные изделия Спираль из пшеничной муки"
+    },
+    {
+      "country": "RU",
+      "gtin": "4610016030388",
+      "label": "Smart Food Измельчённые семена льна, грецкий орех, миндаль, бразильский орех",
+      "retail_date": "2025-05-09",
+      "location": 3030,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4610016030388",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "Smart Food Измельчённые семена льна, грецкий орех, миндаль, бразильский орех"
+    },
+    {
+      "country": "RU",
+      "gtin": "4602441015580",
+      "label": "Вода питьевая газ ЧЕРНОГОЛОВКА 0,5 л пл/б",
+      "retail_date": "2025-10-12",
+      "location": 4252,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4602441015580",
+      "found": false,
+      "match": false,
+      "identity": false,
+      "reasons": [],
+      "name": null
+    },
+    {
+      "country": "RU",
+      "gtin": "4607015793727",
+      "label": "Масло подсолнечное рафинированное ЩЕДРЫЙ ГОД",
+      "retail_date": "2026-10-04",
+      "location": 5400,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4607015793727",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "Масло подсолнечное рафинированное ЩЕДРЫЙ ГОД"
+    },
+    {
+      "country": "RU",
+      "gtin": "2220818003002",
+      "label": "Пряники заварные &quot;Медовые&quot;",
+      "retail_date": "2026-10-12",
+      "location": 5333,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/2220818003002",
+      "found": false,
+      "match": false,
+      "identity": false,
+      "reasons": [
+        "restricted_circulation"
+      ],
+      "name": null
+    },
+    {
+      "country": "RU",
+      "gtin": "4610005420114",
+      "label": "Ацидофилин",
+      "retail_date": "2025-07-16",
+      "location": 3307,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4610005420114",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "Ацидофилин"
+    },
+    {
+      "country": "RU",
+      "gtin": "4607108240039",
+      "label": "Молоко цельное сгущённое с сахаром «Любимая классика»",
+      "retail_date": "2024-11-30",
+      "location": 1593,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4607108240039",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "Молоко цельное сгущённое с сахаром «Любимая классика»"
+    },
+    {
+      "country": "RU",
+      "gtin": "4605246013911",
+      "label": "Tee Spirit Mate",
+      "retail_date": "2025-09-28",
+      "location": 4146,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4605246013911",
+      "found": false,
+      "match": false,
+      "identity": false,
+      "reasons": [],
+      "name": null
+    },
+    {
+      "country": "RU",
+      "gtin": "4690388119119",
+      "label": "Чипсы картофельные со вкусом бекона",
+      "retail_date": "2025-10-31",
+      "location": 3307,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4690388119119",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "Чипсы картофельные со вкусом бекона"
+    },
+    {
+      "country": "RU",
+      "gtin": "4605246003516",
+      "label": "ЧАЙ ГОЛДЕН ЦЕЙЛОН 100Г ГРИНФИЛД РОССИЯ",
+      "retail_date": "2025-09-27",
+      "location": 4123,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4605246003516",
+      "found": false,
+      "match": false,
+      "identity": false,
+      "reasons": [],
+      "name": null
+    },
+    {
+      "country": "RU",
+      "gtin": "4690388111199",
+      "label": "лейс зелёный лук",
+      "retail_date": "2025-10-31",
+      "location": 3307,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4690388111199",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "Lay's лейс зелёный лук"
+    },
+    {
+      "country": "RU",
+      "gtin": "4605246004353",
+      "label": "Чай зелёный байховый с листьями мелиссы и мяты и ароматом лимона",
+      "retail_date": "2025-09-27",
+      "location": 4123,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4605246004353",
+      "found": true,
+      "match": true,
+      "identity": false,
+      "reasons": [],
+      "name": "Greenfield Green Melissa"
+    },
+    {
+      "country": "RU",
+      "gtin": "5410081200551",
+      "label": "L'original lait",
+      "retail_date": "2024-09-01",
+      "location": 923,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/5410081200551",
+      "found": false,
+      "match": false,
+      "identity": false,
+      "reasons": [],
+      "name": null
+    },
+    {
+      "country": "RU",
+      "gtin": "4860019002404",
+      "label": "Borjomi flavored water с ароматами вишни и граната",
+      "retail_date": "2025-02-12",
+      "location": 3030,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4860019002404",
+      "found": false,
+      "match": false,
+      "identity": false,
+      "reasons": [],
+      "name": null
+    },
+    {
+      "country": "RU",
+      "gtin": "4690388095864",
+      "label": "Лейс лосось 140 гр смотка",
+      "retail_date": "2025-10-12",
+      "location": 4252,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4690388095864",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "Лейс лосось 140 гр смотка"
+    },
+    {
+      "country": "RU",
+      "gtin": "4690388105907",
+      "label": "Чипсы паприка рифлёные",
+      "retail_date": "2025-10-31",
+      "location": 3307,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4690388105907",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "Lay's Чипсы паприка рифлёные"
+    },
+    {
+      "country": "RU",
+      "gtin": "4610007577564",
+      "label": "паштет",
+      "retail_date": "2026-11-03",
+      "location": 5400,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4610007577564",
+      "found": false,
+      "match": false,
+      "identity": false,
+      "reasons": [],
+      "name": null
+    },
+    {
+      "country": "RU",
+      "gtin": "3178530421118",
+      "label": "Galette moelleuse Pépites Chocolat",
+      "retail_date": "2025-09-28",
+      "location": 4146,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/3178530421118",
+      "found": false,
+      "match": false,
+      "identity": false,
+      "reasons": [],
+      "name": null
+    },
+    {
+      "country": "RU",
+      "gtin": "4000417018007",
+      "label": "Alpenmilch",
+      "retail_date": "2025-07-24",
+      "location": 4122,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4000417018007",
+      "found": false,
+      "match": false,
+      "identity": false,
+      "reasons": [],
+      "name": null
+    },
+    {
+      "country": "RU",
+      "gtin": "4601669007728",
+      "label": "ФерроГематоген",
+      "retail_date": "2026-02-24",
+      "location": 5377,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4601669007728",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "Фармстандарт ФерроГематоген"
+    },
+    {
+      "country": "RU",
+      "gtin": "4690388111250",
+      "label": "Лэйс сметана и зеленьг",
+      "retail_date": "2025-07-24",
+      "location": 4122,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4690388111250",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "Лэйс сметана и зеленьг"
+    },
+    {
+      "country": "RU",
+      "gtin": "4607016245492",
+      "label": "Длиннозерный рис в пакетиках",
+      "retail_date": "2026-03-25",
+      "location": 3785,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4607016245492",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "Длиннозерный рис в пакетиках"
+    },
+    {
+      "country": "RU",
+      "gtin": "4670012885405",
+      "label": "Стейк грудки индейки ИНДИЛАЙТ охлаждённый",
+      "retail_date": "2026-09-26",
+      "location": 5333,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4670012885405",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "Стейк грудки индейки ИНДИЛАЙТ охлаждённый"
+    },
+    {
+      "country": "RU",
+      "gtin": "4690228109638",
+      "label": "Йогурт «Греческий Классический»",
+      "retail_date": "2025-07-16",
+      "location": 3307,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4690228109638",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "Neo Йогурт греческий Классический"
+    },
+    {
+      "country": "RU",
+      "gtin": "4606609000593",
+      "label": "Колбаса с/к Коньячная Чёрный кабан",
+      "retail_date": "2025-10-12",
+      "location": 4252,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4606609000593",
+      "found": false,
+      "match": false,
+      "identity": false,
+      "reasons": [],
+      "name": null
+    },
+    {
+      "country": "RU",
+      "gtin": "4602433000075",
+      "label": "Кефир Ирбитский мдж 2,5%",
+      "retail_date": "2026-11-21",
+      "location": 5333,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4602433000075",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "Кефир Ирбитский мдж 2,5%"
+    },
+    {
+      "country": "RU",
+      "gtin": "4612758100107",
+      "label": "Ржаные хлопья",
+      "retail_date": "2026-06-03",
+      "location": 6200,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4612758100107",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "Nordic Ржаные хлопья"
+    },
+    {
+      "country": "RU",
+      "gtin": "4605496024194",
+      "label": "сметана зелёный лук бигбон",
+      "retail_date": "2025-10-31",
+      "location": 3307,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4605496024194",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "сметана зелёный лук бигбон"
+    },
+    {
+      "country": "RU",
+      "gtin": "4605246004896",
+      "label": "Чай санрайз",
+      "retail_date": "2025-09-27",
+      "location": 4123,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4605246004896",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "Гринфилд Чай санрайз"
+    },
+    {
+      "country": "KZ",
+      "gtin": "4604248014667",
+      "label": "Hähnchen marinade",
+      "retail_date": "2026-11-28",
+      "location": 2189,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4604248014667",
+      "found": false,
+      "match": false,
+      "identity": false,
+      "reasons": [],
+      "name": null
+    },
+    {
+      "country": "KZ",
+      "gtin": "8000500313138",
+      "label": "Raffaello",
+      "retail_date": "2026-10-17",
+      "location": 2189,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/8000500313138",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "Raffaello"
+    },
+    {
+      "country": "KZ",
+      "gtin": "4870001130015",
+      "label": "Арахис компания соленый 40гр - Соль Арахис 40гр",
+      "retail_date": "2026-10-17",
+      "location": 2189,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4870001130015",
+      "found": false,
+      "match": false,
+      "identity": false,
+      "reasons": [],
+      "name": null
+    },
+    {
+      "country": "KZ",
+      "gtin": "4870200192159",
+      "label": "Сары-Агаш минеральная газ 1л",
+      "retail_date": "2026-11-28",
+      "location": 2189,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4870200192159",
+      "found": false,
+      "match": false,
+      "identity": false,
+      "reasons": [],
+      "name": null
+    },
+    {
+      "country": "KZ",
+      "gtin": "5449000189318",
+      "label": "Fuse-tea шәйі 1 л. пэт/бут",
+      "retail_date": "2025-03-29",
+      "location": 2593,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/5449000189318",
+      "found": false,
+      "match": false,
+      "identity": false,
+      "reasons": [],
+      "name": null
+    },
+    {
+      "country": "KZ",
+      "gtin": "7622202386923",
+      "label": "два шоколада",
+      "retail_date": "2026-11-28",
+      "location": 2189,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/7622202386923",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "два шоколада"
+    },
+    {
+      "country": "KZ",
+      "gtin": "4860019001346",
+      "label": "BORJOMI",
+      "retail_date": "2026-06-06",
+      "location": 2189,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4860019001346",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "BORJOMI"
+    },
+    {
+      "country": "KZ",
+      "gtin": "4607042439155",
+      "label": "Orange juice(Рич)",
+      "retail_date": "2025-03-08",
+      "location": 2439,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4607042439155",
+      "found": false,
+      "match": false,
+      "identity": false,
+      "reasons": [],
+      "name": null
+    },
+    {
+      "country": "KZ",
+      "gtin": "4011100091108",
+      "label": "Mars",
+      "retail_date": "2026-11-07",
+      "location": 2189,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4011100091108",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "Mars"
+    },
+    {
+      "country": "KZ",
+      "gtin": "4870066002869",
+      "label": "Халва Алматинская",
+      "retail_date": "2026-11-21",
+      "location": 2189,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4870066002869",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "Халва Алматинская"
+    },
+    {
+      "country": "KZ",
+      "gtin": "4810268043710",
+      "label": "сырок аленка",
+      "retail_date": "2026-10-17",
+      "location": 2189,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4810268043710",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "Савушкин сырок аленка"
+    },
+    {
+      "country": "KZ",
+      "gtin": "5900020013491",
+      "label": "Nesquik Mix",
+      "retail_date": "2025-02-15",
+      "location": 2189,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/5900020013491",
+      "found": false,
+      "match": false,
+      "identity": false,
+      "reasons": [],
+      "name": null
+    },
+    {
+      "country": "KZ",
+      "gtin": "4870007492872",
+      "label": "Продукт кисломолочный, йогурт с фруктовым наполнителем «Лесные ягоды»",
+      "retail_date": "2025-08-15",
+      "location": 3683,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4870007492872",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "Продукт кисломолочный, йогурт с фруктовым наполнителем «Лесные ягоды»"
+    },
+    {
+      "country": "KZ",
+      "gtin": "4870091000687",
+      "label": "Спагетти изделия макаронные",
+      "retail_date": "2026-10-17",
+      "location": 2189,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4870091000687",
+      "found": false,
+      "match": false,
+      "identity": false,
+      "reasons": [],
+      "name": null
+    },
+    {
+      "country": "KZ",
+      "gtin": "4606272023776",
+      "label": "Хрутка Медовые Шарики смотка",
+      "retail_date": "2026-11-14",
+      "location": 2189,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4606272023776",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "Хрутка Медовые Шарики смотка"
+    },
+    {
+      "country": "KZ",
+      "gtin": "4870207314196",
+      "label": "Живой йогурт питьевой со вкусом лесных ягод",
+      "retail_date": "2026-11-28",
+      "location": 2189,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4870207314196",
+      "found": true,
+      "match": true,
+      "identity": false,
+      "reasons": [],
+      "name": "Питьевой йогурт «Живой» лесные ягоды 2%"
+    },
+    {
+      "country": "KZ",
+      "gtin": "5449000176448",
+      "label": "Пико палпи апельсин",
+      "retail_date": "2025-11-08",
+      "location": 2189,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/5449000176448",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "Пико палпи апельсин"
+    },
+    {
+      "country": "KZ",
+      "gtin": "4810268043727",
+      "label": "сырок",
+      "retail_date": "2026-11-28",
+      "location": 2189,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4810268043727",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "Савушкин сырок"
+    },
+    {
+      "country": "KZ",
+      "gtin": "46153715",
+      "label": "Жевательная резинка Orbit White без сахара со вкусом фруктов и мяты - Bubblemint",
+      "retail_date": "2025-02-08",
+      "location": 2189,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/46153715",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "Жевательная резинка Orbit White без сахара со вкусом фруктов и мяты - Bubblemint"
+    },
+    {
+      "country": "KZ",
+      "gtin": "4680019565361",
+      "label": "Сок яблочно-виноградный",
+      "retail_date": "2026-11-28",
+      "location": 2189,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4680019565361",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "Сады Придонья Сок яблочно-виноградный"
+    },
+    {
+      "country": "KZ",
+      "gtin": "4823077613630",
+      "label": "Milk Chocolate",
+      "retail_date": "2026-04-04",
+      "location": 2189,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4823077613630",
+      "found": false,
+      "match": false,
+      "identity": false,
+      "reasons": [],
+      "name": null
+    },
+    {
+      "country": "KZ",
+      "gtin": "4607958076024",
+      "label": "Сочные",
+      "retail_date": "2026-05-02",
+      "location": 2189,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4607958076024",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "Папа Может Сочные"
+    },
+    {
+      "country": "KZ",
+      "gtin": "4620017452317",
+      "label": "Батончик",
+      "retail_date": "2026-05-30",
+      "location": 2189,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4620017452317",
+      "found": false,
+      "match": false,
+      "identity": false,
+      "reasons": [],
+      "name": null
+    },
+    {
+      "country": "KZ",
+      "gtin": "4604248003098",
+      "label": "Mayonnaise",
+      "retail_date": "2026-06-06",
+      "location": 2189,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4604248003098",
+      "found": false,
+      "match": false,
+      "identity": false,
+      "reasons": [],
+      "name": null
+    },
+    {
+      "country": "KZ",
+      "gtin": "4870207313281",
+      "label": "«Живой» йогурт питьевой со вкусом клубники",
+      "retail_date": "2026-11-21",
+      "location": 2189,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4870207313281",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "«Живой» йогурт питьевой со вкусом клубники"
+    },
+    {
+      "country": "KZ",
+      "gtin": "4810268045066",
+      "label": "Сырок Вареная Сгущенка",
+      "retail_date": "2026-11-28",
+      "location": 2189,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4810268045066",
+      "found": false,
+      "match": false,
+      "identity": false,
+      "reasons": [],
+      "name": null
+    },
+    {
+      "country": "KZ",
+      "gtin": "4680023468542",
+      "label": "Вичи палочки сурим",
+      "retail_date": "2026-11-28",
+      "location": 2189,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4680023468542",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "Viči Вичи палочки сурим"
+    },
+    {
+      "country": "KZ",
+      "gtin": "4640017930875",
+      "label": "Ветчина",
+      "retail_date": "2026-11-14",
+      "location": 2189,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4640017930875",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "Знаменский Ветчина"
+    },
+    {
+      "country": "KZ",
+      "gtin": "4680019565262",
+      "label": "Сок яблочный из зелёных яблок осветлённый восстановленный",
+      "retail_date": "2026-11-07",
+      "location": 2189,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4680019565262",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "Сок яблочный из зелёных яблок осветлённый восстановленный"
+    },
+    {
+      "country": "KZ",
+      "gtin": "4870007490274",
+      "label": "15% сметана",
+      "retail_date": "2026-11-21",
+      "location": 2189,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4870007490274",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "МолКом 15% сметана"
+    },
+    {
+      "country": "KZ",
+      "gtin": "5449000054227",
+      "label": "Coca-Cola Original Taste",
+      "retail_date": "2026-05-02",
+      "location": 2189,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/5449000054227",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "Coca-Cola Original Taste"
+    },
+    {
+      "country": "KZ",
+      "gtin": "4870091000847",
+      "label": "Сұлтан спираль",
+      "retail_date": "2026-11-14",
+      "location": 2189,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4870091000847",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "Сұлтан спираль"
+    },
+    {
+      "country": "KZ",
+      "gtin": "4870202521261",
+      "label": "Лесные ягоды чёрный чай",
+      "retail_date": "2025-03-01",
+      "location": 2189,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4870202521261",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "Лесные ягоды чёрный чай"
+    },
+    {
+      "country": "KZ",
+      "gtin": "4601201017666",
+      "label": "fruktovıy sad persik yabloko",
+      "retail_date": "2025-03-15",
+      "location": 2189,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4601201017666",
+      "found": false,
+      "match": false,
+      "identity": false,
+      "reasons": [],
+      "name": null
+    },
+    {
+      "country": "KZ",
+      "gtin": "5900020023698",
+      "label": "NESTLE chocolate balls",
+      "retail_date": "2025-02-15",
+      "location": 2189,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/5900020023698",
+      "found": false,
+      "match": false,
+      "identity": false,
+      "reasons": [],
+      "name": null
+    },
+    {
+      "country": "KZ",
+      "gtin": "4604248003517",
+      "label": "Горчица «Русская»",
+      "retail_date": "2026-09-19",
+      "location": 2189,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4604248003517",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "Махеевъ Горчица «Русская»"
+    },
+    {
+      "country": "KZ",
+      "gtin": "8887290107006",
+      "label": "Какао Растворимый Напиток",
+      "retail_date": "2026-11-14",
+      "location": 2189,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/8887290107006",
+      "found": false,
+      "match": false,
+      "identity": false,
+      "reasons": [],
+      "name": null
+    },
+    {
+      "country": "KZ",
+      "gtin": "4607004892806",
+      "label": "Плавленый сыр Ассорти",
+      "retail_date": "2026-10-31",
+      "location": 2653,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4607004892806",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "Hochland Плавленый сыр Ассорти"
+    },
+    {
+      "country": "KZ",
+      "gtin": "3083680009508",
+      "label": "Crveni pasulj",
+      "retail_date": "2025-03-01",
+      "location": 2189,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/3083680009508",
+      "found": false,
+      "match": false,
+      "identity": false,
+      "reasons": [],
+      "name": null
+    },
+    {
+      "country": "KZ",
+      "gtin": "4870071000256",
+      "label": "Tassay",
+      "retail_date": "2026-11-28",
+      "location": 2189,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4870071000256",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "Tassay"
+    },
+    {
+      "country": "KZ",
+      "gtin": "4870003260598",
+      "label": "Масло подсолнечное, рафинированное, дезодорированное, вымороженное, марки &quot;П&quot;",
+      "retail_date": "2026-11-28",
+      "location": 2189,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4870003260598",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "Масло подсолнечное, рафинированное, дезодорированное, вымороженное, марки &quot;П&quot;"
+    },
+    {
+      "country": "KZ",
+      "gtin": "4870001224714",
+      "label": "Beshbarmak noodle",
+      "retail_date": "2026-10-17",
+      "location": 2189,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4870001224714",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "Kemmi Beshbarmak noodle"
+    },
+    {
+      "country": "KZ",
+      "gtin": "5000159413572",
+      "label": "Милкиуэй1+1",
+      "retail_date": "2026-03-28",
+      "location": 5584,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/5000159413572",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "Марс Милкиуэй1+1"
+    },
+    {
+      "country": "KZ",
+      "gtin": "4690388121747",
+      "label": "Чипсы Рифлёные &quot;Пряная Креветка&quot;",
+      "retail_date": "2026-10-24",
+      "location": 2189,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4690388121747",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "Чипсы Рифлёные &quot;Пряная Креветка&quot;"
+    },
+    {
+      "country": "KZ",
+      "gtin": "4690388124281",
+      "label": "Чипсы Lays Рифлёные Гребешки",
+      "retail_date": "2025-03-08",
+      "location": 2439,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4690388124281",
+      "found": false,
+      "match": false,
+      "identity": false,
+      "reasons": [],
+      "name": null
+    },
+    {
+      "country": "KZ",
+      "gtin": "4690228109065",
+      "label": "Ламбер Лёгкий",
+      "retail_date": "2026-11-28",
+      "location": 2189,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4690228109065",
+      "found": true,
+      "match": true,
+      "identity": false,
+      "reasons": [],
+      "name": "Lamber Cheese Light"
+    },
+    {
+      "country": "KZ",
+      "gtin": "4690388122133",
+      "label": "Чипсы Рифлёные &quot;Колбаски Братвурст По-Немецки&quot;",
+      "retail_date": "2026-09-26",
+      "location": 2189,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4690388122133",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "Чипсы Рифлёные &quot;Колбаски Братвурст По-Немецки&quot;"
+    },
+    {
+      "country": "KZ",
+      "gtin": "4870001905460",
+      "label": "Огурчики пикули premium маринованные",
+      "retail_date": "2026-09-19",
+      "location": 2189,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4870001905460",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "Огурчики пикули premium маринованные"
+    },
+    {
+      "country": "KZ",
+      "gtin": "4870145005552",
+      "label": "пепси 1.5л",
+      "retail_date": "2026-11-14",
+      "location": 2189,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4870145005552",
+      "found": true,
+      "match": true,
+      "identity": true,
+      "reasons": [],
+      "name": "пепси 1.5л"
+    },
+    {
+      "country": "KZ",
+      "gtin": "4690388121433",
+      "label": "maxx лейс",
+      "retail_date": "2026-11-07",
+      "location": 2189,
+      "retail_evidence_url": "https://prices.openfoodfacts.org/products/4690388121433",
+      "found": true,
+      "match": true,
+      "identity": false,
+      "reasons": [],
+      "name": "Пицца 4 Сыра Lays Max"
+    }
+  ],
+  "servings": [
+    {
+      "code": "4600605029282",
+      "quantity": 30,
+      "expected": 35.1,
+      "package": 300,
+      "label": "Prostokvashino 10%",
+      "evidence_url": "https://yarcheplus.ru/product/smetana-23388",
+      "observed": 35.1,
+      "passed": true
+    },
+    {
+      "code": "4600605029282",
+      "option": "package",
+      "quantity": 0.5,
+      "expected": 175.5,
+      "package": 300,
+      "label": "Prostokvashino 10%",
+      "evidence_url": "https://yarcheplus.ru/product/smetana-23388",
+      "observed": 175.5,
+      "passed": true
+    },
+    {
+      "code": "4650075427750",
+      "quantity": 250,
+      "expected": 105,
+      "package": 1000,
+      "label": "Dobry Cola 1 l",
+      "evidence_url": "https://zpp.rospotrebnadzor.ru/Core/Content/SvodFile?cid=524013&fid=0",
+      "observed": 105,
+      "passed": true
+    },
+    {
+      "code": "3017620422003",
+      "quantity": 15,
+      "expected": 80.85,
+      "package": 400,
+      "label": "Nutella 400 g",
+      "evidence_url": "https://images.openfoodfacts.org/images/products/301/762/042/2003/185.jpg",
+      "observed": 80.85,
+      "passed": true
+    },
+    {
+      "code": "0008077102214",
+      "quantity": 26,
+      "expected": 140,
+      "package": 260,
+      "label": "Meiji Strawberry 260 g",
+      "evidence_url": "https://fdc.nal.usda.gov/food-details/2011329/nutrients",
+      "observed": 140,
+      "passed": true
+    },
+    {
+      "code": "4870207314196",
+      "option": "package",
+      "quantity": 0.5,
+      "expected": 347.4,
+      "package": 900,
+      "label": "FoodMaster forest berries 900 g",
+      "evidence_url": "https://foodmaster.kz/ru/catalog/foodmaster-zhivoi-pitevoi-iogurt-so-vkusom-lesnykh-iagod-2-5",
+      "observed": 347.4,
+      "passed": true
+    }
+  ],
+  "verification": {
+    "full_replay_before": {
+      "products": 180775,
+      "product_ids": 180775,
+      "product_identity": "0e19c3207bdd7a2292817707f3dff757",
+      "diary_entries": 21,
+      "diary_snapshot": "82a8d04ef7241ef7b0ebe7010c56c0d1",
+      "aliases": 1
+    },
+    "full_replay_after": {
+      "products": 180775,
+      "product_ids": 180775,
+      "product_identity": "0e19c3207bdd7a2292817707f3dff757",
+      "diary_entries": 21,
+      "diary_snapshot": "82a8d04ef7241ef7b0ebe7010c56c0d1",
+      "aliases": 1
+    },
+    "archive_runs": [
+      [
+        {
+          "kind": "usda",
+          "mode": "write",
+          "scanned": 7793,
+          "accepted": 95,
+          "added": 0,
+          "updated": 28,
+          "skipped": 7765,
+          "rejected": 0
+        },
+        {
+          "kind": "branded",
+          "mode": "write",
+          "scanned": 434001,
+          "accepted": 129948,
+          "added": 0,
+          "updated": 129946,
+          "skipped": 292201,
+          "rejected": 11854
+        },
+        {
+          "kind": "off",
+          "mode": "write",
+          "scanned": 34627,
+          "accepted": 18811,
+          "added": 0,
+          "updated": 18797,
+          "skipped": 7986,
+          "rejected": 7844
+        }
+      ],
+      [
+        {
+          "kind": "usda",
+          "mode": "write",
+          "scanned": 7793,
+          "accepted": 95,
+          "added": 0,
+          "updated": 0,
+          "skipped": 7793,
+          "rejected": 0
+        },
+        {
+          "kind": "branded",
+          "mode": "write",
+          "scanned": 434001,
+          "accepted": 129948,
+          "added": 0,
+          "updated": 82511,
+          "skipped": 339636,
+          "rejected": 11854
+        },
+        {
+          "kind": "off",
+          "mode": "write",
+          "scanned": 34627,
+          "accepted": 18811,
+          "added": 0,
+          "updated": 9548,
+          "skipped": 17235,
+          "rejected": 7844
+        }
+      ]
+    ],
+    "targeted_preview": [
+      {
+        "kind": "branded",
+        "mode": "preview",
+        "scanned": 3,
+        "accepted": 2,
+        "added": 0,
+        "updated": 2,
+        "skipped": 1,
+        "rejected": 0
+      },
+      {
+        "kind": "off",
+        "mode": "preview",
+        "scanned": 5,
+        "accepted": 5,
+        "added": 0,
+        "updated": 5,
+        "skipped": 0,
+        "rejected": 0
+      }
+    ],
+    "targeted_runs": [
+      [
+        {
+          "kind": "branded",
+          "mode": "write",
+          "scanned": 3,
+          "accepted": 2,
+          "added": 0,
+          "updated": 2,
+          "skipped": 1,
+          "rejected": 0
+        },
+        {
+          "kind": "off",
+          "mode": "write",
+          "scanned": 5,
+          "accepted": 5,
+          "added": 0,
+          "updated": 5,
+          "skipped": 0,
+          "rejected": 0
+        }
+      ],
+      [
+        {
+          "kind": "branded",
+          "mode": "write",
+          "scanned": 3,
+          "accepted": 2,
+          "added": 0,
+          "updated": 0,
+          "skipped": 3,
+          "rejected": 0
+        },
+        {
+          "kind": "off",
+          "mode": "write",
+          "scanned": 5,
+          "accepted": 5,
+          "added": 0,
+          "updated": 0,
+          "skipped": 5,
+          "rejected": 0
+        }
+      ]
+    ],
+    "targeted_before": {
+      "products": 180775,
+      "product_ids": 180775,
+      "product_identity": "dd695b9bd6e74713c1bcc455b9260c30",
+      "diary_entries": 1,
+      "diary_snapshot": "0d9eadcc681dc87fd91342b1303fa596",
+      "aliases": 0
+    },
+    "targeted_after": {
+      "products": 180775,
+      "product_ids": 180775,
+      "product_identity": "dd695b9bd6e74713c1bcc455b9260c30",
+      "diary_entries": 1,
+      "diary_snapshot": "0d9eadcc681dc87fd91342b1303fa596",
+      "aliases": 0
+    },
+    "targeted_after_merge": {
+      "products": 180775,
+      "product_ids": 180775,
+      "product_identity": "dd695b9bd6e74713c1bcc455b9260c30",
+      "diary_entries": 1,
+      "diary_snapshot": "0d9eadcc681dc87fd91342b1303fa596",
+      "aliases": 1
+    },
+    "browser": "Chromium 430px, text search then synthetic video of EAN-13, both diary entries reloaded through GET"
+  }
+}

@@ -195,12 +195,12 @@ const styles = StyleSheet.create({
   chips: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: Spacing.two,
+    gap: Spacing.sm,
   },
   step: {
-    gap: Spacing.two,
-    marginBottom: Spacing.two,
+    gap: Spacing.sm,
+    marginBottom: Spacing.sm,
   },
-  stepRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  stepRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
   stepName: { flex: 1, flexShrink: 1, minWidth: 0 },
 });

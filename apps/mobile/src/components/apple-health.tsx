@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 
-import { Spacing } from '@/constants/theme';
+import { Layout, Spacing } from '@/constants/theme';
 import { useLocale } from '@/hooks/use-locale';
 import { useTheme } from '@/hooks/use-theme';
 import {
@@ -12,8 +12,9 @@ import {
 import { formatDistance, formatDuration, formatNumber } from '@/lib/format';
 
 import { Button } from './button';
+import { ProfileRow } from './profile-layout';
 import { ThemedText } from './themed-text';
-import { Card, Group, Section } from './ui';
+import { Card, Section } from './ui';
 
 export function AppleHealthSettings() {
   const { t } = useTranslation();
@@ -22,8 +23,8 @@ export function AppleHealthSettings() {
   const setEnabled = useAppleHealthAccess((state) => state.setEnabled);
   const [requesting, setRequesting] = useState(false);
   const [failed, setFailed] = useState(false);
-
-  if (Platform.OS !== 'ios') return null;
+  const [open, setOpen] = useState(false);
+  const available = Platform.OS === 'ios' && supportsAppleHealth;
 
   const connect = async () => {
     setFailed(false);
@@ -39,38 +40,31 @@ export function AppleHealthSettings() {
   };
 
   return (
-    <Group title={t('appleHealth.title')}>
-      <Card>
-        <View style={styles.content}>
+    <>
+      <ProfileRow icon="shield-checkmark-outline" title={t('profile.healthServices')}
+        subtitle={t(available ? enabled ? 'profile.healthConnected' : 'profile.healthDisconnected' : 'profile.healthUnavailable')}
+        expanded={available ? open : undefined} onPress={available ? () => setOpen((value) => !value) : undefined}
+        value={available ? t('profile.configure') : undefined} />
+      {available && open && (
+        <View style={styles.profileContent}>
           <ThemedText type="small" themeColor="textSecondary">
-            {t(supportsAppleHealth ? 'appleHealth.description' : 'appleHealth.requiresBuild')}
+            {t(enabled ? 'appleHealth.manageAccess' : 'appleHealth.description')}
           </ThemedText>
-          {supportsAppleHealth && (
-            <>
-              {enabled && (
-                <ThemedText type="small" themeColor="textSecondary">{t('appleHealth.manageAccess')}</ThemedText>
-              )}
-              {failed && (
-                <ThemedText type="small" themeColor="danger">{t('appleHealth.accessError')}</ThemedText>
-              )}
-              <Button
-                variant="secondary"
-                title={t(enabled ? 'appleHealth.disable' : 'appleHealth.connect')}
-                loading={requesting}
-                onPress={() => {
-                  if (!enabled) {
-                    void connect();
-                    return;
-                  }
-                  setEnabled(false);
-                  queryClient.removeQueries({ queryKey: APPLE_HEALTH_QUERY });
-                }}
-              />
-            </>
+          {failed && (
+            <ThemedText type="small" themeColor="danger">{t('appleHealth.accessError')}</ThemedText>
           )}
+          <Button variant="secondary" title={t(enabled ? 'appleHealth.disable' : 'appleHealth.connect')}
+            loading={requesting} onPress={() => {
+              if (!enabled) {
+                void connect();
+                return;
+              }
+              setEnabled(false);
+              queryClient.removeQueries({ queryKey: APPLE_HEALTH_QUERY });
+            }} />
         </View>
-      </Card>
-    </Group>
+      )}
+    </>
   );
 }
 
@@ -142,8 +136,9 @@ export function AppleHealthDay({ health }: { health: ReturnType<typeof useAppleH
 }
 
 const styles = StyleSheet.create({
-  content: { padding: Spacing.three, gap: Spacing.two },
-  metric: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  content: { padding: Layout.cardPadding, gap: Spacing.sm },
+  profileContent: { paddingVertical: Spacing.sm, gap: Spacing.sm },
+  metric: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
   label: { flex: 1 },
-  workout: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: Spacing.two, gap: Spacing.half },
+  workout: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: Spacing.sm, gap: Spacing.xs },
 });

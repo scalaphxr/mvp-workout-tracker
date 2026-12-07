@@ -24,6 +24,8 @@
     "@mvp/content": "workspace:*",
     "@types/node": "^20.19.43",
     "@types/nodemailer": "^8.0.2",
+    "@types/stream-json": "^1.7.8",
+    "stream-json": "1.9.1",
     "tsx": "^4.23.15",
     "typescript": "~6.0.3",
     "vitest": "^4.1.11"

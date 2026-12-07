@@ -7,8 +7,10 @@ import { useTranslation } from 'react-i18next';
 import { FlatList, Image, Pressable, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ScrollEdge } from '@/components/scroll-edge';
+import { useScreenScroll } from '@/components/scroll-motion';
 import { Pictures } from '@/constants/pictures';
-import { FloatingTabBarAddonSpace, FloatingTabBarSpace, MaxContentWidth, Radius, Spacing, Typeface } from '@/constants/theme';
+import { CardShadow, ContentLayout, FloatingTabBarAddonSpace, FloatingTabBarSpace, Layout, Radius, Spacing, Typeface, Typography } from '@/constants/theme';
 import { useLocale } from '@/hooks/use-locale';
 import { useTheme } from '@/hooks/use-theme';
 import { useCatalog } from '@/lib/catalog';
@@ -18,13 +20,14 @@ import { useRestTimer } from '@/lib/rest-timer';
 import { Button } from './button';
 import { CategoryFilter } from './category-filter';
 import { EntranceView } from './entrance';
+import { exerciseCategory, ExerciseCategoryIcon, useExerciseCategoryColors } from './exercise-category-icon';
+import { GraffitiIcon } from './graffiti-icon';
 import { ScreenGlow } from './gradients';
 import { ScreenHeader } from './screen-header';
 import { ThemedText } from './themed-text';
-import { Chip } from './chip';
-import { CardLabel, IconPlate } from './ui';
+import { CardLabel } from './ui';
 
-const rowLineHeight = 20;
+const rowLineHeight = Typography.small.lineHeight;
 const nameLines = 2;
 
 /**
@@ -48,7 +51,9 @@ export function ExerciseBrowser({
 }) {
   const { t } = useTranslation();
   const theme = useTheme();
+  const categoryColors = useExerciseCategoryColors();
   const insets = useSafeAreaInsets();
+  const trackScroll = useScreenScroll();
   const resting = useRestTimer((state) => title !== undefined && state.endsAt !== null);
   const locale = useLocale();
   const router = useRouter();
@@ -69,11 +74,17 @@ export function ExerciseBrowser({
   const filterCount = activeFilterCount(filters);
   const { fontScale } = useWindowDimensions();
   const [headerHeight, setHeaderHeight] = useState(0);
-  const rowHeight = Spacing.two * 2 + (nameLines + 1) * Math.ceil(rowLineHeight * fontScale);
-  const rowStride = rowHeight + Spacing.one;
+  const rowHeight = Spacing.sm * 2 + (nameLines + 1) * Math.ceil(rowLineHeight * fontScale);
+  const rowStride = rowHeight + Spacing.xs;
+  const createExercise = () => router.push({
+    pathname: '/custom-exercise',
+    params: { picker: title === undefined ? '1' : '0' },
+  });
 
-  const renderExercise = ({ item }: { item: Exercise }) => (
-    <Pressable
+  const renderExercise = ({ item }: { item: Exercise }) => {
+    const category = exerciseCategory(item);
+    const [ink, surface] = category ? categoryColors(category) : [theme.accent, theme.accentSoft];
+    return <Pressable
       accessibilityRole={checked ? 'checkbox' : 'button'}
       accessibilityState={checked ? { checked: checked.has(item.id) } : undefined}
       onPress={() => onSelect(item)}
@@ -82,7 +93,10 @@ export function ExerciseBrowser({
         { height: rowHeight, backgroundColor: checked?.has(item.id) ? theme.accentSoft : theme.backgroundElement },
         pressed && styles.pressed,
       ]}>
-      <IconPlate icon="barbell-outline" size={36} />
+      <View style={[styles.exerciseIcon, { backgroundColor: surface }]}>
+        {category ? <ExerciseCategoryIcon category={category} size={24} color={ink} />
+          : <GraffitiIcon name="workout" size={22} color={ink} />}
+      </View>
       <View style={styles.rowText}>
         <ThemedText numberOfLines={nameLines} style={[styles.rowLabel, styles.rowName]}>
           {item.translations[locale].name}
@@ -93,33 +107,36 @@ export function ExerciseBrowser({
       </View>
       <Ionicons name={checked ? checked.has(item.id) ? 'checkmark-circle' : 'add-circle-outline' : 'chevron-forward'}
         size={20} color={checked?.has(item.id) ? theme.accent : theme.textSecondary} />
-    </Pressable>
-  );
+    </Pressable>;
+  };
 
   return (
-    <EntranceView screen style={[styles.fill, { backgroundColor: theme.background }]}>
+    <EntranceView screen instant={title !== undefined} style={[styles.fill, { backgroundColor: theme.background }]}>
       <ScreenGlow />
-      {title !== undefined && <ScreenHeader title={title} showReminders />}
-      <View style={[styles.screen, { paddingLeft: insets.left, paddingRight: insets.right }]}>
-        {title !== undefined && (
-          <View style={styles.catalog}>
-            <ThemedText type="section" accessibilityRole="header">{t('stitch.catalog')}</ThemedText>
+      {title !== undefined && (
+        <ScreenHeader
+          title={title}
+          titleCaption={
             <CardLabel icon="library-outline" title={t('exercises.found', { count: catalog.exercises.length })} color={theme.accent} />
-          </View>
-        )}
+          }
+        />
+      )}
+      <View style={[styles.screen, { paddingLeft: insets.left, paddingRight: insets.right }]}>
         <View style={styles.header}>
-          <View style={[styles.search, {
+          <View style={[styles.search, title !== undefined && styles.searchWithActions, {
             backgroundColor: theme.backgroundElement,
             borderColor: focused ? theme.accent : 'transparent',
           }]}>
-            <Ionicons name="search" size={20} color={theme.textSecondary} />
+            {(title === undefined || searchValue.length === 0) && (
+              <Ionicons name="search" size={20} color={theme.textSecondary} />
+            )}
             <TextInput
               style={[styles.searchInput, { color: theme.text }]}
               value={searchValue}
               onChangeText={setSearchValue}
               onFocus={() => setFocused(true)}
               onBlur={() => setFocused(false)}
-              placeholder={t('exercises.searchPlaceholder')}
+              placeholder={t(title === undefined ? 'exercises.searchPlaceholder' : 'exercises.searchShort')}
               placeholderTextColor={theme.textSecondary}
               accessibilityLabel={t('exercises.searchPlaceholder')}
               autoCapitalize="none"
@@ -139,7 +156,8 @@ export function ExerciseBrowser({
               : t('exercises.filters')}
             onPress={() => router.push('/exercise-filters')}
             style={({ pressed }) => [
-              styles.filterButton,
+              styles.searchAction,
+              title !== undefined && styles.squareAction,
               { backgroundColor: filterCount > 0 ? theme.accentSoft : theme.backgroundElement },
               pressed && styles.pressed,
             ]}>
@@ -148,72 +166,110 @@ export function ExerciseBrowser({
               size={20}
               color={filterCount > 0 ? theme.accent : theme.text}
             />
-            {filterCount > 0 && <ThemedText type="small" themeColor="accent">{filterCount}</ThemedText>}
-          </Pressable>}
-        </View>
-        {selection ? selection.controls : (
-          <>
-            <CategoryFilter />
-            <View style={styles.libraryActions}>
-              {title !== undefined && (
-                <Chip label={t('stitch.favorites')} selected={filters.onlyFavorites} onPress={filters.toggleFavorites} />
-              )}
-              <Pressable accessibilityRole="button" accessibilityLabel={t('customExercise.create')}
-                onPress={() => router.push({ pathname: '/custom-exercise', params: { picker: title === undefined ? '1' : '0' } })}
-                style={({ pressed }) => [styles.create, { backgroundColor: theme.accentSoft }, pressed && styles.pressed]}>
-                <Ionicons name="add-circle-outline" size={19} color={theme.accent} />
-                <ThemedText type="smallBold" themeColor="accent" style={styles.createLabel}>{t('customExercise.create')}</ThemedText>
-              </Pressable>
-            </View>
-          </>
-        )}
-
-        <FlatList
-          data={found}
-          keyExtractor={(exercise) => exercise.id}
-          renderItem={renderExercise}
-          getItemLayout={(_data, index) => ({
-            index,
-            length: index === found.length - 1 ? rowHeight : rowStride,
-            offset: headerHeight + index * rowStride,
-          })}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
-          automaticallyAdjustKeyboardInsets
-          contentContainerStyle={[
-            styles.list,
-            title === undefined && footer === undefined && { paddingBottom: Spacing.four + insets.bottom },
-            title !== undefined && {
-              paddingBottom: insets.bottom + FloatingTabBarSpace + (resting ? FloatingTabBarAddonSpace : 0),
-            },
-          ]}
-          ItemSeparatorComponent={() => (
-            <View style={styles.separator} />
-          )}
-          ListHeaderComponent={
-            found.length > 0 ? (
+            {filterCount > 0 && (
               <ThemedText
                 type="small"
-                themeColor="textSecondary"
-                style={styles.count}
-                onLayout={({ nativeEvent }) => setHeaderHeight(nativeEvent.layout.height)}>
-                {t('exercises.found', { count: found.length })}
+                themeColor="accent"
+                style={title !== undefined && styles.filterCount}>
+                {filterCount}
               </ThemedText>
-            ) : undefined
-          }
-          ListEmptyComponent={
-            <View style={styles.empty}>
-              <Image source={Pictures.dumbbell} style={styles.emptyPicture} accessibilityIgnoresInvertColors />
-              <ThemedText style={styles.emptyTitle}>{t('exercises.nothingTitle')}</ThemedText>
-              <ThemedText themeColor="textSecondary" style={styles.emptyText}>
-                {t('exercises.nothingText')}
-              </ThemedText>
-              {!selection && filterCount > 0 && (
-                <Button variant="secondary" title={t('exercises.resetFilters')} onPress={filters.reset} />
-              )}
-            </View>
-          }
-        />
+            )}
+          </Pressable>}
+          {!selection && title !== undefined && (
+            <>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('customExercise.create')}
+                onPress={createExercise}
+                style={({ pressed }) => [
+                  styles.searchAction,
+                  styles.squareAction,
+                  { backgroundColor: theme.accentSoft },
+                  pressed && styles.pressed,
+                ]}>
+                <Ionicons name="add" size={20} color={theme.accent} />
+              </Pressable>
+              <Pressable
+                accessibilityRole="togglebutton"
+                accessibilityLabel={t('stitch.favorites')}
+                accessibilityState={{ checked: filters.onlyFavorites }}
+                onPress={filters.toggleFavorites}
+                style={({ pressed }) => [
+                  styles.searchAction,
+                  styles.squareAction,
+                  styles.favoritesAction,
+                  pressed && styles.pressed,
+                ]}>
+                <Ionicons name={filters.onlyFavorites ? 'heart' : 'heart-outline'} size={20} color={theme.danger} />
+              </Pressable>
+            </>
+          )}
+        </View>
+        {selection?.controls}
+
+        <ScrollEdge>
+          <FlatList
+            onScroll={trackScroll}
+            scrollEventThrottle={16}
+            data={found}
+            keyExtractor={(exercise) => exercise.id}
+            renderItem={renderExercise}
+            getItemLayout={(_data, index) => ({
+              index,
+              length: index === found.length - 1 ? rowHeight : rowStride,
+              offset: headerHeight + index * rowStride,
+            })}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            automaticallyAdjustKeyboardInsets
+            contentContainerStyle={[
+              styles.list,
+              title === undefined && footer === undefined && { paddingBottom: Spacing.xxl + insets.bottom },
+              title !== undefined && {
+                paddingBottom: insets.bottom + FloatingTabBarSpace + (resting ? FloatingTabBarAddonSpace : 0),
+              },
+            ]}
+            ItemSeparatorComponent={() => (
+              <View style={styles.separator} />
+            )}
+            ListHeaderComponent={
+              <View onLayout={({ nativeEvent }) => setHeaderHeight(nativeEvent.layout.height)}>
+                {!selection && (
+                  <>
+                    <CategoryFilter catalogCount={title === undefined ? undefined : catalog.exercises.length} />
+                    {title === undefined && (
+                      <View style={styles.libraryActions}>
+                        <Pressable accessibilityRole="button" accessibilityLabel={t('customExercise.create')}
+                          onPress={createExercise}
+                          style={({ pressed }) => [styles.create, { backgroundColor: theme.accentSoft }, pressed && styles.pressed]}>
+                          <Ionicons name="add-circle-outline" size={19} color={theme.accent} />
+                          <ThemedText type="smallBold" themeColor="accent" style={styles.createLabel}>{t('customExercise.create')}</ThemedText>
+                        </Pressable>
+                      </View>
+                    )}
+                  </>
+                )}
+                {title === undefined && found.length > 0 && (
+                  <ThemedText type="small" themeColor="textSecondary" style={styles.count}>
+                    {t('exercises.found', { count: found.length })}
+                  </ThemedText>
+                )}
+              </View>
+            }
+            ListEmptyComponent={
+              <View style={styles.empty}>
+                <Image source={Pictures.dumbbell} style={styles.emptyPicture} accessibilityIgnoresInvertColors />
+                <ThemedText style={styles.emptyTitle}>{t('exercises.nothingTitle')}</ThemedText>
+                <ThemedText themeColor="textSecondary" style={styles.emptyText}>
+                  {t('exercises.nothingText')}
+                </ThemedText>
+                {!selection && filterCount > 0 && (
+                  <Button variant="secondary" title={t('exercises.resetFilters')} onPress={filters.reset} />
+                )}
+              </View>
+            }
+          />
+        </ScrollEdge>
       </View>
       {footer}
     </EntranceView>
@@ -221,100 +277,100 @@ export function ExerciseBrowser({
 }
 
 const styles = StyleSheet.create({
-  catalog: { paddingHorizontal: Spacing.three, paddingTop: Spacing.two, gap: Spacing.one },
   fill: { flex: 1 },
   screen: {
     flex: 1,
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    alignSelf: 'center',
+    ...ContentLayout.frame,
   },
   header: {
     flexDirection: 'row',
-    gap: Spacing.two,
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.two,
+    gap: Spacing.sm,
+    paddingHorizontal: Layout.gutter,
+    paddingVertical: Spacing.sm,
   },
   search: {
     flex: 1,
     minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.two,
+    gap: Spacing.sm,
     minHeight: 48,
-    paddingHorizontal: Spacing.three,
-    borderRadius: Radius.field,
+    paddingHorizontal: Spacing.lg,
+    borderRadius: Radius.control,
     borderWidth: 1,
   },
   searchInput: {
     flex: 1,
     minWidth: 0,
     minHeight: 48,
-    fontSize: 16,
+    fontSize: Typography.body.fontSize,
     fontFamily: Typeface.medium,
   },
-  clear: { width: 44, height: 44, marginRight: -Spacing.two, alignItems: 'center', justifyContent: 'center' },
-  libraryActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: Spacing.two,
-    paddingHorizontal: Spacing.three, paddingTop: Spacing.one },
-  create: { minHeight: 44, paddingHorizontal: Spacing.two, borderRadius: Radius.field, flexDirection: 'row',
-    alignItems: 'center', gap: Spacing.one },
+  searchWithActions: { gap: Spacing.xs, paddingHorizontal: Spacing.sm },
+  clear: { width: 44, height: 44, marginRight: -Spacing.sm, alignItems: 'center', justifyContent: 'center' },
+  libraryActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: Spacing.sm,
+    paddingTop: Spacing.xs },
+  create: { minHeight: 44, paddingHorizontal: Spacing.sm, borderRadius: Radius.control, flexDirection: 'row',
+    alignItems: 'center', gap: Spacing.xs },
   createLabel: { flexShrink: 1 },
-  filterButton: {
+  searchAction: {
     overflow: 'hidden',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.two,
+    gap: Spacing.sm,
     minHeight: 48,
     minWidth: 48,
     justifyContent: 'center',
-    paddingHorizontal: Spacing.two,
-    borderRadius: Radius.field,
+    paddingHorizontal: Spacing.sm,
+    borderRadius: Radius.control,
   },
+  squareAction: { width: 48 },
+  favoritesAction: { backgroundColor: 'rgba(111, 21, 33, 0.28)' },
+  filterCount: { ...Typography.caption, position: 'absolute', top: Spacing.xs, end: Spacing.xs },
   pressed: {
     opacity: 0.7,
   },
   list: {
-    paddingBottom: Spacing.four,
-    paddingHorizontal: Spacing.three,
+    paddingBottom: Spacing.xxl,
+    paddingHorizontal: Layout.gutter,
   },
   count: {
-    paddingVertical: Spacing.two,
+    paddingVertical: Spacing.sm,
   },
   row: {
+    ...CardShadow,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.two,
-    paddingHorizontal: Spacing.two,
-    paddingVertical: Spacing.two,
-    borderRadius: Radius.field,
+    gap: Spacing.sm,
+    paddingHorizontal: Layout.cardPadding,
+    paddingVertical: Spacing.sm,
+    borderRadius: Radius.card,
   },
-  rowText: {
-    flex: 1,
-  },
+  rowText: { flex: 1, minWidth: 0 },
+  exerciseIcon: { width: 36, height: 36, borderRadius: Radius.control, alignItems: 'center', justifyContent: 'center' },
   rowLabel: {
     lineHeight: rowLineHeight,
   },
-  rowName: { fontFamily: Typeface.display },
+  rowName: { fontFamily: Typeface.semibold },
   separator: {
-    height: Spacing.one,
+    height: Spacing.xs,
   },
   empty: {
     alignItems: 'center',
-    gap: Spacing.two,
-    padding: Spacing.four,
-    paddingTop: Spacing.six,
+    gap: Spacing.sm,
+    padding: Spacing.xxl,
+    paddingTop: Spacing.xxxl * 2,
   },
   emptyPicture: {
     width: 104,
     height: 104,
   },
   emptyTitle: {
-    fontSize: 20,
-    lineHeight: 28,
+    ...Typography.subheading,
     fontWeight: 600,
   },
   emptyText: {
     textAlign: 'center',
-    marginBottom: Spacing.two,
+    marginBottom: Spacing.sm,
   },
 });

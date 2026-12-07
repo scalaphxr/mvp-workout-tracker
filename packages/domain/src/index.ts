@@ -14,3 +14,8 @@ export * from './share-code';
 export * from './streak';
 export * from './substitution';
 export * from './workout-stats';
+export * from './barcode';
+export * from './diary-totals';
+export * from './food-catalog';
+export * from './nutrition-normalization';
+export * from './recipes';

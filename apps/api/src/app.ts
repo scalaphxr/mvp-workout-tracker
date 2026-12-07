@@ -52,12 +52,14 @@ import {
 } from './auth';
 import { type CatalogDeps, createCatalogService, requireAdmin } from './catalog';
 import { ApiError, parseBody, parseQuery } from './errors';
+import { type FoodLookupFetch, registerFoodDiary } from './food-diary';
 import { foodRecognitionLimit, type RecognizeFood } from './nutrition';
+import { registerRecipes } from './recipes';
 import { type Caller, createShareService } from './share';
 import { sendSupportMessage } from './support';
 import { PULL_PAGE, pullChanges, pushChanges } from './sync';
 
-export type AppDeps = AuthDeps & CatalogDeps & { recognizeFood?: RecognizeFood };
+export type AppDeps = AuthDeps & CatalogDeps & { recognizeFood?: RecognizeFood; foodLookupFetch?: FoodLookupFetch };
 
 type Env = { Variables: { userId: string } };
 
@@ -85,6 +87,9 @@ export function createApp(deps: AppDeps) {
 
   // Auth is a Bearer token, not a cookie, so any origin may call the API.
   app.use('/v1/*', cors());
+  app.use('/api/*', cors());
+  registerFoodDiary(app, deps);
+  registerRecipes(app, deps);
 
   app.get('/health', (c) => c.json({ ok: true }));
 

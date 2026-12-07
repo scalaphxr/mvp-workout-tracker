@@ -1,17 +1,21 @@
 import { useRouter } from 'expo-router';
 import type { BottomTabBarProps } from 'expo-router/tabs';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useSharedValue, withTiming } from 'react-native-reanimated';
 
-import { MaxContentWidth, Radius, Spacing, Typeface } from '@/constants/theme';
+import { CardShadow, ContentLayout, Layout, Radius, safeBottomPadding, Spacing, Surface, Typeface, Typography } from '@/constants/theme';
 import { activeSession, nextWorkout, startFreeSession, startSession } from '@/data/sessions';
 import { useTheme } from '@/hooks/use-theme';
 import { mutate, useActiveProgram, useLocalAlways } from '@/lib/local';
+import { nativeTiming } from '@/lib/motion';
 import { useRestTimer } from '@/lib/rest-timer';
 
 import { EntranceView } from './entrance';
 import { GraffitiIcon } from './graffiti-icon';
 import { AccentGradient } from './gradients';
+import { SlidingUnderline } from './header-strip';
 import { RestTimer } from './rest-timer';
 import { ThemedText } from './themed-text';
 
@@ -20,20 +24,32 @@ export function FloatingTabBar({ state, descriptors, emitter, navigateToTab, ins
   const { width } = useWindowDimensions();
   const color = theme.accent;
   const resting = useRestTimer((state) => state.endsAt !== null);
+  const sessionId = useLocalAlways(activeSession)?.id;
+  const [trackWidth, setTrackWidth] = useState(0);
+  const trackPadding = width < 400 ? Spacing.xs : Layout.gutter;
+  const tabWidth = Math.max(Layout.touchTarget, (trackWidth - 2 * trackPadding) / state.routes.length);
+  const position = useSharedValue(state.index);
+  useEffect(() => {
+    position.set(withTiming(state.index, nativeTiming));
+  }, [position, state.index]);
 
   return (
-    <EntranceView screen pointerEvents="box-none" style={styles.bar}>
-      {resting ? <TabRestTimer /> : state.routes[state.index]?.name === 'index' && <HomeActions />}
+    <EntranceView pointerEvents="box-none" style={styles.bar}>
+      {resting ? <TabRestTimer sessionId={sessionId} /> : state.routes[state.index]?.name === 'index' &&
+        <HomeActions running={sessionId !== undefined} />}
       <View
         style={[
           styles.surface,
           {
             backgroundColor: theme.tabBar,
             borderTopColor: theme.separator,
-            paddingBottom: Math.max(insets.bottom, Spacing.two),
+            paddingBottom: safeBottomPadding(insets.bottom),
+            paddingLeft: insets.left,
+            paddingRight: insets.right,
           },
         ]}>
-        <View accessibilityRole="tablist" style={styles.track}>
+        <View accessibilityRole="tablist" style={[styles.track, { paddingHorizontal: trackPadding }]}
+          onLayout={({ nativeEvent }) => setTrackWidth(nativeEvent.layout.width)}>
           {state.routes.map((route, index) => {
             const { options } = descriptors[route.key]!;
             const focused = state.index === index;
@@ -52,7 +68,7 @@ export function FloatingTabBar({ state, descriptors, emitter, navigateToTab, ins
                 accessibilityLabel={title}
                 onPress={press}
                 onLongPress={() => emitter.emit({ type: 'tabLongPress', target: route.key })}
-                style={({ pressed }) => [styles.item, width < 400 && styles.narrowItem, pressed && styles.pressed]}>
+                style={({ pressed }) => [styles.item, pressed && styles.pressed]}>
                 {options.tabBarIcon?.({ focused, color: tint, size: 24 })}
                 <ThemedText
                   style={[styles.label, width < 350 && styles.compactLabel, focused && styles.chosen, { color: tint }]}
@@ -64,29 +80,30 @@ export function FloatingTabBar({ state, descriptors, emitter, navigateToTab, ins
               </Pressable>
             );
           })}
+          {trackWidth > 0 && (
+            <SlidingUnderline position={position} firstCenter={trackPadding + tabWidth / 2} step={tabWidth} />
+          )}
         </View>
       </View>
     </EntranceView>
   );
 }
 
-function TabRestTimer() {
+function TabRestTimer({ sessionId }: { sessionId?: string }) {
   const router = useRouter();
-  const session = useLocalAlways(activeSession);
   return (
     <View pointerEvents="box-none" style={styles.actionInset}>
       <RestTimer
-        onResume={session ? () => router.navigate({ pathname: '/workout/[id]', params: { id: session.id } }) : undefined}
+        onResume={sessionId ? () => router.navigate({ pathname: '/workout/[id]', params: { id: sessionId } }) : undefined}
       />
     </View>
   );
 }
 
-function HomeActions() {
+function HomeActions({ running }: { running: boolean }) {
   const { t } = useTranslation();
   const theme = useTheme();
   const router = useRouter();
-  const running = useLocalAlways(activeSession);
 
   function openWorkout() {
     const { id } = mutate((ctx) => {
@@ -102,32 +119,34 @@ function HomeActions() {
   const workoutTitle = t(running ? 'today.resumeWorkout' : 'today.start');
   const foodTitle = t('food.record');
   return (
-    <EntranceView pointerEvents="box-none" style={styles.actionInset}>
-      <View style={[styles.actions, { backgroundColor: theme.action }]}>
-        <AccentGradient />
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={workoutTitle}
-          onPress={openWorkout}
-          style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
-          <GraffitiIcon name={running ? 'play' : 'workout'} size={16} color={theme.onAction} />
-          <ThemedText type="smallBold" style={[styles.actionLabel, { color: theme.onAction }]}>
-            {workoutTitle}
-          </ThemedText>
-        </Pressable>
-        <View pointerEvents="none" style={[styles.divider, { backgroundColor: theme.onAction }]} />
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={foodTitle}
-          onPress={() => router.navigate('/food')}
-          style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
-          <GraffitiIcon name="food" size={16} color={theme.onAction} />
-          <ThemedText type="smallBold" style={[styles.actionLabel, { color: theme.onAction }]}>
-            {foodTitle}
-          </ThemedText>
-        </Pressable>
+    <View pointerEvents="box-none" style={styles.actionInset}>
+      <View style={[styles.actionsShadow, { backgroundColor: theme.action }]}>
+        <View style={styles.actions}>
+          <AccentGradient />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={workoutTitle}
+            onPress={openWorkout}
+            style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
+            <GraffitiIcon name={running ? 'play' : 'workout'} size={16} color={theme.onAction} />
+            <ThemedText type="smallBold" style={[styles.actionLabel, { color: theme.onAction }]}>
+              {workoutTitle}
+            </ThemedText>
+          </Pressable>
+          <View pointerEvents="none" style={[styles.divider, { backgroundColor: theme.onAction }]} />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={foodTitle}
+            onPress={() => router.navigate('/food')}
+            style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
+            <GraffitiIcon name="food" size={16} color={theme.onAction} />
+            <ThemedText type="smallBold" style={[styles.actionLabel, { color: theme.onAction }]}>
+              {foodTitle}
+            </ThemedText>
+          </Pressable>
+        </View>
       </View>
-    </EntranceView>
+    </View>
   );
 }
 
@@ -140,76 +159,75 @@ const styles = StyleSheet.create({
   },
   surface: {
     borderTopWidth: StyleSheet.hairlineWidth,
-    paddingTop: Spacing.two,
+    paddingTop: Spacing.sm,
     ...Platform.select({
-      web: { boxShadow: '0 -6px 24px rgba(13, 35, 40, 0.06)' },
+      web: { boxShadow: `0 -${Spacing.sm}px ${Spacing.xxl}px ${Surface.shadow}0F` },
       default: {
-        shadowColor: '#0B1410',
+        shadowColor: Surface.shadow,
         shadowOpacity: 0.06,
         shadowRadius: 16,
-        shadowOffset: { width: 0, height: -6 },
+        shadowOffset: { width: 0, height: -Spacing.sm },
         elevation: 8,
       },
     }),
   },
   actionInset: {
-    paddingHorizontal: Spacing.three,
-    paddingBottom: Spacing.three,
+    paddingHorizontal: Layout.gutter,
+    paddingBottom: Spacing.lg,
     alignItems: 'center',
   },
-  actions: {
+  actionsShadow: {
+    ...CardShadow,
     width: '100%',
     maxWidth: 352,
+    borderRadius: Radius.card,
+  },
+  actions: {
     flexDirection: 'row',
-    borderRadius: Radius.pill,
+    borderRadius: Radius.card,
     overflow: 'hidden',
   },
   action: {
     flex: 1,
     minWidth: 0,
-    minHeight: 44,
-    paddingHorizontal: Spacing.one,
-    paddingVertical: Spacing.one,
+    minHeight: Layout.touchTarget,
+    paddingHorizontal: Spacing.xs,
+    paddingVertical: Spacing.xs,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: Spacing.one,
+    gap: Spacing.xs,
   },
-  actionLabel: { flexShrink: 1, textAlign: 'center', fontSize: 12, lineHeight: 16 },
+  actionLabel: { flexShrink: 1, textAlign: 'center', ...Typography.caption },
   divider: {
-    marginVertical: Spacing.two,
+    marginVertical: Spacing.sm,
     width: StyleSheet.hairlineWidth,
     opacity: 0.3,
   },
   track: {
     flexDirection: 'row',
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    alignSelf: 'center',
+    ...ContentLayout.frame,
   },
   item: {
     flex: 1,
-    minWidth: 0,
+    minWidth: Layout.touchTarget,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: Spacing.half,
+    gap: Spacing.xs,
     minHeight: 52,
-    paddingHorizontal: Spacing.half,
-  },
-  narrowItem: {
-    flexBasis: 'auto',
+    paddingBottom: Spacing.xs,
   },
   label: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontFamily: Typeface.displayMedium,
-    textTransform: 'uppercase',
+    maxWidth: '100%',
+    fontSize: 10,
+    lineHeight: 14,
+    fontFamily: Typeface.medium,
   },
   compactLabel: {
-    fontSize: 11,
+    fontSize: 9,
   },
   chosen: {
-    fontFamily: Typeface.display,
+    fontFamily: Typeface.semibold,
   },
   pressed: {
     opacity: 0.6,

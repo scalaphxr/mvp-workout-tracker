@@ -10,6 +10,17 @@ export interface Session {
   refreshToken: string;
 }
 
+export function nutritionAccount(session: Session | null): string | null {
+  if (!session) return null;
+  try {
+    const body = session.accessToken.split('.')[1]?.replace(/-/g, '+').replace(/_/g, '/');
+    const { sub } = JSON.parse(atob(body ?? '')) as { sub?: unknown };
+    return typeof sub === 'string' && sub ? sub : null;
+  } catch {
+    return null;
+  }
+}
+
 interface AuthState {
   /** `null` – guest: the app works without an account, data lives only on the phone. */
   session: Session | null;

@@ -22,7 +22,7 @@ import {
 } from '@mvp/schemas';
 import type { z } from 'zod';
 
-import { useAuthStore } from './auth-store';
+import { nutritionAccount, type Session, useAuthStore } from './auth-store';
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 
@@ -38,7 +38,7 @@ export class ApiRequestError extends Error {
 }
 
 interface RequestOptions<S extends z.ZodType | null> {
-  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
   accessToken?: string;
   signal?: AbortSignal;
@@ -46,7 +46,7 @@ interface RequestOptions<S extends z.ZodType | null> {
   schema: S;
 }
 
-async function request<S extends z.ZodType | null>(
+export async function request<S extends z.ZodType | null>(
   path: string,
   options: RequestOptions<S>,
 ): Promise<S extends z.ZodType ? z.output<S> : void> {
@@ -80,45 +80,56 @@ async function request<S extends z.ZodType | null>(
   return options.schema.parse(await response.json()) as Result;
 }
 
-let refreshing: Promise<string> | null = null;
+const refreshing = new Map<string, Promise<string>>();
 
 /** Several requests may hit an expired token at once: they share one refresh. */
-function refreshAccessToken(refreshToken: string): Promise<string> {
-  refreshing ??= request('/v1/auth/refresh', {
+function refreshAccessToken(session: Session): Promise<string> {
+  const { refreshToken } = session;
+  const inFlight = refreshing.get(refreshToken);
+  if (inFlight) return inFlight;
+  const pending = request('/v1/auth/refresh', {
     method: 'POST',
     body: { refresh_token: refreshToken },
     schema: TokensSchema,
   })
     .then((tokens) => {
+      if (useAuthStore.getState().session !== session) throw new ApiRequestError('unauthorized', 'Session changed');
       useAuthStore.getState().setSession(tokens);
       return tokens.access_token;
     })
     .catch((error: unknown) => {
       // The session is over for good; a network failure is not a reason to sign out.
-      if (error instanceof ApiRequestError && error.code === 'invalid_refresh_token') {
+      if (error instanceof ApiRequestError && error.code === 'invalid_refresh_token' && useAuthStore.getState().session === session) {
         useAuthStore.getState().clearSession();
       }
       throw error;
     })
     .finally(() => {
-      refreshing = null;
+      refreshing.delete(refreshToken);
     });
-  return refreshing;
+  refreshing.set(refreshToken, pending);
+  return pending;
 }
 
 /** A request on behalf of the signed-in user; an expired access token is refreshed once. */
-async function authedRequest<S extends z.ZodType | null>(
+export async function authedRequest<S extends z.ZodType | null>(
   path: string,
   options: Omit<RequestOptions<S>, 'accessToken'>,
+  account?: string,
 ) {
   const session = useAuthStore.getState().session;
-  if (!session) throw new ApiRequestError('unauthorized', 'Not signed in');
+  if (!session || (account !== undefined && nutritionAccount(session) !== account)) {
+    throw new ApiRequestError('unauthorized', 'Session changed');
+  }
 
   try {
     return await request(path, { ...options, accessToken: session.accessToken });
   } catch (error) {
     if (!(error instanceof ApiRequestError) || error.code !== 'unauthorized') throw error;
-    const accessToken = await refreshAccessToken(session.refreshToken);
+    const current = useAuthStore.getState().session;
+    if (current !== session && (account === undefined || nutritionAccount(current) !== account)) throw error;
+    const accessToken = current === session ? await refreshAccessToken(session) : current!.accessToken;
+    if (account !== undefined && nutritionAccount(useAuthStore.getState().session) !== account) throw error;
     return request(path, { ...options, accessToken });
   }
 }
@@ -169,8 +180,8 @@ export const api = {
   foodRecognitionStatus: () =>
     request('/v1/nutrition/status', { schema: FoodRecognitionStatusSchema }),
 
-  recognizeFood: (body: FoodRecognitionRequest, signal: AbortSignal) =>
-    authedRequest('/v1/nutrition/recognize', { method: 'POST', body, signal, schema: FoodRecognitionResponseSchema }),
+  recognizeFood: (body: FoodRecognitionRequest, signal: AbortSignal, account?: string) =>
+    authedRequest('/v1/nutrition/recognize', { method: 'POST', body, signal, schema: FoodRecognitionResponseSchema }, account),
 
   syncPush: (deviceId: string, changes: SyncChange[]) =>
     authedRequest('/v1/sync/push', {

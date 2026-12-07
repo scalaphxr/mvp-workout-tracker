@@ -295,24 +295,24 @@ export default function ActivityScreen() {
 }
 
 const styles = StyleSheet.create({
-  duration: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  duration: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
   durationValue: { flex: 1, textAlign: 'center' },
   chips: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: Spacing.two,
+    gap: Spacing.sm,
   },
   numbers: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: Spacing.two,
+    gap: Spacing.sm,
   },
   number: {
     flexBasis: '30%',
     flexGrow: 1,
-    gap: Spacing.half,
+    gap: Spacing.xs,
   },
   actions: {
-    gap: Spacing.two,
+    gap: Spacing.sm,
   },
 });

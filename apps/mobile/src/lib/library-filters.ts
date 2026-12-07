@@ -20,9 +20,11 @@ interface LibraryFilters {
   /** Hide exercises the main gym has no equipment for. */
   onlyMyGym: boolean;
   onlyFavorites: boolean;
+  onlyCardio: boolean;
   sort: ExerciseSort | 'frequency';
   setQuery(query: string): void;
   setMuscles(codes: string[]): void;
+  toggleCardio(): void;
   toggleMuscle(code: string): void;
   toggleEquipment(code: string): void;
   setLevel(level: Level | null): void;
@@ -43,22 +45,24 @@ export const useLibraryFilters = create<LibraryFilters>((set) => ({
   level: null,
   onlyMyGym: false,
   onlyFavorites: false,
+  onlyCardio: false,
   sort: 'popularity',
   setQuery: (query) => set({ query }),
-  setMuscles: (muscles) => set({ muscles }),
-  toggleMuscle: (code) => set((state) => ({ muscles: toggle(state.muscles, code) })),
+  setMuscles: (muscles) => set({ muscles, onlyCardio: false }),
+  toggleCardio: () => set((state) => ({ onlyCardio: !state.onlyCardio, muscles: [] })),
+  toggleMuscle: (code) => set((state) => ({ muscles: toggle(state.muscles, code), onlyCardio: false })),
   toggleEquipment: (code) => set((state) => ({ equipment: toggle(state.equipment, code) })),
   setLevel: (level) => set({ level }),
   toggleOnlyMyGym: () => set((state) => ({ onlyMyGym: !state.onlyMyGym })),
   toggleFavorites: () => set((state) => ({ onlyFavorites: !state.onlyFavorites })),
   setSort: (sort) => set({ sort }),
-  reset: () => set({ muscles: [], equipment: [], level: null, onlyMyGym: false, onlyFavorites: false, sort: 'popularity' }),
+  reset: () => set({ muscles: [], equipment: [], level: null, onlyMyGym: false, onlyFavorites: false, onlyCardio: false, sort: 'popularity' }),
 }));
 
 /** How many restrictions are on. The search text and order are counted separately. */
 export const activeFilterCount = (filters: LibraryFilters) =>
   countMuscleFilters(filters.muscles) + filters.equipment.length + Number(filters.level !== null) +
-  Number(filters.onlyMyGym) + Number(filters.onlyFavorites);
+  Number(filters.onlyMyGym) + Number(filters.onlyFavorites) + Number(filters.onlyCardio);
 
 /** The exercises the library shows for the current search and filters. */
 export function useFoundExercises(enabled = true): Exercise[] {
@@ -72,6 +76,7 @@ export function useFoundExercises(enabled = true): Exercise[] {
 
   if (!enabled) return [];
   const eligible = catalog.exercises.filter((exercise) =>
+    (!filters.onlyCardio || exercise.kind === 'cardio') &&
     (!filters.onlyFavorites || favorites.includes(exercise.id)) &&
     (!filters.onlyMyGym || !gym || isAvailable(exercise, gym.equipment)),
   );

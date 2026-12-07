@@ -8,12 +8,14 @@ import { KeyboardAvoidingView, Platform, StyleSheet, TextInput, View } from 'rea
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { screenEntrance } from '@/components/entrance';
+import { PageTransition } from '@/components/motion';
+import { ScrollEdge } from '@/components/scroll-edge';
+import { useScreenScroll } from '@/components/scroll-motion';
 import { ScreenGlow } from '@/components/gradients';
 import { Button } from '@/components/button';
 import { ThemedText } from '@/components/themed-text';
 import { IconPlate } from '@/components/ui';
-import { MaxContentWidth, Radius, Spacing } from '@/constants/theme';
+import { ContentLayout, Radius, Spacing, Typeface, Typography } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { currentLanguage } from '@/i18n';
 import { api, ApiRequestError } from '@/lib/api';
@@ -42,6 +44,7 @@ export default function SignInScreen() {
   const theme = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const trackScroll = useScreenScroll();
   const queryClient = useQueryClient();
   const setSession = useAuthStore((state) => state.setSession);
 
@@ -115,99 +118,105 @@ export default function SignInScreen() {
   ];
 
   return (
-    <KeyboardAvoidingView
-      style={[styles.screen, { backgroundColor: theme.background }]}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScreenGlow />
-      <Animated.ScrollView entering={screenEntrance}
-        style={{ marginLeft: insets.left, marginRight: insets.right }}
-        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + Spacing.three }]}
-        keyboardShouldPersistTaps="handled">
-        {sentTo === null ? (
-          <>
-            <IconPlate icon="mail-outline" />
-            <ThemedText type="largeTitle" accessibilityRole="header">{t('signIn.emailTitle')}</ThemedText>
-            <ThemedText themeColor="textSecondary">{t('signIn.emailHint')}</ThemedText>
-            <View style={styles.field}>
-              <ThemedText type="smallBold">{t('signIn.emailLabel')}</ThemedText>
-              <TextInput
-                style={inputStyle}
-                value={email}
-                onChangeText={(text) => {
-                  setEmail(text);
-                  setError(null);
-                }}
-                onSubmitEditing={sendCode}
-                accessibilityLabel={t('signIn.emailLabel')}
-                placeholder={t('signIn.emailPlaceholder')}
-                placeholderTextColor={theme.textSecondary}
-                autoCapitalize="none"
-                autoComplete="email"
-                autoCorrect={false}
-                editable={!busy}
-                inputMode="email"
-                returnKeyType="send"
-              />
-            </View>
-            {error && <ErrorText message={t(error)} />}
-            <Button title={secondsLeft > 0 ? t('signIn.resendIn', { seconds: secondsLeft }) : t('signIn.sendCode')}
-              loading={busy} disabled={secondsLeft > 0} onPress={sendCode} />
-            {LEGAL_LINKS.map(({ label, url }) => url?.startsWith('https://') && (
-              <ThemedText key={label} type="linkPrimary" accessibilityRole="link"
-                onPress={() => void openURL(url).catch(() => setError('errors.unknown'))}>
-                {t(label)}
-              </ThemedText>
-            ))}
-          </>
-        ) : (
-          <>
-            <ThemedText type="heading" style={styles.title}>{t('signIn.codeTitle')}</ThemedText>
-            <ThemedText themeColor="textSecondary">
-              {t('signIn.codeHint', { email: sentTo })}
-            </ThemedText>
-            <TextInput
-              style={[inputStyle, styles.codeInput]}
-              value={code}
-              onChangeText={changeCode}
-              accessibilityLabel={t('signIn.codeLabel')}
-              placeholder={'0'.repeat(LOGIN_CODE_LENGTH)}
-              placeholderTextColor={theme.textSecondary}
-              autoComplete="one-time-code"
-              autoFocus
-              editable={!busy}
-              inputMode="numeric"
-              maxLength={LOGIN_CODE_LENGTH}
-            />
-            {error && <ErrorText message={t(error)} />}
-            <Button
-              title={t('signIn.submit')}
-              loading={busy}
-              disabled={code.length !== LOGIN_CODE_LENGTH}
-              onPress={() => verify(code)}
-            />
-            <Button
-              variant="secondary"
-              title={
-                secondsLeft > 0
-                  ? t('signIn.resendIn', { seconds: secondsLeft })
-                  : t('signIn.resend')
-              }
-              disabled={busy || secondsLeft > 0}
-              onPress={sendCode}
-            />
-            <Button
-              variant="secondary"
-              title={t('signIn.changeEmail')}
-              disabled={busy}
-              onPress={() => {
-                setSentTo(null);
-                setError(null);
-              }}
-            />
-          </>
-        )}
-      </Animated.ScrollView>
-    </KeyboardAvoidingView>
+    <PageTransition>
+      <KeyboardAvoidingView
+        style={[styles.screen, { backgroundColor: theme.background }]}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScreenGlow />
+        <ScrollEdge>
+          <Animated.ScrollView
+            onScroll={trackScroll}
+            scrollEventThrottle={16}
+            style={{ marginLeft: insets.left, marginRight: insets.right }}
+            contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + Spacing.lg }]}
+            keyboardShouldPersistTaps="handled">
+            {sentTo === null ? (
+              <>
+                <IconPlate icon="mail-outline" />
+                <ThemedText type="largeTitle" accessibilityRole="header">{t('signIn.emailTitle')}</ThemedText>
+                <ThemedText themeColor="textSecondary">{t('signIn.emailHint')}</ThemedText>
+                <View style={styles.field}>
+                  <ThemedText type="smallBold">{t('signIn.emailLabel')}</ThemedText>
+                  <TextInput
+                    style={inputStyle}
+                    value={email}
+                    onChangeText={(text) => {
+                      setEmail(text);
+                      setError(null);
+                    }}
+                    onSubmitEditing={sendCode}
+                    accessibilityLabel={t('signIn.emailLabel')}
+                    placeholder={t('signIn.emailPlaceholder')}
+                    placeholderTextColor={theme.textSecondary}
+                    autoCapitalize="none"
+                    autoComplete="email"
+                    autoCorrect={false}
+                    editable={!busy}
+                    inputMode="email"
+                    returnKeyType="send"
+                  />
+                </View>
+                {error && <ErrorText message={t(error)} />}
+                <Button title={secondsLeft > 0 ? t('signIn.resendIn', { seconds: secondsLeft }) : t('signIn.sendCode')}
+                  loading={busy} disabled={secondsLeft > 0} onPress={sendCode} />
+                {LEGAL_LINKS.map(({ label, url }) => url?.startsWith('https://') && (
+                  <ThemedText key={label} type="linkPrimary" accessibilityRole="link"
+                    onPress={() => void openURL(url).catch(() => setError('errors.unknown'))}>
+                    {t(label)}
+                  </ThemedText>
+                ))}
+              </>
+            ) : (
+              <>
+                <ThemedText type="heading" style={styles.title}>{t('signIn.codeTitle')}</ThemedText>
+                <ThemedText themeColor="textSecondary">
+                  {t('signIn.codeHint', { email: sentTo })}
+                </ThemedText>
+                <TextInput
+                  style={[inputStyle, styles.codeInput]}
+                  value={code}
+                  onChangeText={changeCode}
+                  accessibilityLabel={t('signIn.codeLabel')}
+                  placeholder={'0'.repeat(LOGIN_CODE_LENGTH)}
+                  placeholderTextColor={theme.textSecondary}
+                  autoComplete="one-time-code"
+                  autoFocus
+                  editable={!busy}
+                  inputMode="numeric"
+                  maxLength={LOGIN_CODE_LENGTH}
+                />
+                {error && <ErrorText message={t(error)} />}
+                <Button
+                  title={t('signIn.submit')}
+                  loading={busy}
+                  disabled={code.length !== LOGIN_CODE_LENGTH}
+                  onPress={() => verify(code)}
+                />
+                <Button
+                  variant="secondary"
+                  title={
+                    secondsLeft > 0
+                      ? t('signIn.resendIn', { seconds: secondsLeft })
+                      : t('signIn.resend')
+                  }
+                  disabled={busy || secondsLeft > 0}
+                  onPress={sendCode}
+                />
+                <Button
+                  variant="secondary"
+                  title={t('signIn.changeEmail')}
+                  disabled={busy}
+                  onPress={() => {
+                    setSentTo(null);
+                    setError(null);
+                  }}
+                />
+              </>
+            )}
+          </Animated.ScrollView>
+        </ScrollEdge>
+      </KeyboardAvoidingView>
+    </PageTransition>
   );
 }
 
@@ -237,26 +246,22 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   content: {
-    padding: Spacing.three,
-    gap: Spacing.three,
-    width: '100%',
-    maxWidth: MaxContentWidth / 2,
-    alignSelf: 'center',
+    ...ContentLayout.screen,
   },
-  field: { gap: Spacing.one },
+  field: { gap: Spacing.xs },
   title: {
-    fontSize: 24,
-    lineHeight: 32,
+    ...Typography.heading,
     fontWeight: 600,
   },
   input: {
     minHeight: 56,
-    paddingHorizontal: Spacing.three,
-    borderRadius: Radius.field,
-    fontSize: 18,
+    paddingHorizontal: Spacing.lg,
+    borderRadius: Radius.control,
+    fontSize: Typography.body.fontSize,
+    fontFamily: Typeface.medium,
   },
   codeInput: {
-    fontSize: 28,
+    fontSize: Typography.title.fontSize,
     letterSpacing: 8,
     textAlign: 'center',
   },

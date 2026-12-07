@@ -4,15 +4,16 @@ import type { ProgramDayRow, ProgramItemRow } from '@mvp/schemas';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/button';
 import { Chip } from '@/components/chip';
 import { EmptyState } from '@/components/empty-state';
+import { SupersetBlock } from '@/components/superset-block';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { CardLabel, ConfirmButton, Panel, Screen, ScreenActions, Section, TextField } from '@/components/ui';
-import { Radius, Spacing } from '@/constants/theme';
+import { ContentLayout, Layout, Radius, Spacing, Typography } from '@/constants/theme';
 import {
   addDay,
   deleteDay,
@@ -59,9 +60,9 @@ export default function ProgramScreen() {
   };
 
   return (
-    <Screen footer={day && (itemsOf(day).length > 0 || (block && itemsOf(block).length > 0)) ? (
+    <Screen contentContainerStyle={styles.content} footer={day && (itemsOf(day).length > 0 || (block && itemsOf(block).length > 0)) ? (
       <ScreenActions>
-        <Button title={t('today.start')} onPress={() => {
+        <Button compact title={t('today.start')} onPress={() => {
           const session = mutate((ctx) => startSession(ctx, program.id, day.id));
           router.push({ pathname: '/workout/[id]', params: { id: session.id } });
         }} />
@@ -79,6 +80,7 @@ export default function ProgramScreen() {
           value={title}
           onChangeText={rename}
           maxLength={120}
+          style={styles.field}
         />
         {program.forked_from_id !== null && (
           <ThemedText type="small" themeColor="textSecondary">
@@ -86,9 +88,10 @@ export default function ProgramScreen() {
           </ThemedText>
         )}
         {program.id !== activeId && (
-          <Button title={t('program.makeActive')} onPress={() => setActive(program.id)} />
+          <Button compact title={t('program.makeActive')} onPress={() => setActive(program.id)} />
         )}
         <Button
+          compact
           variant="secondary"
           title={t('program.share')}
           onPress={() => router.push({ pathname: '/program/share/[id]', params: { id: program.id } })}
@@ -96,16 +99,16 @@ export default function ProgramScreen() {
       </Panel>
 
       <Section title={t('stitch.split')}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.days}>
+        <View style={styles.days}>
           {regular.map((entry) => (
             <Chip key={entry.id} label={entry.title} selected={entry.id === day?.id} onPress={() => selectDay(entry.id)} />
           ))}
-        </ScrollView>
+        </View>
         {day && (
           <Day key={day.id} programId={program.id} day={day} items={itemsOf(day)}
             canMoveUp={dayIndex > 0} canMoveDown={dayIndex < regular.length - 1} canDelete={regular.length > 1} />
         )}
-        <Button variant="secondary" title={t('program.addDay')} onPress={() => {
+        <Button compact variant="secondary" title={t('program.addDay')} onPress={() => {
           const added = mutate((ctx) =>
             addDay(ctx, program.id, t('programs.dayTitle', { number: regular.length + 1 }), 'regular'),
           );
@@ -117,6 +120,7 @@ export default function ProgramScreen() {
         <Day programId={program.id} day={block} items={itemsOf(block)} canDelete />
       ) : (
         <Button
+          compact
           variant="secondary"
           title={t('program.addEverySession')}
           onPress={() =>
@@ -127,6 +131,7 @@ export default function ProgramScreen() {
 
       <View style={styles.actions}>
         <ConfirmButton
+          compact
           title={t('program.delete')}
           onConfirm={() => {
             mutate((ctx) => deleteProgram(ctx, program.id));
@@ -158,6 +163,15 @@ function Day({
   const router = useRouter();
   const [title, setTitle] = useState(day.title);
   const isBlock = day.kind === 'every_session';
+  const groups: { start: number; items: ProgramItemRow[] }[] = [];
+  for (const [index, item] of items.entries()) {
+    const previous = groups.at(-1);
+    if (previous && item.superset_group !== null && previous.items[0]?.superset_group === item.superset_group) {
+      previous.items.push(item);
+    } else {
+      groups.push({ start: index, items: [item] });
+    }
+  }
 
   const rename = (text: string) => {
     setTitle(text);
@@ -172,7 +186,7 @@ function Day({
           value={title}
           onChangeText={rename}
           maxLength={80}
-          style={styles.dayTitle}
+          style={[styles.field, styles.dayTitle]}
         />
         {!isBlock && (
           <>
@@ -202,22 +216,19 @@ function Day({
           {t('program.emptyDay')}
         </ThemedText>
       ) : (
-        items.map((item, index) => (
-          <Item
-            key={item.id}
-            item={item}
-            number={index + 1}
-            // A superset is drawn as one block: its items are tied with a line on the left.
-            joinsPrevious={
-              item.superset_group !== null && items[index - 1]?.superset_group === item.superset_group
-            }
-            canMoveUp={index > 0}
-            canMoveDown={index < items.length - 1}
-          />
-        ))
+        groups.map((group) => {
+          const paired = group.items.length > 1;
+          const rows = group.items.map((item, offset) => {
+            const index = group.start + offset;
+            return <Item key={item.id} item={item} number={index + 1} paired={paired}
+              canMoveUp={index > 0} canMoveDown={index < items.length - 1} />;
+          });
+          return paired ? <SupersetBlock key={group.items[0]!.id}>{rows}</SupersetBlock> : rows[0];
+        })
       )}
 
       <Button
+        compact
         variant="secondary"
         title={t('program.addExercise')}
         onPress={() =>
@@ -226,6 +237,7 @@ function Day({
       />
       {canDelete && (
         <ConfirmButton
+          compact
           title={t('program.deleteDay')}
           onConfirm={() => mutate((ctx) => deleteDay(ctx, day.id))}
         />
@@ -237,13 +249,13 @@ function Day({
 function Item({
   item,
   number,
-  joinsPrevious,
+  paired,
   canMoveUp,
   canMoveDown,
 }: {
   item: ProgramItemRow;
   number: number;
-  joinsPrevious: boolean;
+  paired: boolean;
   canMoveUp: boolean;
   canMoveDown: boolean;
 }) {
@@ -255,7 +267,7 @@ function Item({
   const gym = useGym();
 
   const exercise = exerciseById.get(item.exercise_id);
-  const inSuperset = item.superset_group !== null;
+  const name = exercise?.translations[locale].name ?? t('program.unknownExercise');
   const unavailable = exercise && gym && !isAvailable(exercise, gym.equipment);
   const plan = [
     formatItemPlan(t, item, exercise),
@@ -269,28 +281,23 @@ function Item({
     <View
       style={[
         styles.item,
-        { backgroundColor: theme.background },
-        inSuperset && { borderLeftWidth: 3, borderLeftColor: theme.accent, paddingLeft: Spacing.two },
-        joinsPrevious && styles.joined,
+        { backgroundColor: paired ? theme.backgroundElement : theme.background },
+        paired && [styles.pairedItem, { borderColor: `${theme.text}0A` }],
       ]}>
-      <ThemedText type="smallBold" themeColor="accent">{String(number).padStart(2, '0')}</ThemedText>
+      <View style={paired && [styles.pairedNumber, { backgroundColor: theme.backgroundSelected }]}>
+        <ThemedText type="smallBold" themeColor={paired ? 'textSecondary' : 'accent'}>{number}</ThemedText>
+      </View>
       <Pressable
         accessibilityRole="button"
+        accessibilityLabel={[name, plan].filter(Boolean).join(', ')}
         onPress={() => router.push({ pathname: '/program/item/[id]', params: { id: item.id } })}
         style={({ pressed }) => [styles.itemText, pressed && styles.pressed]}>
-        {inSuperset && !joinsPrevious && (
-          <ThemedText type="smallBold" style={{ color: theme.accent }}>
-            {t('program.superset')}
-          </ThemedText>
-        )}
-        <ThemedText>
-          {exercise ? exercise.translations[locale].name : t('program.unknownExercise')}
-        </ThemedText>
-        <ThemedText type="small" themeColor="textSecondary">
+        <ThemedText type="smallBold" numberOfLines={2}>{name}</ThemedText>
+        <ThemedText type="small" themeColor="textSecondary" style={styles.itemDetail} numberOfLines={2}>
           {plan}
         </ThemedText>
         {unavailable && (
-          <ThemedText type="small" themeColor="danger">
+          <ThemedText type="small" themeColor="danger" style={styles.itemDetail}>
             {t('program.unavailable')}
           </ThemedText>
         )}
@@ -329,56 +336,65 @@ function IconButton({
       accessibilityLabel={label}
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [
-        styles.iconButton,
-        { backgroundColor: theme.backgroundSelected },
-        (pressed || disabled) && styles.disabled,
-      ]}>
-      <Ionicons name={icon} size={20} color={theme.text} />
+      style={({ pressed }) => [styles.iconButton, (pressed || disabled) && styles.disabled]}>
+      <View style={[styles.iconSurface, { backgroundColor: theme.backgroundSelected }]}>
+        <Ionicons name={icon} size={16} color={theme.text} aria-hidden />
+      </View>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  days: { gap: Spacing.two },
+  content: { gap: Spacing.md },
+  field: { minHeight: Layout.touchTarget, paddingHorizontal: Spacing.md, paddingVertical: Spacing.xs },
+  days: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
   day: {
-    borderRadius: Radius.card,
-    padding: Spacing.three,
-    gap: Spacing.three,
+    ...ContentLayout.card,
+    padding: Spacing.md,
+    gap: Spacing.sm,
   },
   dayHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.two,
+    gap: Spacing.sm,
   },
   dayTitle: {
     flex: 1,
     minWidth: 0,
-    paddingHorizontal: Spacing.two,
+    paddingHorizontal: Spacing.sm,
     fontWeight: 600,
   },
   item: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.one,
-    padding: Spacing.two,
-    borderRadius: Radius.field,
+    gap: Spacing.xs,
+    minHeight: Layout.touchTarget,
+    paddingHorizontal: Spacing.sm,
+    borderRadius: Radius.control,
   },
-  joined: {
-    marginTop: -Spacing.two,
-  },
+  pairedItem: { borderRadius: Radius.exerciseCard, borderWidth: 1 },
+  pairedNumber: { width: Spacing.xxxl, height: Spacing.xxxl, borderRadius: Radius.card,
+    alignItems: 'center', justifyContent: 'center' },
+  itemDetail: Typography.caption,
   itemText: {
     flex: 1,
-    minHeight: 48,
+    minWidth: Layout.touchTarget,
+    minHeight: Layout.touchTarget,
     justifyContent: 'center',
   },
   pressed: {
     opacity: 0.5,
   },
   iconButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: Layout.touchTarget,
+    height: Layout.touchTarget,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iconSurface: {
+    width: Spacing.xxxl,
+    height: Spacing.xxxl,
+    borderRadius: Radius.control,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -386,6 +402,6 @@ const styles = StyleSheet.create({
     opacity: 0.3,
   },
   actions: {
-    gap: Spacing.two,
+    gap: Spacing.sm,
   },
 });

@@ -5,32 +5,34 @@ import { useTranslation } from 'react-i18next';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
-  interpolate, LinearTransition, ReduceMotion, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring,
+  interpolate, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring,
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { Button } from '@/components/button';
 import { ThemedText } from '@/components/themed-text';
-import { Radius, Spacing } from '@/constants/theme';
-import { removeWorkoutExercise, type SessionExerciseView } from '@/data/sessions';
+import { CardShadow, Layout, Radius, Spacing, Surface } from '@/constants/theme';
+import { removeWorkoutExercise, setPlannedSets, type SessionExerciseView } from '@/data/sessions';
+import { nativeSpring } from '@/lib/motion';
 import { useTheme } from '@/hooks/use-theme';
 import { haptic } from '@/lib/feedback';
 import { mutate } from '@/lib/local';
 
 const ACTION_DISTANCE = 80;
 const MAX_OFFSET = 120;
-const snapBack = { damping: 22, stiffness: 260, reduceMotion: ReduceMotion.System };
-
-export const workoutExerciseLayout = LinearTransition.duration(220).reduceMotion(ReduceMotion.System);
 
 export function WorkoutExerciseSwipe({
   entry,
   children,
   onRemoved,
+  menuContent,
+  paired = false,
 }: {
   entry: SessionExerciseView;
-  children: (actions: ReactNode) => ReactNode;
+  children: (actions: ReactNode, openActions: () => void) => ReactNode;
   onRemoved?: () => void;
+  menuContent?: ReactNode;
+  paired?: boolean;
 }) {
   const { t } = useTranslation();
   const theme = useTheme();
@@ -54,6 +56,11 @@ export function WorkoutExerciseSwipe({
     if (entry.sets.length > 0) setMenu('confirm');
     else remove();
   };
+  const removePlannedSet = () => {
+    haptic('tap');
+    mutate((ctx) => setPlannedSets(ctx, id, entry.plannedSets - 1));
+    setMenu('closed');
+  };
 
   const swipe = usePanGesture({
     enabled: menu === 'closed',
@@ -70,7 +77,7 @@ export function WorkoutExerciseSwipe({
     },
     onDeactivate: ({ translationX, velocityX, canceled }) => {
       'worklet';
-      offset.set(withSpring(0, snapBack));
+      offset.set(withSpring(0, nativeSpring));
       const committed = Math.abs(translationX) >= ACTION_DISTANCE ||
         (Math.abs(translationX) >= 44 && velocityX * Math.sign(translationX) >= 650);
       if (!canceled && committed) {
@@ -95,7 +102,7 @@ export function WorkoutExerciseSwipe({
       accessibilityRole="button"
       accessibilityLabel={t('workout.exerciseActions')}
       accessibilityState={{ expanded: menu !== 'closed' }}
-      hitSlop={Spacing.two}
+      hitSlop={Spacing.sm}
       onPress={() => setMenu(menu === 'closed' ? 'actions' : 'closed')}
       style={styles.menuButton}>
       <Ionicons name="ellipsis-horizontal" size={22} color={theme.textSecondary} />
@@ -103,7 +110,7 @@ export function WorkoutExerciseSwipe({
   );
 
   return (
-    <View>
+    <View style={!paired && styles.shadow}>
       <GestureDetector gesture={swipe} touchAction="pan-y">
         <View collapsable={false} style={styles.swipe}>
           <Animated.View
@@ -120,7 +127,7 @@ export function WorkoutExerciseSwipe({
             <Ionicons name="swap-horizontal" size={25} color={theme.accent} />
             <ThemedText type="smallBold" themeColor="accent">{t('workout.replaceAction')}</ThemedText>
           </Animated.View>
-          <Animated.View style={card}>{children(actionButton)}</Animated.View>
+          <Animated.View style={card}>{children(actionButton, () => setMenu('actions'))}</Animated.View>
         </View>
       </GestureDetector>
       {menu !== 'closed' && (
@@ -135,9 +142,13 @@ export function WorkoutExerciseSwipe({
               <ThemedText type="smallBold" accessibilityRole="header">
                 {t(menu === 'confirm' ? 'workout.confirmRemoveExercise' : 'workout.exerciseActions')}
               </ThemedText>
+              {menu === 'actions' && menuContent}
               <View style={styles.buttons}>
                 {menu === 'actions' && (
                   <Button variant="secondary" title={t('workout.replaceAction')} onPress={replace} />
+                )}
+                {menu === 'actions' && entry.plannedSets > Math.max(1, entry.sets.length) && (
+                  <Button variant="secondary" title={t('workout.removePlannedSet')} onPress={removePlannedSet} />
                 )}
                 <Pressable
                   accessibilityRole="button"
@@ -158,38 +169,40 @@ export function WorkoutExerciseSwipe({
 }
 
 const styles = StyleSheet.create({
-  swipe: { borderRadius: Radius.card, overflow: 'hidden' },
+  shadow: { borderRadius: Radius.exerciseCard, ...CardShadow },
+  swipe: { borderRadius: Radius.exerciseCard, overflow: 'hidden' },
   action: {
     position: 'absolute',
     top: 0,
     bottom: 0,
     width: MAX_OFFSET,
-    gap: Spacing.one,
+    gap: Spacing.xs,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  delete: { left: 0, alignItems: 'flex-start', paddingLeft: Spacing.three },
-  replace: { right: 0, alignItems: 'flex-end', paddingRight: Spacing.three },
-  menuButton: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+  delete: { left: 0, alignItems: 'flex-start', paddingLeft: Spacing.lg },
+  replace: { right: 0, alignItems: 'flex-end', paddingRight: Spacing.lg },
+  menuButton: { width: Layout.touchTarget, height: Layout.touchTarget, alignItems: 'center', justifyContent: 'center' },
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
-    padding: Spacing.three,
+    backgroundColor: Surface.scrim,
+    padding: Layout.gutter,
     justifyContent: 'center',
     alignItems: 'center',
   },
   actionMenu: {
+    ...CardShadow,
     width: '100%',
     maxWidth: 400,
-    padding: Spacing.three,
-    borderRadius: Radius.card,
-    gap: Spacing.three,
+    padding: Layout.cardPadding,
+    borderRadius: Radius.modal,
+    gap: Spacing.lg,
   },
-  buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two, alignItems: 'center' },
+  buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm, alignItems: 'center' },
   deleteButton: {
     minHeight: 44,
-    paddingHorizontal: Spacing.three,
-    borderRadius: Radius.pill,
+    paddingHorizontal: Spacing.lg,
+    borderRadius: Radius.control,
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -8,7 +8,7 @@ import { Button } from '@/components/button';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { CardLabel, Panel, Screen, ScreenActions, TextField } from '@/components/ui';
-import { Radius, Spacing } from '@/constants/theme';
+import { ContentLayout, Spacing, Typography } from '@/constants/theme';
 import { createProgramFromDraft } from '@/data/programs';
 import { useLocale } from '@/hooks/use-locale';
 import { useCatalog } from '@/lib/catalog';
@@ -189,27 +189,26 @@ export default function ImportTextScreen() {
 }
 
 const styles = StyleSheet.create({
-  editorActions: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+  editorActions: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
   text: {
     minHeight: 220,
-    paddingVertical: Spacing.three,
+    paddingVertical: Spacing.lg,
     textAlignVertical: 'top',
-    fontSize: 16,
+    fontSize: Typography.body.fontSize,
   },
   day: {
-    borderRadius: Radius.card,
-    padding: Spacing.three,
-    gap: Spacing.three,
+    ...ContentLayout.card,
+    gap: Spacing.lg,
   },
   item: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.two,
+    gap: Spacing.sm,
   },
   itemText: {
     flex: 1,
   },
   actions: {
-    gap: Spacing.two,
+    gap: Spacing.sm,
   },
 });

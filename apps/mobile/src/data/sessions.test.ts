@@ -54,8 +54,10 @@ import {
   knownExercises,
   lastFinishedSession,
   lastPerformance,
+  lastPerformances,
   logSet,
   nextWorkout,
+  nextWorkoutStartDay,
   recordsOfSet,
   removeFreeExercise,
   removeLastSet,
@@ -159,6 +161,16 @@ describe('the round of a program', () => {
 
   it('has nothing to offer for a program without days', () => {
     expect(nextWorkout(ctx, id(999))).toBeNull();
+  });
+
+  it('lets the home screen start a day with exercises only in the shared block', () => {
+    const created = createProgram(ctx, { title: 'Upper', firstDayTitle: 'Day 1' });
+    const [day] = getProgramTree(ctx, created.id)!.days;
+    expect(nextWorkoutStartDay(ctx, created.id)).toBeNull();
+
+    const shared = addDay(ctx, created.id, 'Every workout', 'every_session');
+    addItem(ctx, shared.id, PLANK, PARAMS);
+    expect(nextWorkoutStartDay(ctx, created.id)).toEqual({ id: day!.id, title: 'Day 1' });
   });
 });
 
@@ -510,6 +522,20 @@ describe('summary', () => {
       [80, 11],
       [80, 10],
     ]);
+  });
+
+  it('loads the latest recorded sets for each requested exercise independently', () => {
+    const { id: programId, day1, day2 } = program();
+    workout(programId, day1.id, { [BENCH]: [80, [12]], [CURL]: [14, [11]] });
+    const second = workout(programId, day2.id, { [BENCH]: [82.5, [10]] });
+    workout(programId, day1.id, {});
+
+    const recent = lastPerformances(ctx, [BENCH, CURL, PLANK, BENCH], id(999));
+    expect(recent.size).toBe(2);
+    expect(recent.get(BENCH)).toMatchObject([{ weight_kg: 82.5, reps: 10 }]);
+    expect(recent.get(CURL)).toMatchObject([{ weight_kg: 14, reps: 11 }]);
+    expect(lastPerformances(ctx, [BENCH], second).get(BENCH))
+      .toMatchObject([{ weight_kg: 80, reps: 12 }]);
   });
 
   it('offers a deload after three workouts of a day without growth, and halves the sets in it', () => {

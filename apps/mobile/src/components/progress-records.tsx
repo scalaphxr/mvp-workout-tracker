@@ -1,8 +1,8 @@
 import { useTranslation } from 'react-i18next';
-import { Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
-import { Typeface } from '@/constants/theme';
+import { CardShadow, Typeface } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useLocale } from '@/hooks/use-locale';
 import { useTheme } from '@/hooks/use-theme';
@@ -92,10 +92,7 @@ const styles = StyleSheet.create({
   grid: { flexDirection: 'row', gap: 4 },
   tile: {
     flex: 1, minWidth: 0, borderRadius: 8, padding: 12, justifyContent: 'space-between',
-    ...Platform.select({
-      web: { boxShadow: '0 1px 2px rgba(0, 0, 0, 0.05)' },
-      default: { elevation: 1, shadowColor: '#000000', shadowOpacity: 0.05, shadowRadius: 2, shadowOffset: { width: 0, height: 1 } },
-    }),
+    ...CardShadow,
   },
   tileHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 2, minHeight: 30 },
   label: { fontFamily: Typeface.bold, fontSize: 11, lineHeight: 16, flexShrink: 1, textTransform: 'uppercase', textAlign: 'right' },

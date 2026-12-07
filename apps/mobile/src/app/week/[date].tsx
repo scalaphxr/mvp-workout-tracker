@@ -8,7 +8,7 @@ import { Button } from '@/components/button';
 import { Chip } from '@/components/chip';
 import { ThemedText } from '@/components/themed-text';
 import { Card, CardLabel, ConfirmButton, LinkRow, Panel, Screen, Section, TextField } from '@/components/ui';
-import { Radius, Spacing } from '@/constants/theme';
+import { Layout, Radius, Spacing } from '@/constants/theme';
 import { activitiesSince } from '@/data/activities';
 import type { DataContext } from '@/data/context';
 import { recentProgramIds, type WorkoutRecord, workoutsBetween } from '@/data/history';
@@ -262,21 +262,21 @@ function DayPlan({ date, isToday }: { date: string; isToday: boolean }) {
 }
 
 const styles = StyleSheet.create({
-  cardBody: { paddingVertical: Spacing.two, gap: Spacing.three },
-  heading: { gap: Spacing.one },
+  cardBody: { paddingVertical: Spacing.sm, gap: Spacing.lg },
+  heading: { gap: Spacing.xs },
   metrics: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    columnGap: Spacing.three,
-    rowGap: Spacing.one,
-    padding: Spacing.two + Spacing.one,
-    borderRadius: Radius.field,
+    columnGap: Spacing.lg,
+    rowGap: Spacing.xs,
+    padding: Layout.cardPadding,
+    borderRadius: Radius.control,
   },
   exercise: {
-    paddingVertical: Spacing.two + Spacing.one,
+    paddingVertical: Spacing.md,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    gap: Spacing.one,
+    gap: Spacing.xs,
   },
-  field: { gap: Spacing.two },
-  options: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+  field: { gap: Spacing.sm },
+  options: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
 });

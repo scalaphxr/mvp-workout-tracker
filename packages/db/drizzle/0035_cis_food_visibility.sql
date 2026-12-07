@@ -1,0 +1,1 @@
+ALTER TABLE "foods" ADD COLUMN "catalog_hidden" boolean DEFAULT false NOT NULL;

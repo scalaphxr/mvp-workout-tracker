@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { StyleSheet } from 'react-native';
 import Animated from 'react-native-reanimated';
 
-import { Radius, Spacing } from '@/constants/theme';
+import { ContentLayout, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 import { elementEntrance, elementExit } from './entrance';
@@ -30,9 +30,8 @@ const styles = StyleSheet.create({
   banner: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.two,
-    padding: Spacing.three,
-    borderRadius: Radius.card,
+    gap: Spacing.sm,
+    ...ContentLayout.card,
   },
   text: {
     flex: 1,

@@ -10,17 +10,16 @@ import { Button } from '@/components/button';
 import { NutritionSetupForm } from '@/components/nutrition-setup-form';
 import { ThemedText } from '@/components/themed-text';
 import { Card, LinkRow } from '@/components/ui';
-import { Pictures } from '@/constants/pictures';
-import { MaxContentWidth, Radius, Spacing } from '@/constants/theme';
+import { ContentLayout, Radius, Spacing, Typography } from '@/constants/theme';
 import { createProgram } from '@/data/programs';
 import { useTheme } from '@/hooks/use-theme';
 import { mutate, useActiveProgram } from '@/lib/local';
 import { usePreferences } from '@/lib/preferences';
 
 const SLIDES = [
-  { key: 'gym', picture: Pictures.dumbbell },
-  { key: 'progress', picture: Pictures.trophy },
-  { key: 'offline', picture: Pictures.clipboard },
+  { key: 'gym', picture: require('@/assets/images/onboarding/training.png') },
+  { key: 'progress', picture: require('@/assets/images/onboarding/progress.png') },
+  { key: 'offline', picture: require('@/assets/images/onboarding/offline.png') },
 ] as const;
 
 /**
@@ -61,13 +60,19 @@ export default function OnboardingScreen() {
     );
   }
   return (
-    <EntranceView screen style={[styles.fill, { backgroundColor: theme.background }]}>
+    <EntranceView screen style={[styles.fill, {
+      backgroundColor: theme.background,
+      paddingLeft: insets.left,
+      paddingRight: insets.right,
+    }]}>
       <ScreenGlow />
       <View
         style={[
           styles.screen,
-          { paddingTop: insets.top + Spacing.five },
-          { paddingBottom: insets.bottom + Spacing.three },
+          {
+            paddingTop: insets.top + Spacing.xxxl,
+            paddingBottom: insets.bottom + Spacing.lg,
+          },
         ]}>
         {current ? (
           <>
@@ -130,49 +135,43 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   screen: {
     flex: 1,
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    alignSelf: 'center',
+    ...ContentLayout.screen,
   },
   slide: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: Spacing.three,
+    gap: Spacing.lg,
   },
   picture: {
     width: 200,
     height: 200,
-    marginBottom: Spacing.two,
+    marginBottom: Spacing.sm,
   },
-  choices: { gap: Spacing.two },
-  introduction: { gap: Spacing.one, marginVertical: Spacing.two },
-  steps: { flexDirection: 'row', gap: Spacing.one },
-  step: { flex: 1, height: Spacing.one, borderRadius: Radius.pill },
+  choices: { gap: Spacing.sm },
+  introduction: { gap: Spacing.xs, marginVertical: Spacing.sm },
+  steps: { flexDirection: 'row', gap: Spacing.xs },
+  step: { flex: 1, height: Spacing.xs, borderRadius: Radius.card },
   title: {
-    fontSize: 28,
-    lineHeight: 34,
+    ...Typography.title,
     fontWeight: 700,
     textAlign: 'center',
   },
   text: {
-    fontSize: 17,
-    lineHeight: 24,
+    ...Typography.body,
     textAlign: 'center',
   },
   dots: {
     flexDirection: 'row',
     justifyContent: 'center',
-    gap: Spacing.two,
+    gap: Spacing.sm,
   },
   dot: {
     width: 8,
     height: 8,
-    borderRadius: 4,
+    borderRadius: Radius.control,
   },
   actions: {
-    gap: Spacing.two,
+    gap: Spacing.sm,
   },
 });

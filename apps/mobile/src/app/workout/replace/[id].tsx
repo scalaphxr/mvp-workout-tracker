@@ -8,7 +8,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { EmptyState } from '@/components/empty-state';
 import { ExerciseBrowser } from '@/components/exercise-browser';
 import { ThemedText } from '@/components/themed-text';
-import { Radius, Spacing } from '@/constants/theme';
+import { Layout, Radius, Spacing } from '@/constants/theme';
 import { activeSession, getSession, replaceWorkoutExercise } from '@/data/sessions';
 import { useLocale } from '@/hooks/use-locale';
 import { useTheme } from '@/hooks/use-theme';
@@ -89,15 +89,15 @@ export default function WorkoutReplacementScreen() {
 }
 
 const styles = StyleSheet.create({
-  controls: { paddingHorizontal: Spacing.three, paddingBottom: Spacing.two, gap: Spacing.two },
+  controls: { paddingHorizontal: Layout.gutter, paddingBottom: Spacing.sm, gap: Spacing.sm },
   checkbox: {
     minHeight: 44,
     alignSelf: 'flex-start',
     alignItems: 'center',
     flexDirection: 'row',
-    gap: Spacing.two,
-    paddingHorizontal: Spacing.three,
-    borderRadius: Radius.pill,
+    gap: Spacing.sm,
+    paddingHorizontal: Spacing.lg,
+    borderRadius: Radius.control,
   },
   pressed: { opacity: 0.7 },
 });

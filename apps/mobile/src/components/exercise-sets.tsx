@@ -1,14 +1,17 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { parseNumber } from '@mvp/domain';
 import type { Exercise, SetLogRow } from '@mvp/schemas';
+import { useRouter } from 'expo-router';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 
-import { type CardioValues, CardioSet } from '@/components/cardio-set';
+import { CardioSet } from '@/components/cardio-set';
 import { ThemedText } from '@/components/themed-text';
-import { Stepper, TextField } from '@/components/ui';
+import { TextField } from '@/components/ui';
 import { Radius, Spacing, Typeface } from '@/constants/theme';
+import { MotionPressable } from '@/components/motion';
 import {
   removeLastSet,
   type SessionExerciseView,
@@ -25,6 +28,7 @@ import { fromUnits, toUnits, useUnits, useWeightFormat } from '@/lib/units';
 
 /** The most sets an exercise can be planned with. */
 const MAX_SETS = 20;
+const SET_CONTROL_HEIGHT = 36;
 
 /** What a set needs written down. */
 const LIMITS = { weightKg: 1000, reps: 200, seconds: 3600 };
@@ -44,9 +48,10 @@ export function ExerciseSets({
   plannedMinutes,
   leading,
   trailing,
-  expandedByDefault = true,
-  details,
-  footer,
+  active = true,
+  paired = false,
+  plan,
+  onOptions,
   onSave,
 }: {
   entry: SessionExerciseView;
@@ -62,112 +67,140 @@ export function ExerciseSets({
   leading?: ReactNode;
   /** After the name of the exercise. */
   trailing?: ReactNode;
-  expandedByDefault?: boolean;
-  /** Under the name of the exercise. */
-  details?: ReactNode;
-  /** Under the table. */
-  footer?: ReactNode;
+  active?: boolean;
+  paired?: boolean;
+  plan?: string;
+  onOptions?: () => void;
   onSave: (values: SetValues) => void;
 }) {
   const { t } = useTranslation();
+  const router = useRouter();
   const theme = useTheme();
   const locale = useLocale();
   const units = useUnits();
   const { exercise: row, sets, plannedSets } = entry;
-  const [open, setOpen] = useState<{ defaultValue: boolean; value: boolean } | null>(null);
-  const expanded = open?.defaultValue === expandedByDefault ? open.value : expandedByDefault;
+  const [expanded, setExpanded] = useState(!paired);
 
   const tracking = exercise?.tracking ?? 'weight_reps';
   const unit = t(units === 'lb' ? 'units.lb' : 'units.kg', { value: '' }).trim();
   const rows = Math.max(plannedSets, sets.length);
+  const visibleSet = Math.min(sets.length, rows - 1);
+  const showWeight = weighted || (plan !== undefined && (tracking === 'weight_reps' || tracking === 'reps'));
+  const addSet = () => {
+    haptic('tap');
+    mutate((ctx) => setPlannedSets(ctx, row.id, rows + 1));
+    setExpanded(true);
+  };
+  const saveSet = (values: SetValues) => {
+    onSave(values);
+    if (paired) setExpanded(false);
+  };
 
   return (
-    <View style={[styles.card, { backgroundColor: theme.backgroundElement }]}>
+    <View style={[styles.card, paired && styles.pairedCard,
+      { backgroundColor: theme.backgroundElement, borderColor: `${theme.text}0A` }]}>
       <View style={styles.cardHeader}>
-        <Pressable accessibilityRole="button" accessibilityState={{ expanded }}
-          onPress={() => setOpen({ defaultValue: expandedByDefault, value: !expanded })}
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded, selected: paired ? active : undefined }}
+          accessibilityActions={onOptions ? [{ name: 'options', label: t('workout.exerciseActions') }] : undefined}
+          onAccessibilityAction={({ nativeEvent }) => { if (nativeEvent.actionName === 'options') onOptions?.(); }}
+          onLongPress={onOptions}
+          onPress={() => setExpanded(!expanded)}
           style={styles.cardHeading}>
           {leading}
           <View style={styles.headingText}>
-            <ThemedText style={styles.name} numberOfLines={2}>
+            <ThemedText style={styles.name} numberOfLines={paired ? 2 : 1}>
               {exercise?.translations[locale].name ?? t('program.unknownExercise')}
             </ThemedText>
-            {!expanded && <ThemedText type="small" themeColor="textSecondary">
-              {sets.length} / {plannedSets}
-            </ThemedText>}
+            {plan !== undefined && (
+              <View style={styles.plan}>
+                <Ionicons name="barbell-outline" size={14} color={theme.textSecondary} />
+                <ThemedText themeColor="textSecondary" style={styles.previousText} numberOfLines={1}>{plan}</ThemedText>
+              </View>
+            )}
           </View>
-          <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={16} color={theme.textSecondary} />
+          {paired && !expanded && <ThemedText themeColor="textSecondary" style={styles.previousText}>
+            {sets.length}/{rows}
+          </ThemedText>}
+          <View style={styles.chevron}>
+            <Ionicons name={expanded ? 'chevron-down' : 'chevron-forward'} size={16} color={theme.textSecondary} />
+          </View>
         </Pressable>
+        {exercise && (
+          <Pressable accessibilityRole="link" accessibilityLabel={`${t('exercise.technique')}, ${exercise.translations[locale].name}`}
+            onPress={() => router.push({ pathname: '/exercise/[id]', params: { id: exercise.id, source: 'workout' } })}
+            hitSlop={{ top: Spacing.sm, bottom: Spacing.sm, left: Spacing.xs, right: Spacing.xs }}
+            style={({ pressed }) => [styles.technique, pressed && styles.pressed]}>
+            <Ionicons name="information-circle-outline" size={16} color={theme.accent} aria-hidden />
+          </Pressable>
+        )}
         {trailing}
       </View>
-      {details}
-
-      <View style={[styles.table, !expanded && styles.collapsed]}>
-      <View style={styles.row}>
-        <ThemedText type="small" themeColor="textSecondary" style={styles.number}>
-          {t('workout.setNumber')}
-        </ThemedText>
-        <ThemedText type="small" themeColor="textSecondary" style={styles.last}>
-          {t('workout.lastColumn')}
-        </ThemedText>
-        {weighted && (
-          <ThemedText type="small" themeColor="textSecondary" style={styles.column}>
-            {unit}
+      <View style={[styles.table, paired && styles.pairedTable, !paired && !expanded && styles.collapsed]}>
+        <View style={[styles.row, styles.tableHeader]}>
+          <ThemedText themeColor="textSecondary" style={[styles.number, styles.columnLabel]}>
+            {t('workout.setNumber')}
           </ThemedText>
-        )}
-        {tracking !== 'distance_time' && (
-          <ThemedText type="small" themeColor="textSecondary" style={styles.column}>
-            {t(tracking === 'time' ? 'workout.secondsColumn' : 'workout.repsColumn')}
+          <ThemedText themeColor="textSecondary" style={[styles.last, styles.columnLabel]} numberOfLines={1} adjustsFontSizeToFit>
+            {t('workout.lastColumn')}
           </ThemedText>
-        )}
-        <View style={styles.tickSpace} />
-      </View>
+          {showWeight && (
+            <ThemedText themeColor="textSecondary" style={[styles.weight, styles.columnLabel]}>
+              {unit}
+            </ThemedText>
+          )}
+          {tracking !== 'distance_time' && (
+            <ThemedText themeColor="textSecondary" style={[styles.column, styles.columnLabel]}>
+              {t(tracking === 'time' ? 'workout.secondsColumn' : 'workout.repsColumn')}
+            </ThemedText>
+          )}
+          <View style={[styles.column, styles.checkColumn]}>
+            <Ionicons name="checkmark" size={16} color={theme.textSecondary} style={styles.columnLabel} />
+          </View>
+        </View>
 
-      {Array.from({ length: rows }, (_, index) => {
-        const done = sets[index];
-        return (
-          <SetRow
-            // A new set starts from its own hints.
-            key={`${index}:${sets.length}`}
-            number={index + 1}
-            tracking={tracking}
-            weighted={weighted}
-            done={done}
-            current={index === sets.length}
-            canUndo={index === sets.length - 1}
-            before={last[index]}
-            hint={hintOf(index)}
-            onSave={onSave}
-            onEdit={(values) => {
-              if (done) mutate((ctx) => updateSet(ctx, done.id, values));
-            }}
-            onUndo={() => mutate((ctx) => removeLastSet(ctx, row.id))}
+        <View style={styles.sets}>{Array.from({ length: rows }, (_, index) => {
+          if (paired && !expanded && index !== visibleSet) return null;
+          const done = sets[index];
+          return (
+            <SetRow
+              // A new set starts from its own hints.
+              key={`${index}:${sets.length}`}
+              number={index + 1}
+              tracking={tracking}
+              weighted={weighted}
+              showWeight={showWeight}
+              active={active}
+              done={done}
+              current={index === sets.length}
+              canUndo={index === sets.length - 1}
+              before={last[index]}
+              hint={hintOf(index)}
+              onSave={saveSet}
+              onEdit={(values) => {
+                if (done) mutate((ctx) => updateSet(ctx, done.id, values));
+              }}
+              onUndo={() => mutate((ctx) => removeLastSet(ctx, row.id))}
+            />
+          );
+        })}</View>
+
+        {tracking === 'distance_time' && sets.length < rows && (
+          <CardioSet
+            key={sets.length}
+            watchKey={row.id}
+            exercise={exercise}
+            plannedMinutes={plannedMinutes}
+            previous={sets.at(-1)}
+            last={sets.length === 0 ? last : []}
+            onSave={saveSet}
           />
-        );
-      })}
-
-      {tracking === 'distance_time' && sets.length < rows && (
-        <CardioSet
-          key={sets.length}
-          watchKey={row.id}
-          exercise={exercise}
-          plannedMinutes={plannedMinutes}
-          previous={sets.at(-1)}
-          last={sets.length === 0 ? last : []}
-          onSave={(values: CardioValues) => onSave(values)}
-        />
-      )}
-      <Stepper
-        label={t('workout.plannedSets')}
-        value={plannedSets}
-        min={Math.max(1, sets.length)}
-        max={MAX_SETS}
-        onChange={(count) => {
-          haptic('tap');
-          mutate((ctx) => setPlannedSets(ctx, row.id, count));
-        }}
-      />
-      {footer}
+        )}
+        {expanded && <MotionPressable accessibilityRole="button" accessibilityLabel={t('workout.addSet')}
+          disabled={rows >= MAX_SETS} onPress={addSet}
+          style={[styles.addSet, { backgroundColor: theme.background }, rows >= MAX_SETS && styles.disabled]}>
+          <Ionicons name="add" size={18} color={theme.accent} />
+          <ThemedText themeColor="accent" style={styles.addSetText}>{t('workout.setLabel')}</ThemedText>
+        </MotionPressable>}
       </View>
     </View>
   );
@@ -177,6 +210,8 @@ function SetRow({
   number,
   tracking,
   weighted,
+  showWeight,
+  active,
   done,
   current,
   canUndo,
@@ -189,6 +224,8 @@ function SetRow({
   number: number;
   tracking: Exercise['tracking'];
   weighted: boolean;
+  showWeight: boolean;
+  active: boolean;
   done: SetLogRow | undefined;
   /** This is the next set to do: only it can be filled in. */
   current: boolean;
@@ -217,9 +254,9 @@ function SetRow({
     return doneCount != null ? String(doneCount) : '';
   });
 
-  const shown =(set: SetLogRow | undefined) => {
+  const shown = (set: SetLogRow | undefined) => {
     if (!set) return '–';
-    if (set.reps !== null) return `${set.weight_kg ? `${kg(set.weight_kg)} × ` : ''}${set.reps}`;
+    if (set.reps !== null) return `${showWeight ? `${kg(set.weight_kg ?? 0)} × ` : ''}${set.reps}`;
     return formatCardio(t, locale, set);
   };
 
@@ -232,6 +269,12 @@ function SetRow({
   // A field left empty takes what it suggests: one tap repeats the set before.
   const typedCount = parseNumber(count) ?? hintCount;
   const canSave = current && typedCount !== null && typedCount >= 1;
+  const marked = done !== undefined;
+  const highlighted = active && current;
+  const fieldColors = {
+    backgroundColor: theme.backgroundElement,
+    borderColor: highlighted ? `${theme.accent}99` : `${theme.separator}99`,
+  };
 
   const save = () => {
     if (!canSave) return;
@@ -277,136 +320,158 @@ function SetRow({
     onChange: (text: string) => void,
     placeholder: number | null,
     keyboardType: 'decimal-pad' | 'number-pad',
+    column: typeof styles.weight | typeof styles.column,
   ) => (
     <TextField
       label={t('workout.setField', { field: label, number })}
       value={value}
       onChangeText={onChange}
       placeholder={placeholder === null ? '–' : formatNumber(placeholder, locale)}
+      placeholderTextColor={`${theme.textSecondary}73`}
       keyboardType={keyboardType}
       returnKeyType="done"
       selectTextOnFocus
-      style={[styles.field, styles.column]}
+      style={[styles.field, column, fieldColors, marked && { color: theme.accent }]}
     />
   );
 
-  const value = (text: string | number | null) => (
-    <ThemedText
-      style={[styles.value, styles.column, { color: theme.textSecondary }]}
-      numberOfLines={1}>
-      {text ?? '–'}
-    </ThemedText>
+  const value = (text: string | number | null, column: typeof styles.weight | typeof styles.column) => (
+    <View style={[styles.readOnlyField, column, fieldColors]}>
+      <ThemedText style={[styles.setNumber, { color: marked ? theme.accent : `${theme.textSecondary}73` }]}
+        numberOfLines={1} adjustsFontSizeToFit>{text ?? '–'}</ThemedText>
+    </View>
   );
 
   // A cardio set is written under the table: a row only shows how it went.
   const cardio = tracking === 'distance_time';
-  const fields = cardio ? null : current || done ? (
-    <>
-      {weighted && field(t('workout.weight'), weight, changeWeight, hintWeight, 'decimal-pad')}
-      {field(
-        t(tracking === 'time' ? 'workout.seconds' : 'workout.reps'),
-        count,
-        changeCount,
-        hintCount,
-        'number-pad',
-      )}
-    </>
-  ) : (
-    <>
-      {weighted && value(hintWeight !== null ? formatNumber(hintWeight, locale) : null)}
-      {value(hintCount)}
-    </>
-  );
+  const editable = current || marked;
+  const weightCell = weighted && editable
+    ? field(t('workout.weight'), weight, changeWeight, hintWeight, 'decimal-pad', styles.weight)
+    : value(weighted && hintWeight !== null ? formatNumber(hintWeight, locale) : weighted ? null : 0, styles.weight);
+  const countCell = editable
+    ? field(t(tracking === 'time' ? 'workout.seconds' : 'workout.reps'), count, changeCount, hintCount, 'number-pad', styles.column)
+    : value(hintCount, styles.column);
 
-  const marked = done !== undefined;
   const enabled = marked ? canUndo : canSave && !cardio;
   return (
-    <View style={[styles.row, styles.setRow, { backgroundColor: current ? theme.accentSoft : theme.background }]}>
-      <ThemedText style={styles.number}>{number}</ThemedText>
-      <ThemedText type="small" themeColor="textSecondary" style={styles.last} numberOfLines={2}>
+    <View style={[styles.row, styles.setRow, {
+      backgroundColor: marked ? `${theme.accentSoft}80` : highlighted ? `${theme.accentSoft}4D` : `${theme.background}CC`,
+      borderColor: marked ? `${theme.accent}33` : highlighted ? theme.accent : 'transparent',
+    }]}>
+      <ThemedText themeColor={marked || highlighted ? 'accent' : 'textSecondary'}
+        style={[styles.number, styles.setNumber]} numberOfLines={1}>{number}</ThemedText>
+      <ThemedText themeColor="textSecondary" style={[styles.last, styles.previousText, styles.center]}
+        numberOfLines={2}>
         {cardio && done ? formatCardio(t, locale, done) : shown(before)}
       </ThemedText>
-      {fields}
-      <Pressable
-        accessibilityRole="checkbox"
-        aria-checked={marked}
-        accessibilityLabel={t(marked ? 'workout.unmarkSet' : 'workout.markSet', { number })}
-        disabled={!enabled}
-        hitSlop={Spacing.one}
-        onPress={marked ? onUndo : save}
-        style={[
-          styles.tick,
-          {
-            backgroundColor: marked ? theme.accent : theme.backgroundElement,
-            borderColor: marked ? theme.accent : theme.separator,
-            opacity: enabled || marked ? 1 : 0.5,
-          },
-        ]}>
-        {marked && <Ionicons name="checkmark" size={20} color={theme.onAccent} />}
-      </Pressable>
+      {showWeight && weightCell}
+      {!cardio && countCell}
+      <View style={styles.column}>
+        <Pressable
+          accessibilityRole="checkbox"
+          aria-checked={marked}
+          accessibilityLabel={t(marked ? 'workout.unmarkSet' : 'workout.markSet', { number })}
+          hitSlop={Spacing.xs}
+          disabled={!enabled}
+          onPress={marked ? onUndo : save}
+          style={({ pressed }) => [
+            styles.tick,
+            {
+              backgroundColor: marked ? theme.accent : theme.backgroundElement,
+              borderColor: marked || enabled ? theme.accent : theme.separator,
+              borderWidth: marked ? 2 : 1,
+            },
+            pressed && styles.pressed,
+          ]}>
+          {marked && (
+            <Svg width={20} height={20} viewBox="0 0 24 24" aria-hidden>
+              <Path d="M4 12l5 5L20 6" fill="none" stroke={theme.onAccent}
+                strokeWidth={3.5} strokeLinecap="round" strokeLinejoin="round" />
+            </Svg>
+          )}
+        </Pressable>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   card: {
-    padding: Spacing.three,
-    borderRadius: Radius.card,
-    gap: Spacing.two,
+    borderRadius: Radius.exerciseCard,
+    borderWidth: 1,
+    padding: Spacing.xl,
+    gap: Spacing.md,
   },
+  pairedCard: { padding: Spacing.md, gap: Spacing.xs },
   cardHeader: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: Spacing.two,
+    alignItems: 'center',
   },
-  cardHeading: { flex: 1, flexDirection: 'row', alignItems: 'center', minHeight: 44, gap: Spacing.two },
+  cardHeading: { flex: 1, flexDirection: 'row', alignItems: 'center', minHeight: 40, gap: Spacing.md },
   headingText: { flex: 1, minWidth: 0 },
-  table: { gap: Spacing.two },
-  collapsed: { display: 'none' },
-  name: {
-    fontSize: 18,
-    lineHeight: 24,
-    fontFamily: Typeface.display,
+  technique: {
+    width: 28, height: 28, alignItems: 'center', justifyContent: 'center',
   },
+  chevron: { width: 32, alignItems: 'center' },
+  plan: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, marginTop: 2 },
+  table: { gap: 14, paddingTop: Spacing.xs },
+  pairedTable: { gap: Spacing.xs },
+  collapsed: { display: 'none' },
+  name: { fontSize: 19, lineHeight: 24, fontFamily: Typeface.bold },
+  sets: { gap: Spacing.sm },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.one,
-    minHeight: 40,
-    paddingHorizontal: Spacing.two,
+    gap: Spacing.sm,
+    paddingHorizontal: 10,
   },
-  setRow: { borderRadius: Radius.field, minHeight: 48 },
-  number: {
-    width: 20,
-    fontVariant: ['tabular-nums'],
-  },
-  last: {
-    flex: 1,
-  },
-  column: {
-    width: 60,
-    textAlign: 'center',
-  },
+  tableHeader: { minHeight: 18 },
+  columnLabel: { fontSize: 12, lineHeight: 16, fontWeight: '600', textAlign: 'center', opacity: 0.8 },
+  setRow: { borderRadius: Radius.control, borderWidth: 1, paddingVertical: Spacing.xs },
+  number: { flexBasis: 0, flexGrow: 1, minWidth: 0, textAlign: 'center' },
+  last: { flexBasis: 24, flexGrow: 4, minWidth: 0 },
+  weight: { flexBasis: 16, flexGrow: 3, minWidth: 0 },
+  column: { flexBasis: 8, flexGrow: 2, minWidth: 0 },
+  center: { textAlign: 'center' },
+  setNumber: { fontSize: 16, lineHeight: 20, fontFamily: Typeface.semibold, fontVariant: ['tabular-nums'] },
+  previousText: { fontSize: 12, lineHeight: 16, minWidth: 0 },
   field: {
-    height: 40,
-    minHeight: 40,
+    minHeight: SET_CONTROL_HEIGHT,
     paddingVertical: 0,
-    paddingHorizontal: Spacing.one,
-    borderRadius: Spacing.two,
+    paddingHorizontal: 2,
+    borderRadius: Radius.control,
+    borderWidth: 1,
+    textAlign: 'center',
     fontSize: 16,
-  },
-  value: {
+    fontFamily: Typeface.semibold,
     fontVariant: ['tabular-nums'],
   },
-  tick: {
-    width: 36,
-    height: 36,
-    borderRadius: Spacing.two,
-    borderWidth: StyleSheet.hairlineWidth,
+  readOnlyField: {
+    minHeight: SET_CONTROL_HEIGHT,
+    borderRadius: Radius.control,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  tickSpace: {
-    width: 36,
+  checkColumn: { alignItems: 'center' },
+  tick: {
+    alignSelf: 'center',
+    width: '100%',
+    maxWidth: SET_CONTROL_HEIGHT,
+    height: SET_CONTROL_HEIGHT,
+    borderRadius: Radius.control,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
+  pressed: { opacity: 0.72 },
+  addSet: {
+    minHeight: 40,
+    borderRadius: Radius.control,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  addSetText: { fontFamily: Typeface.semibold, fontSize: 14, lineHeight: 20 },
+  disabled: { opacity: 0.5 },
 });

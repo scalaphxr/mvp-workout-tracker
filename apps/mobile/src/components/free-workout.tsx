@@ -1,3 +1,4 @@
+import type { SetLogRow } from '@mvp/schemas';
 import { useRouter } from 'expo-router';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -12,19 +13,17 @@ import {
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Button } from '@/components/button';
+import { ScrollEdge } from '@/components/scroll-edge';
+import { useScreenScroll } from '@/components/scroll-motion';
 import { ExerciseSets } from '@/components/exercise-sets';
-import { elementEntrance, elementExit } from '@/components/entrance';
-import { RecordBanner } from '@/components/record-banner';
-import { RestTimer } from '@/components/rest-timer';
+import { elementExit } from '@/components/entrance';
 import { ThemedText } from '@/components/themed-text';
-import { ConfirmButton } from '@/components/ui';
-import { WorkoutExerciseSwipe, workoutExerciseLayout } from '@/components/workout-exercise-swipe';
-import { MaxContentWidth, Spacing } from '@/constants/theme';
+import { WorkoutExerciseSwipe } from '@/components/workout-exercise-swipe';
+import { WorkoutRestPanel } from '@/components/workout-rest-panel';
+import { ContentLayout, Spacing, Typography } from '@/constants/theme';
 import {
   abandonSession,
   finishSession,
-  lastPerformance,
   logSet,
   recordsOfSet,
   type SessionExerciseView,
@@ -32,24 +31,23 @@ import {
   type SetRecords,
   type SetValues,
 } from '@/data/sessions';
-import { useTheme } from '@/hooks/use-theme';
+import { useWorkoutMountLimit } from '@/hooks/use-workout-mount-limit';
 import { useCatalog } from '@/lib/catalog';
 import { haptic } from '@/lib/feedback';
 import { itemDefaults } from '@/lib/item-defaults';
-import { mutate, useLocal } from '@/lib/local';
+import { mutate } from '@/lib/local';
 import { useRestTimer } from '@/lib/rest-timer';
 import { syncNow } from '@/lib/sync';
 import { useRecordText } from '@/lib/workout';
 import { useWorkoutExerciseFocus } from '@/lib/workout-exercise-focus';
 
 /** The workout without a program: the exercises the user picked, each with a table of sets. */
-export function FreeWorkout({ view }: { view: SessionView }) {
+export function FreeWorkout({ view, history }: { view: SessionView; history: ReadonlyMap<string, SetLogRow[]> }) {
   const { t } = useTranslation();
-  const theme = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const trackScroll = useScreenScroll();
   const stopRest = useRestTimer((state) => state.stop);
-  const resting = useRestTimer((state) => state.endsAt !== null);
   const focusId = useWorkoutExerciseFocus((state) => state.id);
   const clearFocus = useWorkoutExerciseFocus((state) => state.set);
   const scroll = useRef<ScrollViewInstance>(null);
@@ -74,6 +72,7 @@ export function FreeWorkout({ view }: { view: SessionView }) {
   });
 
   const { session, exercises } = view;
+  const visible = useWorkoutMountLimit(exercises.length, exercises.findIndex((entry) => entry.exercise.id === focusId));
 
   const finish = () => {
     stopRest();
@@ -96,82 +95,65 @@ export function FreeWorkout({ view }: { view: SessionView }) {
   };
 
   return (
-    <View style={styles.screen}>
+    <View style={styles.fill}>
       {/* Only the list makes way for the keyboard: the panel under it stays where it is. */}
       <KeyboardAvoidingView
-        style={styles.keyboard}
+        style={[styles.fill, { marginLeft: insets.left, marginRight: insets.right }]}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView
-          ref={scroll}
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={[styles.list, {
-            paddingLeft: insets.left + Spacing.three,
-            paddingRight: insets.right + Spacing.three,
-            paddingBottom: insets.bottom + Spacing.four,
-          }]}>
-          <ThemedText type="heading" style={styles.title}>{t('workout.freeTitle')}</ThemedText>
-          {exercises.length === 0 && (
-            <ThemedText themeColor="textSecondary" style={styles.empty}>
-              {t('workout.freeEmpty')}
-            </ThemedText>
-          )}
-          {exercises.map((entry) => (
-            <Animated.View
-              key={entry.exercise.id}
-              entering={elementEntrance}
-              exiting={elementExit}
-              layout={workoutExerciseLayout}
-              onLayout={({ nativeEvent }) => {
-                positions.current.set(entry.exercise.id, nativeEvent.layout.y);
-                if (focusId === entry.exercise.id) showCard(entry.exercise.id);
-              }}>
-              <WorkoutExerciseSwipe entry={entry} onRemoved={() => positions.current.delete(entry.exercise.id)}>
-                {(actions) => (
-                  <ExerciseCard
-                    key={entry.exercise.exercise_id}
-                    sessionId={session.id}
-                    entry={entry}
-                    onRecord={setRecord}
-                    actions={actions}
-                  />
-                )}
-              </WorkoutExerciseSwipe>
-            </Animated.View>
-          ))}
-          <View style={styles.ending}>
-            <Button
-              title={t('workout.addExercise')}
-              onPress={() =>
-                router.push({ pathname: '/exercise-picker', params: { sessionId: session.id } })
-              }
-            />
-            <Button variant="secondary" title={t('workout.finish')} onPress={finish} />
-            <ConfirmButton title={t('workout.abandonFree')} onConfirm={abandon} />
-          </View>
-        </ScrollView>
+        <ScrollEdge>
+          <ScrollView
+            onScroll={trackScroll}
+            scrollEventThrottle={16}
+            ref={scroll}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={[styles.list, {
+              paddingBottom: Spacing.xxl,
+            }]}>
+            <ThemedText type="heading" style={styles.title}>{t('workout.freeTitle')}</ThemedText>
+            {exercises.length === 0 && (
+              <ThemedText themeColor="textSecondary" style={styles.empty}>
+                {t('workout.freeEmpty')}
+              </ThemedText>
+            )}
+            {exercises.slice(0, visible).map((entry) => (
+              <Animated.View
+                key={entry.exercise.id}
+                exiting={elementExit}
+                onLayout={({ nativeEvent }) => {
+                  positions.current.set(entry.exercise.id, nativeEvent.layout.y);
+                  if (focusId === entry.exercise.id) showCard(entry.exercise.id);
+                }}>
+                <WorkoutExerciseSwipe entry={entry} onRemoved={() => positions.current.delete(entry.exercise.id)}>
+                  {(actions) => (
+                    <ExerciseCard
+                      key={entry.exercise.exercise_id}
+                      last={history.get(entry.exercise.exercise_id) ?? []}
+                      entry={entry}
+                      onRecord={setRecord}
+                      actions={actions}
+                    />
+                  )}
+                </WorkoutExerciseSwipe>
+              </Animated.View>
+            ))}
+          </ScrollView>
+        </ScrollEdge>
       </KeyboardAvoidingView>
 
-      {(record !== null || resting) && (
-        <View
-          style={[
-            styles.panel,
-            { borderTopColor: theme.backgroundElement, paddingBottom: insets.bottom + Spacing.two },
-          ]}>
-          {record && <RecordBanner text={record} />}
-          <RestTimer />
-        </View>
-      )}
+      <WorkoutRestPanel key={session.id} record={record} exercises={exercises}
+        onAdd={() => router.push({ pathname: '/exercise-picker', params: { sessionId: session.id } })}
+        onFinish={finish} onAbandon={abandon} abandonLabel={t('workout.abandonFree')} />
     </View>
   );
 }
 
 function ExerciseCard({
-  sessionId,
+  last,
   entry,
   onRecord,
   actions,
 }: {
-  sessionId: string;
+  last: readonly SetLogRow[];
   entry: SessionExerciseView;
   onRecord: (text: string) => void;
   actions: ReactNode;
@@ -182,7 +164,6 @@ function ExerciseCard({
   const recordText = useRecordText();
   const { exercise: row, sets } = entry;
   const exercise = exerciseById.get(row.exercise_id);
-  const last = useLocal((ctx) => lastPerformance(ctx, row.exercise_id, sessionId), [row.exercise_id, sessionId]);
 
   /** The set is in the database before the screen moves on, and checked for records first. */
   const save = (values: SetValues) => {
@@ -222,35 +203,16 @@ function ExerciseCard({
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    alignSelf: 'center',
-  },
-  keyboard: {
+  fill: {
     flex: 1,
   },
-  list: {
-    padding: Spacing.three,
-    gap: Spacing.three,
-  },
+  list: ContentLayout.screen,
   title: {
-    fontSize: 28,
-    lineHeight: 34,
+    ...Typography.title,
     fontWeight: 700,
   },
   empty: {
     textAlign: 'center',
-    paddingVertical: Spacing.five,
-  },
-  ending: {
-    gap: Spacing.two,
-  },
-  panel: {
-    gap: Spacing.two,
-    paddingHorizontal: Spacing.three,
-    paddingTop: Spacing.two,
-    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingVertical: Spacing.xxxl,
   },
 });

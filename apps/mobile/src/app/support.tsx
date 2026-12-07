@@ -3,15 +3,15 @@ import { EmailSchema } from '@mvp/schemas';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Platform, StyleSheet, Switch, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/button';
 import { Chip } from '@/components/chip';
+import { ToggleSwitch } from '@/components/toggle-switch';
 import { ThemedText } from '@/components/themed-text';
 import { CardLabel, Panel, Screen, ScreenActions, TextField } from '@/components/ui';
-import { Spacing } from '@/constants/theme';
+import { Spacing, Typography } from '@/constants/theme';
 import { useLocale } from '@/hooks/use-locale';
-import { useTheme } from '@/hooks/use-theme';
 import { listWorkoutTotals } from '@/data/history';
 import { api, ApiRequestError } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
@@ -32,7 +32,6 @@ function details() {
 export default function SupportScreen() {
   const { t } = useTranslation();
   const locale = useLocale();
-  const theme = useTheme();
   const router = useRouter();
   const signedIn = useAuthStore((state) => state.session !== null);
   const [message, setMessage] = useState('');
@@ -112,8 +111,7 @@ export default function SupportScreen() {
       {last && <Panel>
         <View style={styles.toggleRow}>
           <ThemedText type="smallBold" style={styles.toggleLabel}>{t('stitch.attachWorkout')}</ThemedText>
-          <Switch accessibilityLabel={t('stitch.attachWorkout')} value={attach} onValueChange={setAttach}
-            trackColor={{ true: theme.accent }} />
+          <ToggleSwitch label={t('stitch.attachWorkout')} value={attach} onValueChange={setAttach} />
         </View>
         <ThemedText type="small" themeColor="textSecondary">{t('stitch.attachWorkoutHint')}</ThemedText>
       </Panel>}
@@ -141,18 +139,17 @@ export default function SupportScreen() {
 }
 
 const styles = StyleSheet.create({
-  categories: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+  categories: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
   counter: { textAlign: 'right' },
-  toggleRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  toggleRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
   toggleLabel: { flex: 1 },
   title: {
-    fontSize: 24,
-    lineHeight: 30,
+    ...Typography.heading,
     fontWeight: 700,
   },
   message: {
     minHeight: 140,
-    paddingTop: Spacing.three,
+    paddingTop: Spacing.lg,
     textAlignVertical: 'top',
   },
 });

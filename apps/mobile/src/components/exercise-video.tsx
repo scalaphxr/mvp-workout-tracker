@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import YoutubePlayer from 'react-native-youtube-iframe';
 
-import { Radius } from '@/constants/theme';
+import { Radius, Surface } from '@/constants/theme';
 
 /** A YouTube video of the exercise, embedded and started from the right moment. */
 export function ExerciseVideo({ media }: { media: ExerciseMedia }) {
@@ -30,7 +30,7 @@ const styles = StyleSheet.create({
     aspectRatio: 16 / 9,
     borderRadius: Radius.card,
     overflow: 'hidden',
-    backgroundColor: '#000000',
+    backgroundColor: Surface.video,
   },
   webView: {
     opacity: 0.99,

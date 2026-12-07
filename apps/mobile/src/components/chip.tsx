@@ -1,6 +1,6 @@
 import { StyleSheet } from 'react-native';
 
-import { Spacing, Typeface } from '@/constants/theme';
+import { Layout, Radius, Spacing, Typeface } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 import { EntrancePressable } from './entrance';
@@ -13,6 +13,7 @@ export function Chip({
   onPress,
   onCard,
   disabled,
+  multiline,
 }: {
   label: string;
   selected: boolean;
@@ -20,6 +21,7 @@ export function Chip({
   /** On a card of the element colour: an unselected chip takes a darker one to stay visible. */
   onCard?: boolean;
   disabled?: boolean;
+  multiline?: boolean;
 }) {
   const theme = useTheme();
 
@@ -44,6 +46,7 @@ export function Chip({
       ]}>
       <ThemedText
         type={selected ? 'smallBold' : 'small'}
+        numberOfLines={multiline ? undefined : 2}
         style={!selected && styles.label}
         themeColor={selected ? 'accent' : 'text'}>
         {label}
@@ -53,11 +56,14 @@ export function Chip({
 }
 
 const styles = StyleSheet.create({
-  label: { fontFamily: Typeface.displayMedium },
+  label: { fontFamily: Typeface.semibold },
   chip: {
-    minHeight: 44,
-    paddingHorizontal: Spacing.three + Spacing.one,
-    borderRadius: 22,
+    minHeight: Layout.touchTarget,
+    minWidth: Layout.touchTarget,
+    maxWidth: '100%',
+    paddingVertical: Spacing.xs,
+    paddingHorizontal: Spacing.xl,
+    borderRadius: Radius.control,
     overflow: 'hidden',
     borderWidth: 1,
     justifyContent: 'center',

@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { parseNumber } from '@mvp/domain';
-import { type ComponentProps, type ReactNode, useState } from 'react';
+import { Children, type ComponentProps, isValidElement, type ReactNode, type Ref, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Image,
@@ -9,15 +9,17 @@ import {
   Platform,
   Pressable,
   ScrollView,
+  type ScrollViewInstance,
   type ScrollViewProps,
   StyleSheet,
   TextInput,
   type TextInputProps,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { FloatingTabBarAddonSpace, FloatingTabBarSpace, MaxContentWidth, Radius, Spacing, Typeface } from '@/constants/theme';
+import { ContentLayout, FloatingTabBarAddonSpace, FloatingTabBarSpace, Layout, Radius, safeBottomPadding, Spacing, Typeface, Typography } from '@/constants/theme';
 import { useLocale } from '@/hooks/use-locale';
 import { useTheme } from '@/hooks/use-theme';
 import { formatNumber } from '@/lib/format';
@@ -26,7 +28,10 @@ import { useRestTimer } from '@/lib/rest-timer';
 import { Button } from './button';
 import { EntrancePressable, EntranceView } from './entrance';
 import { ScreenGlow } from './gradients';
+import { ActiveIndicator, ActiveIndicatorGroup, AnimatedNumber, AnimatedProgressBar, ScrollReveal } from './motion';
 import { ScreenHeader } from './screen-header';
+import { ScrollEdge } from './scroll-edge';
+import { useScreenScroll } from './scroll-motion';
 import { ThemedText } from './themed-text';
 import { ThemedView } from './themed-view';
 
@@ -38,53 +43,85 @@ type IconName = ComponentProps<typeof Ionicons>['name'];
  * A title adds the fixed tab header and leaves room for the bottom navigation.
  */
 export function Screen({
-  children,
   title,
-  showProfile,
-  showReminders,
   avoidKeyboard,
   footer,
-  contentContainerStyle,
   ...rest
 }: ScrollViewProps & {
   title?: string;
-  showProfile?: boolean;
-  showReminders?: boolean;
   avoidKeyboard?: boolean;
   footer?: ReactNode;
 }) {
   const theme = useTheme();
-  const insets = useSafeAreaInsets();
   const isTab = title !== undefined;
-  const tabResting = useRestTimer((state) => isTab && state.endsAt !== null);
 
   return (
-    <EntranceView screen style={[styles.fill, { backgroundColor: theme.background }]}>
+    <EntranceView screen instant={isTab} style={[styles.fill, { backgroundColor: theme.background }]}>
       <ScreenGlow />
-      {isTab && <ScreenHeader title={title} showProfile={showProfile} showReminders={showReminders} />}
+      {isTab && <ScreenHeader title={title} />}
       <KeyboardAvoidingView
         style={styles.fill}
         enabled={avoidKeyboard ?? (footer !== undefined && !isTab)}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
-          automaticallyAdjustKeyboardInsets={footer === undefined && !isTab}
-          {...rest}
-          style={[styles.fill, { marginLeft: insets.left, marginRight: insets.right }, rest.style]}
-          contentContainerStyle={[
-            styles.screen,
-            !isTab && footer === undefined && { paddingBottom: Spacing.three + insets.bottom },
-            contentContainerStyle,
-            isTab && {
-              paddingBottom: insets.bottom + FloatingTabBarSpace + (tabResting ? FloatingTabBarAddonSpace : 0),
-            },
-          ]}>
-          {children}
-        </ScrollView>
-        {footer}
+        <ScrollEdge>
+          <ScreenScroll {...rest} tab={isTab} hasFooter={footer !== undefined} />
+        </ScrollEdge>
+        {isTab && footer !== undefined ? <TabFooter>{footer}</TabFooter> : footer}
       </KeyboardAvoidingView>
     </EntranceView>
+  );
+}
+
+function useTabBottom(enabled: boolean, bottomInset: number) {
+  const resting = useRestTimer((state) => enabled && state.endsAt !== null);
+  return bottomInset + FloatingTabBarSpace + (resting ? FloatingTabBarAddonSpace : 0);
+}
+
+function TabFooter({ children }: { children: ReactNode }) {
+  const { bottom } = useSafeAreaInsets();
+  const paddingBottom = useTabBottom(true, bottom);
+  return <View style={{ paddingBottom }}>{children}</View>;
+}
+
+export function ScreenScroll({ children, tab = false, hasFooter = false, active = true, scrollRef,
+  contentContainerStyle, onScroll, ...rest }: ScrollViewProps & {
+  tab?: boolean;
+  hasFooter?: boolean;
+  active?: boolean;
+  scrollRef?: Ref<ScrollViewInstance>;
+}) {
+  const insets = useSafeAreaInsets();
+  const tabBottom = useTabBottom(tab && !hasFooter, insets.bottom);
+  const trackScroll = useScreenScroll(active);
+
+  return (
+    <ScrollView
+      ref={scrollRef}
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
+      automaticallyAdjustKeyboardInsets={!hasFooter && !tab}
+      {...rest}
+      onScroll={(event) => { trackScroll(event); onScroll?.(event); }}
+      scrollEventThrottle={16}
+      style={[styles.fill, { marginLeft: insets.left, marginRight: insets.right }, rest.style]}
+      contentContainerStyle={[
+        styles.screen,
+        !tab && !hasFooter && { paddingBottom: Spacing.lg + insets.bottom },
+        contentContainerStyle,
+        tab && { paddingBottom: hasFooter ? Spacing.lg : tabBottom },
+      ]}>
+      {revealCards(children)}
+    </ScrollView>
+  );
+}
+
+function revealCards(children: ReactNode) {
+  let index = 0;
+  return Children.map(children, (child) =>
+    isValidElement(child) && (child.type === Card || child.type === Panel || child.type === MetricCard ||
+      child.type === PictureNote)
+      ? <ScrollReveal index={index++}>{child}</ScrollReveal>
+      : child,
   );
 }
 
@@ -112,14 +149,14 @@ export function Section({
             onPress={action.onPress}
             hitSlop={8}
             style={({ pressed }) => [styles.sectionAction, pressed && styles.pressed]}>
-            <ThemedText type="smallBold" style={{ color: theme.accent }}>
+            <ThemedText type="smallBold" themeColor="accent">
               {action.title}
             </ThemedText>
             <Ionicons name="chevron-forward" size={18} color={theme.accent} />
           </Pressable>
         )}
       </View>
-      {children}
+      {revealCards(children)}
     </View>
   );
 }
@@ -141,14 +178,13 @@ export function CardLabel({ icon, title, color }: { icon: IconName; title: strin
 /** A big number with its unit in small grey type after it. */
 export function Metric({ value, unit }: { value: string; unit?: string }) {
   return (
-    <ThemedText type="metric">
-      {value}
+    <AnimatedNumber value={value} adjustsFontSizeToFit>
       {unit !== undefined && (
         <ThemedText type="default" themeColor="textSecondary" style={styles.unit}>
           {` ${unit}`}
         </ThemedText>
       )}
-    </ThemedText>
+    </AnimatedNumber>
   );
 }
 
@@ -363,31 +399,35 @@ export function Segmented<T extends string>({
   onChange: (value: T) => void;
 }) {
   const theme = useTheme();
+  const indicator = useId();
+  const { width } = useWindowDimensions();
   return (
-    <EntranceView style={styles.segments} accessibilityRole="tablist">
-      {options.map((option) => {
-        const selected = option.value === value;
-        return (
-          <Pressable
-            key={option.value}
-            accessibilityRole="tab"
-            accessibilityLabel={option.label}
-            accessibilityState={{ selected }}
-            onPress={() => onChange(option.value)}
-            style={styles.segment}>
-            {/* Headings side by side: the chosen one in the accent, underlined. */}
-            <ThemedText
-              type="section"
-              style={[styles.segmentText, { color: selected ? theme.highlight : theme.text }]}>
-              {option.label}
-            </ThemedText>
-            <View
-              style={[styles.segmentLine, { backgroundColor: selected ? theme.bright : 'transparent' }]}
-            />
-          </Pressable>
-        );
-      })}
-    </EntranceView>
+    <ActiveIndicatorGroup>
+      <EntranceView style={styles.segments} accessibilityRole="tablist">
+        {options.map((option) => {
+          const selected = option.value === value;
+          return (
+            <Pressable
+              key={option.value}
+              accessibilityRole="tab"
+              accessibilityLabel={option.label}
+              accessibilityState={{ selected }}
+              onPress={() => onChange(option.value)}
+              style={styles.segment}>
+              {/* Headings side by side: the chosen one in the accent, underlined. */}
+              <ThemedText
+                type="section"
+                numberOfLines={2}
+                style={[styles.segmentText, width <= 390 && Typography.body,
+                  { color: selected ? theme.highlight : theme.text }]}>
+                {option.label}
+              </ThemedText>
+              {selected && <ActiveIndicator layoutId={indicator} color={theme.bright} />}
+            </Pressable>
+          );
+        })}
+      </EntranceView>
+    </ActiveIndicatorGroup>
   );
 }
 
@@ -423,14 +463,14 @@ export function Panel({ title, children }: Readonly<{ title?: string; children: 
   );
 }
 
-export function ProgressTrack({ label, value }: Readonly<{ label: string; value: number }>) {
+export function ProgressTrack({ label, value, color }: Readonly<{ label: string; value: number; color?: string }>) {
   const theme = useTheme();
   const progress = Math.min(100, Math.max(0, Math.round(value)));
   return (
     <View accessibilityRole="progressbar" accessibilityLabel={label}
-      accessibilityValue={{ min: 0, max: 100, now: progress }}
+      aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}
       style={[styles.track, { backgroundColor: theme.backgroundSelected }]}>
-      <View style={[styles.trackFill, { width: `${progress}%`, backgroundColor: theme.accent }]} />
+      <AnimatedProgressBar progress={progress / 100} color={color ?? theme.accent} />
     </View>
   );
 }
@@ -442,7 +482,7 @@ export function ScreenActions({ children }: Readonly<{ children: ReactNode }>) {
     <View style={[styles.actionSurface, {
       backgroundColor: theme.background,
       borderTopColor: theme.separator,
-      paddingBottom: Math.max(Spacing.two, insets.bottom),
+      paddingBottom: safeBottomPadding(insets.bottom),
       paddingLeft: insets.left,
       paddingRight: insets.right,
     }]}>
@@ -460,6 +500,7 @@ export function LinkRow({
   iconColor,
   selected,
   expanded,
+  wrapSubtitle,
   onPress,
 }: {
   title: string;
@@ -470,6 +511,7 @@ export function LinkRow({
   iconColor?: string;
   selected?: boolean;
   expanded?: boolean;
+  wrapSubtitle?: boolean;
   onPress: () => void;
 }) {
   const theme = useTheme();
@@ -483,15 +525,15 @@ export function LinkRow({
       {icon && <IconPlate icon={icon} color={iconColor} size={40} />}
       <View style={styles.rowText}>
         <View style={styles.rowTitle}>
-          <ThemedText style={[styles.shrink, styles.linkRowTitle]}>{title}</ThemedText>
+          <ThemedText style={[styles.shrink, styles.linkRowTitle]} numberOfLines={2}>{title}</ThemedText>
           {badge !== undefined && (
             <View style={[styles.badge, { backgroundColor: theme.backgroundSelected }]}>
-              <ThemedText type="small">{badge}</ThemedText>
+              <ThemedText type="small" style={styles.numeric} numberOfLines={1}>{badge}</ThemedText>
             </View>
           )}
         </View>
         {subtitle !== undefined && (
-          <ThemedText type="small" themeColor="textSecondary">
+          <ThemedText type="small" themeColor="textSecondary" numberOfLines={wrapSubtitle ? undefined : 2}>
             {subtitle}
           </ThemedText>
         )}
@@ -621,14 +663,16 @@ export function Stepper({
             accessibilityRole="button"
             accessibilityLabel={`${label}: ${text ?? value}`}
             accessibilityHint={t('item.typeHint')}
+            style={styles.stepValueTarget}
             onPress={() => setDraft(formatNumber(typed.value, locale))}>
             <ThemedText
+              numberOfLines={1}
               style={[styles.stepValue, styles.stepTappable, { borderColor: theme.backgroundSelected }]}>
               {text ?? value}
             </ThemedText>
           </Pressable>
         ) : (
-          <ThemedText style={styles.stepValue} accessibilityLabel={`${label}: ${text ?? value}`}>
+          <ThemedText style={styles.stepValue} numberOfLines={1} accessibilityLabel={`${label}: ${text ?? value}`}>
             {text ?? value}
           </ThemedText>
         )}
@@ -638,68 +682,86 @@ export function Stepper({
   );
 }
 
+export function DestructiveTextButton({ title, icon, onPress }: {
+  title: string;
+  icon: IconName;
+  onPress: () => void;
+}) {
+  const theme = useTheme();
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={onPress}
+      style={({ pressed }) => [styles.destructiveTextButton, pressed && styles.destructiveTextPressed]}>
+      <Ionicons name={icon} size={16} color={theme.danger} aria-hidden />
+      <ThemedText type="small" themeColor="danger" style={styles.destructiveTextLabel}>{title}</ThemedText>
+    </Pressable>
+  );
+}
+
 /** A destructive action that asks once more before it happens. */
-export function ConfirmButton({ title, onConfirm }: { title: string; onConfirm: () => void }) {
+export function ConfirmButton({ title, onConfirm, renderTrigger, confirmIcon, compact = false }: {
+  title: string;
+  onConfirm: () => void;
+  renderTrigger?: (onPress: () => void) => ReactNode;
+  confirmIcon?: IconName;
+  compact?: boolean;
+}) {
   const { t } = useTranslation();
   const [asking, setAsking] = useState(false);
 
-  if (!asking) return <Button variant="secondary" title={title} onPress={() => setAsking(true)} />;
+  if (!asking) {
+    const ask = () => setAsking(true);
+    return renderTrigger ? renderTrigger(ask) : <Button compact={compact} variant="secondary" title={title} onPress={ask} />;
+  }
   return (
     <EntranceView style={styles.confirm}>
       <ThemedText themeColor="danger" style={styles.shrink}>
         {t('common.confirm')}
       </ThemedText>
-      <Button variant="secondary" title={t('common.cancel')} onPress={() => setAsking(false)} />
-      <Button title={t('common.yes')} onPress={onConfirm} />
+      <Button compact={compact || !!confirmIcon} variant="secondary" title={t('common.cancel')} onPress={() => setAsking(false)} />
+      {confirmIcon
+        ? <DestructiveTextButton title={title} icon={confirmIcon} onPress={onConfirm} />
+        : <Button compact={compact} title={t('common.yes')} onPress={onConfirm} />}
     </EntranceView>
   );
 }
 
 const styles = StyleSheet.create({
-  groupTitle: { fontSize: 20, lineHeight: 26 },
-  panel: { padding: Spacing.three, gap: Spacing.two, borderRadius: Radius.card },
-  track: { height: Spacing.two, borderRadius: Radius.pill, overflow: 'hidden' },
-  trackFill: { height: '100%', borderRadius: Radius.pill },
-  actionSurface: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: Spacing.two },
+  groupTitle: { ...Typography.subheading },
+  panel: { ...ContentLayout.card, gap: Spacing.sm },
+  track: { height: Spacing.sm, borderRadius: Radius.card, overflow: 'hidden' },
+  actionSurface: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: Spacing.sm },
   actionContent: {
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    alignSelf: 'center',
-    paddingHorizontal: Spacing.three,
-    gap: Spacing.two,
+    ...ContentLayout.frame,
+    paddingHorizontal: Layout.gutter,
+    gap: Spacing.sm,
   },
   fill: {
     flex: 1,
   },
   screen: {
-    padding: Spacing.three,
-    paddingBottom: Spacing.five,
-    gap: Spacing.four,
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    alignSelf: 'center',
+    ...ContentLayout.screen,
+    paddingBottom: Spacing.xxxl,
   },
   section: {
-    gap: Spacing.two + Spacing.one,
+    gap: Spacing.md,
   },
   sectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: Spacing.three,
-    paddingHorizontal: Spacing.one,
-    marginTop: Spacing.two,
+    gap: Spacing.lg,
   },
   sectionAction: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.half,
+    gap: Spacing.xs,
     minHeight: 44,
+    minWidth: Layout.touchTarget,
   },
   cardLabel: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.one + Spacing.half,
+    gap: Spacing.sm,
     flexShrink: 1,
   },
   unit: {
@@ -708,34 +770,33 @@ const styles = StyleSheet.create({
   bars: {
     flexDirection: 'row',
     alignItems: 'flex-end',
-    gap: Spacing.one,
+    gap: Spacing.xs,
     height: BARS_HEIGHT,
   },
   bar: {
-    width: 10,
-    borderRadius: 5,
+    width: Spacing.sm,
+    borderRadius: Radius.control,
   },
   metricCard: {
-    padding: Spacing.three,
-    borderRadius: Radius.card,
-    gap: Spacing.three,
+    ...ContentLayout.card,
+    gap: Spacing.lg,
   },
   metricHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: Spacing.two,
+    gap: Spacing.sm,
   },
   metricMeta: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.one,
+    gap: Spacing.xs,
   },
   metricBody: {
     flexDirection: 'row',
     alignItems: 'flex-end',
     justifyContent: 'space-between',
-    gap: Spacing.three,
+    gap: Spacing.lg,
   },
   pressedCard: {
     opacity: 0.75,
@@ -743,22 +804,19 @@ const styles = StyleSheet.create({
   tiles: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: Spacing.two + Spacing.one,
+    gap: Spacing.md,
   },
   tile: {
     flexGrow: 1,
     flexBasis: '40%',
     alignItems: 'flex-start',
-    gap: Spacing.two + Spacing.one,
-    // The same room on every side.
-    padding: Spacing.three + Spacing.one,
-    borderRadius: Radius.card,
+    gap: Spacing.md,
+    ...ContentLayout.card,
     overflow: 'hidden',
   },
   tileTitle: {
-    fontSize: 17,
-    lineHeight: 22,
-    fontFamily: Typeface.displayMedium,
+    ...Typography.body,
+    fontFamily: Typeface.semibold,
   },
   tilePicture: {
     width: 56,
@@ -766,10 +824,8 @@ const styles = StyleSheet.create({
   },
   note: {
     alignItems: 'center',
-    gap: Spacing.three,
-    padding: Spacing.four,
-    paddingTop: Spacing.three,
-    borderRadius: Radius.card,
+    gap: Spacing.lg,
+    ...ContentLayout.card,
   },
   notePicture: {
     width: 112,
@@ -777,12 +833,11 @@ const styles = StyleSheet.create({
   },
   noteText: {
     alignItems: 'center',
-    gap: Spacing.one,
+    gap: Spacing.xs,
   },
   noteTitle: {
-    fontSize: 20,
-    lineHeight: 26,
-    fontFamily: Typeface.display,
+    ...Typography.subheading,
+    fontFamily: Typeface.bold,
     textAlign: 'center',
   },
   centered: {
@@ -794,70 +849,65 @@ const styles = StyleSheet.create({
   },
   segments: {
     flexDirection: 'row',
-    gap: Spacing.two,
+    gap: Spacing.sm,
   },
   segment: {
     flex: 1,
     minWidth: 0,
-    minHeight: 44,
+    minHeight: Layout.touchTarget,
     justifyContent: 'center',
-    gap: Spacing.one,
+    paddingBottom: Spacing.sm,
   },
   segmentText: {
-    fontSize: 20,
-    lineHeight: 28,
+    ...Typography.subheading,
     textAlign: 'center',
   },
-  segmentLine: {
-    height: 3,
-    borderRadius: 2,
-    marginHorizontal: Spacing.two,
-  },
   group: {
-    gap: Spacing.two,
+    gap: Spacing.sm,
   },
   card: {
-    borderRadius: Radius.card,
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.one,
+    ...ContentLayout.card,
   },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.two,
+    gap: Spacing.sm,
     minHeight: 56,
-    paddingVertical: Spacing.two,
+    paddingVertical: Spacing.sm,
   },
   rowIcon: {
     width: 28,
   },
   rowText: {
     flex: 1,
+    minWidth: 0,
   },
   rowTitle: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.two,
+    gap: Spacing.sm,
   },
   linkRowTitle: {
-    fontFamily: Typeface.displayMedium,
+    fontFamily: Typeface.semibold,
   },
   shrink: {
     flexShrink: 1,
   },
   badge: {
-    paddingHorizontal: Spacing.two,
-    borderRadius: Spacing.two,
+    maxWidth: '45%',
+    paddingHorizontal: Spacing.sm,
+    borderRadius: Radius.control,
   },
+  numeric: { fontVariant: ['tabular-nums'] },
   pressed: {
     opacity: 0.5,
   },
   input: {
-    minHeight: 56,
-    paddingHorizontal: Spacing.three,
-    borderRadius: Radius.field,
+    minHeight: Layout.controlHeight,
+    paddingHorizontal: Spacing.lg,
+    borderRadius: Radius.control,
     borderWidth: 1,
-    fontSize: 17,
+    fontSize: Typography.body.fontSize,
     fontFamily: Typeface.medium,
   },
   stepper: {
@@ -865,19 +915,20 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: Spacing.three,
+    gap: Spacing.lg,
     minHeight: 64,
   },
   stepControls: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.two,
+    gap: Spacing.sm,
     marginLeft: 'auto',
+    maxWidth: '100%',
   },
   stepButton: {
     width: 44,
     height: 44,
-    borderRadius: 28,
+    borderRadius: Radius.control,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -885,26 +936,40 @@ const styles = StyleSheet.create({
     minWidth: 64,
     maxWidth: 144,
     textAlign: 'center',
-    fontSize: 20,
+    fontSize: Typography.subheading.fontSize,
     fontWeight: 600,
     fontFamily: Typeface.semibold,
+    fontVariant: ['tabular-nums'],
   },
+  stepValueTarget: { minHeight: Layout.touchTarget, justifyContent: 'center', flexShrink: 1 },
   /** A value that can be typed in looks like a field: underlined. */
   stepTappable: {
-    paddingVertical: Spacing.one,
+    paddingVertical: Spacing.xs,
     borderBottomWidth: 2,
   },
   stepInput: {
     minWidth: 80,
     minHeight: 48,
-    paddingHorizontal: Spacing.two,
+    paddingHorizontal: Spacing.sm,
     borderWidth: 2,
-    borderRadius: Spacing.two,
+    borderRadius: Radius.control,
   },
   confirm: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
-    gap: Spacing.two,
+    gap: Spacing.sm,
   },
+  destructiveTextButton: {
+    alignSelf: 'center',
+    maxWidth: '100%',
+    minHeight: Layout.touchTarget,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.xs,
+    paddingHorizontal: Spacing.sm,
+  },
+  destructiveTextLabel: { flexShrink: 1, textAlign: 'center' },
+  destructiveTextPressed: { opacity: 0.7 },
 });

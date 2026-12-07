@@ -7,9 +7,9 @@ import { Button } from '@/components/button';
 import { ThemedText } from '@/components/themed-text';
 import { Card, CardLabel, LinkRow, PictureNote, ProgressTrack, Screen, Section, Tile, TileGrid } from '@/components/ui';
 import { Pictures } from '@/constants/pictures';
-import { Radius, Spacing } from '@/constants/theme';
+import { ContentLayout, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { createProgram, getProgramTree, listPrograms } from '@/data/programs';
+import { createProgram, listProgramCards } from '@/data/programs';
 import { activeSession, nextWorkout, startSession } from '@/data/sessions';
 import { mutate, useActiveProgram, useLocal } from '@/lib/local';
 
@@ -20,18 +20,7 @@ export default function ProgramsScreen() {
   const activeId = useActiveProgram((state) => state.id);
   const next = useLocal((ctx) => activeId ? nextWorkout(ctx, activeId) : null, [activeId]);
   const setActive = useActiveProgram((state) => state.set);
-  const programs = useLocal((ctx) =>
-    listPrograms(ctx).map((program) => {
-      const tree = getProgramTree(ctx, program.id);
-      return {
-        program,
-        days: tree?.days.filter((day) => day.kind === 'regular').length ?? 0,
-        exercises: tree?.items.length ?? 0,
-        dayIdsWithExercises: new Set(tree?.items.map((item) => item.program_day_id)),
-        everySessionDayId: tree?.days.find((day) => day.kind === 'every_session')?.id,
-      };
-    }),
-  );
+  const programs = useLocal(listProgramCards);
 
   const open = (id: string) => router.push({ pathname: '/program/[id]', params: { id } });
 
@@ -63,15 +52,12 @@ export default function ProgramsScreen() {
   const others = programs.filter((entry) => entry !== active);
 
   return (
-    <Screen title="" showReminders>
+    <Screen title={t('tabs.programs')}>
       <View style={styles.intro}>
-        <View style={styles.headingRow}>
-          <ThemedText type="largeTitle" style={styles.grow} accessibilityRole="header">{t('tabs.programs')}</ThemedText>
-          <View style={[styles.count, { backgroundColor: theme.backgroundSelected }]}>
-            <ThemedText type="smallBold">{t('stitch.programCount', { count: programs.length })}</ThemedText>
-          </View>
+        <ThemedText type="small" themeColor="textSecondary" style={styles.grow}>{t('stitch.programsIntro')}</ThemedText>
+        <View style={[styles.count, { backgroundColor: theme.backgroundSelected }]}>
+          <ThemedText type="smallBold">{t('stitch.programCount', { count: programs.length })}</ThemedText>
         </View>
-        <ThemedText type="small" themeColor="textSecondary">{t('stitch.programsIntro')}</ThemedText>
       </View>
       {programs.length === 0 && (
         <PictureNote picture={Pictures.calendar} title={t('programs.emptyTitle')} text={t('programs.emptyText')} />
@@ -154,30 +140,28 @@ export default function ProgramsScreen() {
 }
 
 const styles = StyleSheet.create({
-  intro: { gap: Spacing.one },
-  headingRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: Spacing.two },
-  count: { paddingHorizontal: Spacing.two, paddingVertical: Spacing.one, borderRadius: Radius.pill },
-  progress: { gap: Spacing.one },
+  intro: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
+  count: { paddingHorizontal: Spacing.sm, paddingVertical: Spacing.xs, borderRadius: Radius.card },
+  progress: { gap: Spacing.xs },
   hero: {
-    gap: Spacing.two,
-    padding: Spacing.three + Spacing.one,
-    borderRadius: Radius.card,
+    gap: Spacing.sm,
+    ...ContentLayout.card,
     overflow: 'hidden',
   },
   heroMeta: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'space-between',
-    gap: Spacing.two,
+    gap: Spacing.sm,
   },
   heroOpen: {
     alignItems: 'center',
     justifyContent: 'center',
     minHeight: 44,
     minWidth: 44,
-    borderRadius: Radius.field,
+    borderRadius: Radius.control,
   },
-  heroActions: { flexDirection: 'row', alignItems: 'stretch', gap: Spacing.two, marginTop: Spacing.one },
+  heroActions: { flexDirection: 'row', alignItems: 'stretch', gap: Spacing.sm, marginTop: Spacing.xs },
   grow: { flex: 1 },
   pressed: {
     opacity: 0.75,

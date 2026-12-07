@@ -1,6 +1,6 @@
 import { ActivityIndicator, StyleSheet, type PressableProps } from 'react-native';
 
-import { Radius, Spacing, Typeface } from '@/constants/theme';
+import { Layout, Radius, Spacing, Typeface, Typography } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 import { EntrancePressable } from './entrance';
@@ -32,7 +32,6 @@ export function Button({ title, variant = 'primary', compact, loading, disabled,
         styles.button,
         compact && styles.compact,
         { backgroundColor: background },
-        variant === 'contrast' && styles.contrast,
         pressed && styles.pressed,
         inactive && styles.inactive,
       ]}
@@ -49,25 +48,23 @@ export function Button({ title, variant = 'primary', compact, loading, disabled,
 
 const styles = StyleSheet.create({
   button: {
-    minHeight: 56,
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.two,
-    borderRadius: Radius.pill,
+    minHeight: Layout.controlHeight,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.sm,
+    borderRadius: Radius.control,
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
   },
   compact: {
-    minHeight: 44,
+    minHeight: Layout.touchTarget,
     minWidth: 132,
-    paddingHorizontal: Spacing.four,
-    paddingVertical: Spacing.one,
+    paddingHorizontal: Spacing.xxl,
+    paddingVertical: Spacing.xs,
   },
-  contrast: { borderRadius: Radius.field },
   title: {
-    fontSize: 17,
-    lineHeight: 24,
-    fontFamily: Typeface.displayMedium,
+    ...Typography.body,
+    fontFamily: Typeface.semibold,
     textAlign: 'center',
   },
   pressed: {

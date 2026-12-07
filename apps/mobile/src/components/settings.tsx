@@ -1,9 +1,8 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Platform, StyleSheet, Switch, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 
-import { Radius, Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
+import { ContentLayout, Spacing } from '@/constants/theme';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { allowReminders } from '@/lib/feedback';
@@ -13,12 +12,20 @@ import { useUnits } from '@/lib/units';
 import { useWeeklyGoal } from '@/lib/weekly-goal';
 
 import { Chip } from './chip';
+import { ProfileDivider, type ProfileOption, ProfileOptions, ProfileRow } from './profile-layout';
+import { ToggleSwitch } from './toggle-switch';
 import { ThemedText } from './themed-text';
 import { ThemedView } from './themed-view';
+import { useThemeTransition } from './theme-transition-context';
 import { Stepper } from './ui';
 
 const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7] as const;
 const DAY_MINUTES = 24 * 60;
+const themeOptions = [
+  { value: 'light', icon: 'sunny-outline' },
+  { value: 'dark', icon: 'moon-outline' },
+  { value: 'system', icon: 'contrast-outline' },
+] as const satisfies readonly Omit<ProfileOption<Preferences['theme']>, 'label'>[];
 
 const toMinutes = (time: string) => {
   const [hours = 0, minutes = 0] = time.split(':').map(Number);
@@ -41,7 +48,6 @@ function Toggle({
   value: boolean;
   onChange: (value: boolean) => void;
 }) {
-  const theme = useTheme();
   return (
     <View style={styles.toggle}>
       <View style={styles.grow}>
@@ -52,11 +58,10 @@ function Toggle({
           </ThemedText>
         )}
       </View>
-      <Switch
-        accessibilityLabel={title}
+      <ToggleSwitch
+        label={title}
         value={value}
         onValueChange={onChange}
-        trackColor={{ true: theme.accent }}
       />
     </View>
   );
@@ -76,82 +81,64 @@ export function TrainingSettings() {
   const rest = usePreferences((state) => state.defaultRestSec);
   const restAlerts = usePreferences((state) => state.restAlerts);
   const set = usePreferences((state) => state.set);
+  const [detail, setDetail] = useState<'rest' | 'streak' | null>(null);
+  const restText = rest === null ? t('settings.restAuto') : formatDuration(t, rest);
 
   return (
-    <ThemedView type="backgroundElement" style={styles.card}>
-      <View style={styles.toggle}>
-        <ThemedText style={styles.grow}>{t('settings.units')}</ThemedText>
-        <View style={styles.chips}>
-          {(['kg', 'lb'] as const).map((value) => (
-            <Chip
-              key={value}
-              label={t(`settings.${value}`)}
-              selected={units === value}
-              onCard
-              onPress={() => {
-                set({ units: value });
-                saveOnServer({ units: value });
-              }}
-            />
-          ))}
-        </View>
-      </View>
-
-      <Stepper
-        label={t('streak.goal')}
-        value={goal ?? 3}
-        min={1}
-        max={7}
-        onChange={(weeklyGoal) => set({ weeklyGoal })}
-      />
-      <ThemedText type="small" themeColor="textSecondary">
-        {t('streak.goalHint')}
-      </ThemedText>
-      {own !== null && (
-        <View style={styles.chips}>
-          <Chip
-            label={t('streak.goalAuto')}
-            selected={false}
-            onCard
-            onPress={() => set({ weeklyGoal: null })}
-          />
-        </View>
-      )}
-
-      <Stepper
-        label={t('settings.defaultRest')}
-        value={rest ?? 0}
-        text={rest === null ? t('settings.restAuto') : formatDuration(t, rest)}
-        min={0}
-        max={600}
-        step={15}
-        onChange={(value) => {
-          set({ defaultRestSec: value === 0 ? null : value });
-          if (value > 0) saveOnServer({ default_rest_sec: value });
-        }}
-      />
-      <ThemedText type="small" themeColor="textSecondary">
-        {t('settings.defaultRestHint')}
-      </ThemedText>
-      <Toggle title={t('stitch.restAlerts')} value={restAlerts} onChange={(value) => set({ restAlerts: value })} />
-    </ThemedView>
+    <>
+      <ProfileRow icon="resize-outline" title={t('settings.units')} trailing={
+        <ProfileOptions compact value={units}
+          options={(['kg', 'lb'] as const).map((value) => ({ value, label: t(`settings.${value}`) }))}
+          onChange={(value) => {
+            set({ units: value });
+            saveOnServer({ units: value });
+          }} />
+      } />
+      <ProfileDivider />
+      <ProfileRow icon="timer-outline" title={t('settings.defaultRest')} expanded={detail === 'rest'}
+        value={restText} onPress={() => setDetail(detail === 'rest' ? null : 'rest')} />
+      {detail === 'rest' && <View style={styles.stack}>
+        <Stepper label={t('settings.defaultRest')} value={rest ?? 0} text={restText} min={0} max={600} step={15}
+          onChange={(value) => {
+            set({ defaultRestSec: value === 0 ? null : value });
+            if (value > 0) saveOnServer({ default_rest_sec: value });
+          }} />
+        <ThemedText type="small" themeColor="textSecondary">{t('settings.defaultRestHint')}</ThemedText>
+      </View>}
+      <ProfileDivider />
+      <ProfileRow icon="phone-portrait-outline" title={t('stitch.restAlerts')}
+        trailing={<ToggleSwitch label={t('stitch.restAlerts')} value={restAlerts}
+          onValueChange={(value) => set({ restAlerts: value })} />} />
+      <ProfileDivider />
+      <ProfileRow icon="flame-outline" title={t('streak.goal')} expanded={detail === 'streak'}
+        onPress={() => setDetail(detail === 'streak' ? null : 'streak')} />
+      {detail === 'streak' && <View style={styles.stack}>
+        <Stepper label={t('streak.goal')} value={goal ?? 3} min={1} max={7}
+          onChange={(weeklyGoal) => set({ weeklyGoal })} />
+        <ThemedText type="small" themeColor="textSecondary">{t('streak.goalHint')}</ThemedText>
+        {own !== null && <View style={styles.chips}>
+          <Chip label={t('streak.goalAuto')} selected={false} onCard onPress={() => set({ weeklyGoal: null })} />
+        </View>}
+      </View>}
+    </>
   );
 }
 
 export function AppearanceSettings() {
   const { t } = useTranslation();
   const theme = usePreferences((state) => state.theme);
-  const set = usePreferences((state) => state.set);
+  const changeTheme = useThemeTransition();
   return (
-    <ThemedView type="backgroundElement" style={styles.card}>
-      <ThemedText>{t('settings.theme')}</ThemedText>
-      <View style={styles.chips}>
-        {(['light', 'dark', 'system'] as const).map((value) => (
-          <Chip key={value} label={t(`settings.themes.${value}`)} onCard selected={theme === value}
-            onPress={() => set({ theme: value })} />
-        ))}
+    <View style={styles.stack}>
+      <View style={styles.themeRow}>
+        <ThemedText style={styles.grow}>{t('profile.appTheme')}</ThemedText>
+        <ThemedText type="smallBold" themeColor="accent">{t(`settings.themes.${theme}`)}</ThemedText>
       </View>
-    </ThemedView>
+      <ProfileOptions value={theme} options={themeOptions.map((option) => ({
+        ...option, label: t(`settings.themes.${option.value}`),
+      }))} onChange={changeTheme} />
+      <ThemedText type="small" themeColor="textSecondary">{t('profile.appearanceHint')}</ThemedText>
+    </View>
   );
 }
 
@@ -174,11 +161,12 @@ export function IntervalFeedbackSettings() {
 }
 
 /** The reminders of spec 6.13, each one turned off on its own. */
-export function ReminderSettings() {
+export function ReminderSettings({ inline = false }: { inline?: boolean }) {
   const { t } = useTranslation();
   const reminders = usePreferences((state) => state.reminders);
   const set = usePreferences((state) => state.set);
   const [denied, setDenied] = useState(false);
+  const [editing, setEditing] = useState<'workout' | 'weight' | null>(null);
 
   const change = async (patch: Partial<Preferences['reminders']>, turnedOn: boolean) => {
     // Permission is asked for when a reminder is turned on, never out of the blue. The web build
@@ -189,6 +177,8 @@ export function ReminderSettings() {
   };
 
   const { workout, weight, inactive } = reminders;
+  const workoutDays = WEEKDAYS.filter((day) => workout.days.includes(day))
+    .map((day) => t(`reminders.weekdays.${day}`)).join(', ');
   const time = (value: string, onChange: (time: string) => void) => (
     <Stepper
       label={t('reminders.time')}
@@ -201,14 +191,18 @@ export function ReminderSettings() {
     />
   );
 
-  return (
-    <ThemedView type="backgroundElement" style={styles.card}>
-      <Toggle
+  const content = <>
+      {inline ? <ProfileRow icon="calendar-outline" title={t('reminders.workout')}
+        subtitle={workout.enabled ? [workout.time, workoutDays]
+          .filter(Boolean).join(' • ') : undefined}
+        expanded={editing === 'workout'} onPress={() => setEditing(editing === 'workout' ? null : 'workout')}
+        trailing={<ToggleSwitch label={t('reminders.workout')} value={workout.enabled}
+          onValueChange={(enabled) => void change({ workout: { ...workout, enabled } }, enabled)} />} /> : <Toggle
         title={t('reminders.workout')}
         value={workout.enabled}
         onChange={(enabled) => void change({ workout: { ...workout, enabled } }, enabled)}
-      />
-      {workout.enabled && (
+      />}
+      {workout.enabled && (!inline || editing === 'workout') && (
         <>
           <View style={styles.chips} accessibilityLabel={t('reminders.days')}>
             {WEEKDAYS.map((day) => (
@@ -230,52 +224,57 @@ export function ReminderSettings() {
         </>
       )}
 
-      <Toggle
+      {inline && <ProfileDivider />}
+      {inline ? <ProfileRow icon="scale-outline" title={t('reminders.weight')}
+        subtitle={weight.enabled ? t('profile.dailyReminder', { time: weight.time }) : undefined}
+        expanded={editing === 'weight'} onPress={() => setEditing(editing === 'weight' ? null : 'weight')}
+        trailing={<ToggleSwitch label={t('reminders.weight')} value={weight.enabled}
+          onValueChange={(enabled) => void change({ weight: { ...weight, enabled } }, enabled)} />} /> : <Toggle
         title={t('reminders.weight')}
         value={weight.enabled}
         onChange={(enabled) => void change({ weight: { ...weight, enabled } }, enabled)}
-      />
-      {weight.enabled &&
+      />}
+      {weight.enabled && (!inline || editing === 'weight') &&
         time(weight.time, (value) => void change({ weight: { ...weight, time: value } }, false))}
 
-      <Toggle
+      {!inline && <Toggle
         title={t('reminders.inactive')}
         hint={t('reminders.inactiveHint')}
         value={inactive.enabled}
         onChange={(enabled) => void change({ inactive: { enabled } }, enabled)}
-      />
+      />}
 
       {denied && (
         <ThemedText type="small" themeColor="danger">
           {t('reminders.denied')}
         </ThemedText>
       )}
-    </ThemedView>
-  );
+    </>;
+  return inline ? content : <ThemedView type="backgroundElement" style={styles.card}>{content}</ThemedView>;
 }
 
 const styles = StyleSheet.create({
   card: {
-    padding: Spacing.three,
-    borderRadius: Radius.card,
-    gap: Spacing.two,
+    ...ContentLayout.card,
+    gap: Spacing.sm,
   },
   toggle: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.three,
+    gap: Spacing.lg,
     minHeight: 56,
   },
   grow: {
     flex: 1,
   },
   stack: {
-    gap: Spacing.two,
-    paddingVertical: Spacing.one,
+    gap: Spacing.sm,
+    paddingVertical: Spacing.xs,
   },
+  themeRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
   chips: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: Spacing.two,
+    gap: Spacing.sm,
   },
 });

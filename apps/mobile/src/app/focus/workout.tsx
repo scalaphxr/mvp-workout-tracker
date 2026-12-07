@@ -10,7 +10,7 @@ import { Chip } from '@/components/chip';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { CardLabel, Panel, Screen, ScreenActions, Section } from '@/components/ui';
-import { Radius, Spacing } from '@/constants/theme';
+import { ContentLayout, Spacing } from '@/constants/theme';
 import { startFocusSession } from '@/data/sessions';
 import { useLocale } from '@/hooks/use-locale';
 import { useTheme } from '@/hooks/use-theme';
@@ -170,17 +170,16 @@ const styles = StyleSheet.create({
   chips: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: Spacing.two,
+    gap: Spacing.sm,
   },
   item: {
-    gap: Spacing.one,
-    padding: Spacing.three,
-    borderRadius: Radius.card,
+    gap: Spacing.xs,
+    ...ContentLayout.card,
   },
   itemActions: {
     flexDirection: 'row',
-    gap: Spacing.two,
-    marginTop: Spacing.two,
+    gap: Spacing.sm,
+    marginTop: Spacing.sm,
   },
   itemTop: { flexDirection: 'row', alignItems: 'center' },
   move: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },

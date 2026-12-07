@@ -3,17 +3,21 @@ import {
   asc,
   desc,
   eq,
+  exists,
   inArray,
   isNull,
   lt,
   ne,
+  or,
   program_days,
   program_items,
   program_state,
+  programs,
   progression_state,
   session_exercises,
   sessions,
   set_logs,
+  sql,
 } from '@mvp/db/sqlite';
 import {
   acceptIncrease,
@@ -127,6 +131,22 @@ export function nextWorkout(
 
 // --- A workout ---
 
+/** The next day, provided the day or its shared block has an exercise to start. */
+export function nextWorkoutStartDay(ctx: DataContext, programId: string): Pick<ProgramDayRow, 'id' | 'title'> | null {
+  const next = nextWorkout(ctx, programId);
+  if (!next) return null;
+
+  const { id, title } = next.day;
+  const sharedDay = ctx.db.select({ id: program_days.id }).from(program_days)
+    .where(and(eq(program_days.program_id, programId), eq(program_days.kind, 'every_session'), isNull(program_days.deleted_at)))
+    .orderBy(asc(program_days.position)).limit(1);
+  const item = ctx.db.select({ id: program_items.id }).from(program_items).where(and(
+    isNull(program_items.deleted_at),
+    or(eq(program_items.program_day_id, id), inArray(program_items.program_day_id, sharedDay)),
+  )).get();
+  return item ? { id, title } : null;
+}
+
 /** The workout in progress: there is at most one. */
 export function activeSession(ctx: DataContext): SessionRow | null {
   return (
@@ -180,18 +200,17 @@ export function startSession(
       )
       .get();
     const items = [...itemsOfDay(inTx, dayId), ...(block ? itemsOfDay(inTx, block.id) : [])];
-    items.forEach((item, position) => {
-      tx.insert(session_exercises)
-        .values({
+    // Keep multi-row writes below SQLite's parameter limit, even for an imported program.
+    for (let offset = 0; offset < items.length; offset += 100) {
+      tx.insert(session_exercises).values(items.slice(offset, offset + 100).map((item, index) => ({
           ...fresh(ctx),
           session_id: session.id,
-          position,
+          position: offset + index,
           program_item_id: item.id,
           exercise_id: item.exercise_id,
           substituted_from_id: null,
-        })
-        .run();
-    });
+      }))).run();
+    }
     return session;
   });
 }
@@ -429,6 +448,15 @@ export interface SessionView {
   exercises: SessionExerciseView[];
 }
 
+export function getSessionProgramTitle(ctx: DataContext, programId: string, dayId: string | null) {
+  return ctx.db.select({ program: programs.title, day: program_days.title })
+    .from(programs)
+    .leftJoin(program_days, dayId === null ? sql`0` : and(
+      eq(program_days.id, dayId), eq(program_days.program_id, programs.id), isNull(program_days.deleted_at),
+    ))
+    .where(and(eq(programs.id, programId), isNull(programs.deleted_at))).get();
+}
+
 const setsOf = (ctx: DataContext, sessionExerciseIds: string[]) =>
   sessionExerciseIds.length === 0
     ? []
@@ -661,8 +689,47 @@ export function lastPerformance(
   exerciseId: string,
   exceptSessionId: string,
 ): SetLogRow[] {
-  const sets = earlierSets(ctx, exerciseId, exceptSessionId);
-  return sets.filter((row) => row.sessionId === sets[0]?.sessionId).map((row) => row.set);
+  return lastPerformances(ctx, [exerciseId], exceptSessionId).get(exerciseId) ?? [];
+}
+
+/** Reads only the most recent workout with a recorded set for each requested exercise. */
+export function lastPerformances(
+  ctx: DataContext,
+  exerciseIds: readonly string[],
+  exceptSessionId: string,
+): Map<string, SetLogRow[]> {
+  const history = new Map<string, SetLogRow[]>();
+  if (exerciseIds.length === 0) return history;
+
+  const liveSets = ctx.db.select({ id: set_logs.id }).from(set_logs).where(and(
+    eq(set_logs.session_exercise_id, session_exercises.id), isNull(set_logs.deleted_at),
+  ));
+  const ranked = ctx.db.$with('ranked_workout_history').as(ctx.db.select({
+    rowId: session_exercises.id,
+    exerciseId: session_exercises.exercise_id,
+    position: session_exercises.position,
+    rank: sql<number>`dense_rank() over (
+      partition by ${session_exercises.exercise_id}
+      order by ${sessions.started_at} desc, ${sessions.id} desc
+    )`.as('session_rank'),
+  }).from(session_exercises).innerJoin(sessions, eq(sessions.id, session_exercises.session_id)).where(and(
+    inArray(session_exercises.exercise_id, [...new Set(exerciseIds)]),
+    eq(sessions.status, 'finished'),
+    ne(sessions.id, exceptSessionId),
+    isNull(sessions.deleted_at),
+    exists(liveSets),
+  )));
+
+  const rows = ctx.db.with(ranked).select({ exerciseId: ranked.exerciseId, set: set_logs })
+    .from(ranked).innerJoin(set_logs, eq(set_logs.session_exercise_id, ranked.rowId))
+    .where(and(eq(ranked.rank, 1), isNull(set_logs.deleted_at)))
+    .orderBy(asc(set_logs.set_number), asc(ranked.position)).all();
+  for (const { exerciseId, set } of rows) {
+    const sets = history.get(exerciseId);
+    if (sets) sets.push(set);
+    else history.set(exerciseId, [set]);
+  }
+  return history;
 }
 
 // --- Finishing ---
@@ -841,6 +908,7 @@ export interface SessionTotals {
   session: SessionRow;
   volumeKg: number;
   durationSec: number;
+  exerciseCount: number;
   /** Calories burned, an estimate (`workoutKcal`); `null` – no body weight to go by. */
   kcal: number | null;
 }
@@ -898,6 +966,7 @@ function totalsOf(
     session,
     volumeKg: volumeKg(sets),
     durationSec,
+    exerciseCount: new Set(sets.map((set) => set.session_exercise_id)).size,
     kcal: workoutKcal({ durationSec, bodyWeightKg, logged: sets.filter((set) => !set.is_warmup) }),
   };
 }

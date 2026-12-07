@@ -73,10 +73,10 @@ export function FoodTotals({ summary, micros = false, microsOnly = false, compac
 }
 
 const styles = StyleSheet.create({
-  block: { gap: Spacing.one },
-  macros: { flexDirection: 'row', flexWrap: 'wrap', columnGap: Spacing.two, rowGap: Spacing.half },
-  headline: { justifyContent: 'center', rowGap: Spacing.two },
+  block: { gap: Spacing.xs },
+  macros: { flexDirection: 'row', flexWrap: 'wrap', columnGap: Spacing.sm, rowGap: Spacing.xs },
+  headline: { justifyContent: 'center', rowGap: Spacing.sm },
   energy: { flexBasis: '100%', alignItems: 'center' },
   energyValue: { textAlign: 'center' },
-  micro: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: Spacing.two },
+  micro: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: Spacing.sm },
 });

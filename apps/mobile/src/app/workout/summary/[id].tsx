@@ -8,11 +8,12 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { Button } from '@/components/button';
 import { EmptyState } from '@/components/empty-state';
+import { ScreenHeader } from '@/components/screen-header';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Card, CardLabel, ConfirmButton, Group, LinkRow, Panel, Screen, ScreenActions, TextField } from '@/components/ui';
 import { Pictures } from '@/constants/pictures';
-import { MaxContentWidth, Radius, Spacing } from '@/constants/theme';
+import { ContentLayout, Layout, Radius, safeBottomPadding, Spacing, Typography } from '@/constants/theme';
 import { deleteWorkout, updateWorkoutDetails } from '@/data/history';
 import { getProgramTree } from '@/data/programs';
 import {
@@ -53,7 +54,6 @@ export default function WorkoutSummaryScreen() {
   const [deloadAccepted, setDeloadAccepted] = useState(false);
   const [actionsOpen, setActionsOpen] = useState(false);
   const [editor, setEditor] = useState<'note' | 'program' | null>(null);
-  const [footerHeight, setFooterHeight] = useState(0);
 
   if (!summary) {
     return <EmptyState title={t('workout.notFoundTitle')} text={t('workout.notFoundText')} />;
@@ -107,13 +107,12 @@ export default function WorkoutSummaryScreen() {
   const footer = (
     <View
       pointerEvents="box-none"
-      onLayout={({ nativeEvent }) => setFooterHeight(nativeEvent.layout.height)}
       style={[
         styles.footer,
         {
-          paddingLeft: Math.max(insets.left, Spacing.three),
-          paddingRight: Math.max(insets.right, Spacing.three),
-          paddingBottom: Math.max(insets.bottom, Spacing.three),
+          paddingLeft: insets.left + Layout.gutter,
+          paddingRight: insets.right + Layout.gutter,
+          paddingBottom: safeBottomPadding(insets.bottom, Spacing.lg),
         },
       ]}>
       <View pointerEvents="box-none" style={styles.footerContent}>
@@ -136,6 +135,7 @@ export default function WorkoutSummaryScreen() {
                     onPress={() => { setActionsOpen(false); setEditor('program'); }} />}
                   <ConfirmButton
                     title={t('summary.deleteWorkout')}
+                    confirmIcon="trash-outline"
                     onConfirm={() => {
                       change((ctx) => deleteWorkout(ctx, session.id));
                       if (router.canGoBack()) router.back();
@@ -337,10 +337,11 @@ export default function WorkoutSummaryScreen() {
       )}
       {deloadAccepted && <ThemedText themeColor="textSecondary">{t('summary.deloadAccepted')}</ThemedText>}
 
-      <View style={{ height: footerHeight }} />
       {editor && (
         <Modal presentationStyle="formSheet" animationType="slide" onRequestClose={() => setEditor(null)}>
           <SafeAreaView edges={['top']} style={[styles.editorScreen, { backgroundColor: theme.background }]}>
+            <ScreenHeader title={t(editor === 'program' ? 'summary.saveTitle' : 'stitch.workoutNote')}
+              safeTop={false} />
             <Screen footer={<ScreenActions>
               <Button compact variant="secondary" title={t('common.cancel')} onPress={() => setEditor(null)} />
             </ScreenActions>}>
@@ -361,7 +362,7 @@ function NoteEditor({ initial, onSave }: Readonly<{ initial: string; onSave: (no
   const { t } = useTranslation();
   const [notes, setNotes] = useState(initial);
   return (
-    <Panel title={t('stitch.workoutNote')}>
+    <Panel>
       <TextField label={t('stitch.workoutNote')} value={notes} onChangeText={setNotes}
         maxLength={2000} multiline autoFocus style={styles.noteInput} />
       <Button title={t('stitch.saveWorkoutNote')} disabled={notes.trim() === initial} onPress={() => onSave(notes.trim())} />
@@ -418,7 +419,7 @@ function SaveAsProgram({ sessionId, startedAt, onOpen }: { sessionId: string; st
     );
   }
   return (
-    <Group title={t('summary.saveTitle')}>
+    <Group>
       <TextField label={t('summary.saveName')} value={title} maxLength={120} onChangeText={setTitle} />
       <Button title={t('summary.save')} disabled={title.trim() === ''} onPress={save} />
     </Group>
@@ -446,55 +447,46 @@ function Total({ label, value, note }: { label: string; value: string; note?: st
 
 const styles = StyleSheet.create({
   footer: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    zIndex: 1,
     maxHeight: '60%',
-    paddingTop: Spacing.two,
+    paddingTop: Spacing.sm,
   },
   footerContent: {
-    alignSelf: 'center',
-    width: '100%',
-    maxWidth: MaxContentWidth,
+    ...ContentLayout.frame,
     flexShrink: 1,
-    gap: Spacing.two,
+    gap: Spacing.sm,
   },
   actions: { flexGrow: 0, flexShrink: 1 },
-  controls: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  controls: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
   mainAction: { flex: 1 },
-  wellbeing: { paddingHorizontal: Spacing.three, paddingTop: Spacing.one, borderRadius: Radius.field },
-  wellbeingTitle: { flexDirection: 'row', justifyContent: 'space-between', gap: Spacing.two },
+  wellbeing: ContentLayout.card,
+  wellbeingTitle: { flexDirection: 'row', justifyContent: 'space-between', gap: Spacing.sm },
   wellbeingLabel: { flex: 1 },
   slider: { minHeight: 44, width: '100%' },
   editorScreen: { flex: 1 },
-  noteInput: { minHeight: 120, paddingVertical: Spacing.two, textAlignVertical: 'top' },
+  noteInput: { minHeight: 120, paddingVertical: Spacing.sm, textAlignVertical: 'top' },
   totals: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: Spacing.two,
+    gap: Spacing.sm,
   },
   total: {
     flexGrow: 1,
     flexBasis: 86,
-    padding: Spacing.two,
-    borderRadius: Radius.field,
+    padding: Spacing.sm,
+    borderRadius: Radius.control,
   },
   totalValue: {
-    fontSize: 24,
-    lineHeight: 30,
+    ...Typography.heading,
   },
   records: {
-    gap: Spacing.two,
-    padding: Spacing.three,
-    borderRadius: Radius.card,
+    gap: Spacing.sm,
+    ...ContentLayout.card,
   },
   recordsHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.two,
-    marginBottom: Spacing.one,
+    gap: Spacing.sm,
+    marginBottom: Spacing.xs,
   },
   trophy: {
     width: 72,
@@ -506,13 +498,13 @@ const styles = StyleSheet.create({
   record: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: Spacing.two,
+    gap: Spacing.sm,
   },
   recordDot: {
     width: 8,
     height: 8,
-    borderRadius: 4,
-    marginTop: 8,
+    borderRadius: Radius.control,
+    marginTop: Spacing.sm,
   },
   recordText: {
     flex: 1,
@@ -520,10 +512,10 @@ const styles = StyleSheet.create({
   muscleRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.two,
-    paddingVertical: Spacing.one,
+    gap: Spacing.sm,
+    paddingVertical: Spacing.xs,
   },
-  muscleTrack: { height: Spacing.two, flexDirection: 'row', overflow: 'hidden', borderRadius: Radius.pill },
+  muscleTrack: { height: Spacing.sm, flexDirection: 'row', overflow: 'hidden', borderRadius: Radius.card },
   muscleText: {
     flex: 1,
   },
@@ -531,17 +523,15 @@ const styles = StyleSheet.create({
     fontWeight: 700,
   },
   card: {
-    padding: Spacing.three,
-    borderRadius: Radius.card,
-    gap: Spacing.one,
+    ...ContentLayout.card,
+    gap: Spacing.xs,
   },
   next: {
-    fontSize: 22,
-    lineHeight: 28,
+    ...Typography.heading,
     fontWeight: 700,
   },
   choice: {
-    gap: Spacing.two,
-    marginTop: Spacing.two,
+    gap: Spacing.sm,
+    marginTop: Spacing.sm,
   },
 });

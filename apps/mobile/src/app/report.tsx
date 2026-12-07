@@ -10,7 +10,7 @@ import { captureRef } from 'react-native-view-shot';
 import { Button } from '@/components/button';
 import { ThemedText } from '@/components/themed-text';
 import { IconPlate, Panel, Screen } from '@/components/ui';
-import { Colors, Radius, Spacing } from '@/constants/theme';
+import { Colors, ContentLayout, Spacing, Typography } from '@/constants/theme';
 import { activitiesSince } from '@/data/activities';
 import { listWeights } from '@/data/body';
 import { getWorkout, workoutsOfCycle, workoutsSince } from '@/data/history';
@@ -167,34 +167,33 @@ export default function ReportScreen() {
 }
 
 const styles = StyleSheet.create({
-  overview: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  overview: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
   overviewText: { flex: 1, minWidth: 0 },
   card: {
-    padding: Spacing.four,
-    borderRadius: Radius.card,
+    ...ContentLayout.card,
     backgroundColor: Colors.light.backgroundElement,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: Colors.light.backgroundSelected,
-    gap: Spacing.one,
+    gap: Spacing.xs,
   },
   cardTitle: {
     color: Colors.light.text,
-    marginBottom: Spacing.one,
+    marginBottom: Spacing.xs,
   },
   cardLine: {
     color: Colors.light.text,
   },
   gap: {
-    height: Spacing.two,
+    height: Spacing.sm,
   },
   brand: {
     color: Colors.light.textSecondary,
-    fontSize: 12,
+    fontSize: Typography.caption.fontSize,
     fontWeight: 700,
     letterSpacing: 2,
-    marginTop: Spacing.three,
+    marginTop: Spacing.lg,
   },
   actions: {
-    gap: Spacing.two,
+    gap: Spacing.sm,
   },
 });

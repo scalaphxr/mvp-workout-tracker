@@ -11,7 +11,7 @@ import { Chip } from '@/components/chip';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { CardLabel, Group, Panel, Screen, TextField } from '@/components/ui';
-import { Radius, Spacing } from '@/constants/theme';
+import { ContentLayout, Spacing, Typography } from '@/constants/theme';
 import { listGymProfiles } from '@/data/gym';
 import { listCustomExercises } from '@/data/custom-exercises';
 import { applyPulled } from '@/data/sync';
@@ -211,17 +211,16 @@ function Preview({ code, preview }: { code: string; preview: ShareCodePreviewRes
 
 const styles = StyleSheet.create({
   code: {
-    fontSize: 24,
+    fontSize: Typography.heading.fontSize,
     letterSpacing: 2,
   },
   day: {
-    borderRadius: Radius.card,
-    padding: Spacing.three,
-    gap: Spacing.two,
+    ...ContentLayout.card,
+    gap: Spacing.sm,
   },
   chips: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: Spacing.two,
+    gap: Spacing.sm,
   },
 });

@@ -1,7 +1,7 @@
-const { spawn } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 const { createHash } = require('node:crypto');
 const { once } = require('node:events');
-const { existsSync, readFileSync } = require('node:fs');
+const { existsSync, readFileSync, renameSync, rmSync, writeFileSync } = require('node:fs');
 const { createRequire } = require('node:module');
 const { createServer } = require('node:net');
 const path = require('node:path');
@@ -10,167 +10,265 @@ const { parseEnv } = require('node:util');
 
 const root = path.resolve(__dirname, '..');
 const mobile = path.join(root, 'apps', 'mobile');
+const api = path.join(root, 'apps', 'api');
 const metroPorts = Array.from({ length: 10 }, (_, index) => 8082 + index);
 const manifestHeaders = { 'expo-platform': 'ios', accept: 'application/json' };
 
-async function getJson(url, headers, timeout = 1500) {
+function startProcess(command, args, options) {
+  const child = spawn(command, args, { stdio: 'inherit', windowsHide: true, ...options });
+  const session = { child, result: null };
+  session.done = new Promise(resolve => {
+    const finished = result => {
+      session.result = result;
+      resolve(result);
+    };
+    child.once('error', error => finished({ error }));
+    child.once('exit', (code, signal) => finished({ code, signal }));
+  });
+  return session;
+}
+
+function assertRunning(process, message) {
+  if (process.result) throw new Error(message, { cause: process.result.error });
+}
+
+async function stopProcess(process) {
+  if (!process?.child.pid || process.result) return;
+  const { pid } = process.child;
+  const result = spawnSync('taskkill.exe', ['/pid', String(pid), '/t', '/f'], { windowsHide: true });
+  if (result.status !== 0 && result.status !== 128) {
+    process.child.kill();
+    console.error(`taskkill failed for PID ${pid}: ${result.stderr || result.error || result.status}`);
+  }
+  await Promise.race([process.done, delay(2_000, undefined, { ref: false })]);
+}
+
+async function getJson(url, headers, timeout = 1500, cancel) {
   try {
-    const response = await fetch(url, { headers, signal: AbortSignal.timeout(timeout) });
+    const deadline = AbortSignal.timeout(timeout);
+    const signal = cancel ? AbortSignal.any([cancel, deadline]) : deadline;
+    const response = await fetch(url, { headers, signal });
     return response.ok ? await response.json() : null;
   } catch {
     return null;
   }
 }
 
-async function waitFor(check, timeout) {
+async function waitFor(check, timeout, signal) {
   const deadline = Date.now() + timeout;
   do {
+    signal?.throwIfAborted();
     const result = await check();
+    signal?.throwIfAborted();
     if (result) return result;
-    await delay(350);
+    await delay(350, undefined, { signal });
   } while (Date.now() < deadline);
   return null;
 }
 
-async function lockStartup() {
+async function lockStartup(signal) {
   // Windows releases the pipe when the launcher closes, including after an interrupted startup.
   const workspace = createHash('sha256').update(root.toLowerCase()).digest('hex').slice(0, 16);
   const pipe = String.raw`\\.\pipe\mvp-expo-go-${workspace}`;
   const lock = createServer(socket => socket.destroy());
-  const acquired = await waitFor(async () => {
-    try {
-      await once(lock.listen(pipe), 'listening');
-      return true;
-    } catch (error) {
-      if (error.code !== 'EADDRINUSE') throw error;
-      return false;
-    }
-  }, 90_000);
-  if (!acquired) throw new Error('Expo Go is still starting in another window.');
-  return lock;
-}
-
-function getApiUrl(host) {
-  const envFile = path.join(root, 'apps', 'api', '.env');
-  const filePort = existsSync(envFile) ? parseEnv(readFileSync(envFile, 'utf8')).PORT : undefined;
-  const port = Number(process.env.PORT ?? filePort ?? 3000);
-  if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    throw new Error('Set a valid API PORT in apps/api/.env or in the environment.');
-  }
-  return `http://${host}:${port}`;
-}
-
-async function ensureApi(apiUrl) {
-  const healthUrl = `${apiUrl}/health`;
-  const apiIsReady = async () => (await getJson(healthUrl))?.ok === true;
-  if (await apiIsReady()) return;
-
-  console.log(`Starting the local API. Waiting for ${healthUrl}`);
-  // cmd's start command needs literal quotes around the window title.
-  const api = spawn('cmd.exe', ['/d', '/c', 'start "MVP API" cmd.exe /d /k pnpm.cmd dev:api'], {
-    cwd: root,
-    stdio: 'inherit',
-    windowsVerbatimArguments: true,
-  });
-  const [code] = await once(api, 'exit');
-  if (code !== 0) throw new Error('Could not open the MVP API window.');
-
-  if (!(await waitFor(apiIsReady, 30_000))) {
-    throw new Error(`API did not respond at ${healthUrl}. Check the MVP API window for details.`);
-  }
-}
-
-async function metroMatches(host, port, apiUrl) {
-  const manifest = await getJson(`http://${host}:${port}`, manifestHeaders, 4000);
-  const expoGo = manifest?.extra?.expoGo;
-  const projectRoot = expoGo?.developer?.projectRoot;
-  return typeof projectRoot === 'string'
-    && path.resolve(projectRoot).toLowerCase() === mobile.toLowerCase()
-    && expoGo.debuggerHost === `${host}:${port}`
-    && manifest.extra.expoClient?.extra?.expoGoApiUrl === apiUrl;
-}
-
-async function showQr(cli, host, port) {
-  const url = `exp://${host}:${port}`;
-  console.log(`Expo Go: ${url}`);
-  console.log(await cli('qrcode').toString(url, { type: 'terminal', small: true }));
-  console.log('Use the iPhone Camera or the QR scanner in Expo Go on Android.');
-}
-
-async function prepareExpo(expo, cli, host, apiUrl) {
-  const { testPortAsync } = cli('./build/src/utils/freeport.js');
-  const ports = await Promise.all(metroPorts.map(async port => {
-    const free = await testPortAsync(port, [null, 'localhost']);
-    return { port, free, matches: !free && await metroMatches(host, port, apiUrl) };
-  }));
-  const existing = ports.find(candidate => candidate.matches);
-  if (existing) {
-    console.log('Expo Go is already running. Keep its original window open.');
-    await showQr(cli, host, existing.port);
-    return;
-  }
-
-  const available = ports.find(candidate => candidate.free);
-  if (!available) throw new Error('Expo Go needs an available Metro port between 8082 and 8091.');
-  const { port } = available;
-  console.log('Starting Expo Go. Keep this window open for Fast Refresh.');
-  const env = {
-    ...process.env,
-    MVP_EXPO_GO: '1',
-    EXPO_NO_REDIRECT_PAGE: '1',
-    EXPO_PUBLIC_API_URL: apiUrl,
-    REACT_NATIVE_PACKAGER_HOSTNAME: host,
-  };
-  delete env.CI;
-  delete env.EXPO_PACKAGER_PROXY_URL;
-  const session = spawn(process.execPath, [
-    expo.resolve('expo/bin/cli'), 'start', '--go', '--offline', '--port', String(port),
-  ], { cwd: mobile, env, stdio: 'inherit' });
-  const exit = once(session, 'exit').then(([code]) => code ?? 1);
-  const startupError = `Expo Go did not start on port ${port}. Check the Metro output above.`;
   try {
-    const ready = await Promise.race([
-      waitFor(() => {
-        if (!session.pid || session.exitCode !== null || session.signalCode !== null) {
-          throw new Error(startupError);
-        }
-        return metroMatches(host, port, apiUrl);
-      }, 45_000),
-      exit.then(() => false),
-    ]);
-    if (!ready) throw new Error(startupError);
-    if (!process.stdout.isTTY) await showQr(cli, host, port);
-    return { exit };
+    const acquired = await waitFor(async () => {
+      try {
+        await once(lock.listen(pipe), 'listening');
+        return true;
+      } catch (error) {
+        if (error.code !== 'EADDRINUSE') throw error;
+        return false;
+      }
+    }, 90_000, signal);
+    if (!acquired) throw new Error('Expo Go is still starting in another window.');
+    return lock;
   } catch (error) {
-    session.kill();
+    lock.close();
     throw error;
   }
 }
 
-async function main() {
-  const expo = createRequire(require.resolve('expo/package.json', { paths: [mobile] }));
-  const cli = createRequire(expo.resolve('@expo/cli/package.json'));
-  const { getIpAddressAsync } = cli('./build/src/utils/ip.js');
-  const lock = await lockStartup();
+function apiPort(envPort, filePort) {
+  const port = Number(envPort ?? filePort ?? 3000);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error('Set a valid API PORT in apps/api/.env or in the environment.');
+  }
+  return port;
+}
+
+function missingDependencies(project, tools = []) {
+  const { dependencies } = JSON.parse(readFileSync(path.join(project, 'package.json'), 'utf8'));
+  return [...Object.keys(dependencies), ...tools]
+    .filter(name => !existsSync(path.join(project, 'node_modules', name, 'package.json')));
+}
+
+function matchesManifest(manifest, project, host, port, apiUrl) {
+  const expoGo = manifest?.extra?.expoGo;
+  const projectRoot = expoGo?.developer?.projectRoot;
+  return typeof projectRoot === 'string'
+    && path.resolve(projectRoot).toLowerCase() === project.toLowerCase()
+    && expoGo.debuggerHost === `${host}:${port}`
+    && manifest.extra.expoClient?.extra?.expoGoApiUrl === apiUrl;
+}
+
+async function metroMatches(host, port, apiUrl, signal, timeout) {
+  const manifest = await getJson(`http://${host}:${port}`, manifestHeaders, timeout, signal);
+  return matchesManifest(manifest, mobile, host, port, apiUrl);
+}
+
+function selectMetroPort(ports) {
+  return ports.find(candidate => candidate.matches) ?? ports.find(candidate => candidate.free);
+}
+
+async function main(runDir) {
+  if (!runDir) throw new Error('Open Expo Go.vbs or Expo Go.cmd to start the launcher.');
+  const stopFile = path.join(runDir, 'stop');
+  const controller = new AbortController();
+  const { signal } = controller;
+  const stop = () => controller.abort();
+  process.on('SIGINT', stop);
+  process.on('SIGTERM', stop);
+  const stopCheck = setInterval(() => {
+    if (existsSync(stopFile)) stop();
+  }, 200);
+  let lock;
+  let install;
+  let apiProcess;
   let metro;
+
   try {
+    if (existsSync(stopFile)) stop();
+    lock = await lockStartup(signal);
+    const missing = [...new Set([...missingDependencies(mobile), ...missingDependencies(api, ['tsx'])])];
+    if (missing.length) {
+      console.log(`Installing dependencies from pnpm-lock.yaml: ${missing.join(', ')}`);
+      const env = { ...process.env };
+      const pathKey = Object.keys(env).find(key => key.toLowerCase() === 'path') ?? 'Path';
+      env[pathKey] = [path.dirname(process.execPath), env[pathKey]].join(path.delimiter);
+      install = startProcess('cmd.exe', ['/d', '/c', 'pnpm.cmd install --frozen-lockfile'], { cwd: root, env });
+      while (!install.result) await delay(200, undefined, { signal });
+      if (install.result.code !== 0) {
+        throw new Error('Could not restore the dependencies from pnpm-lock.yaml.', { cause: install.result.error });
+      }
+    }
+
+    const expo = createRequire(require.resolve('expo/package.json', { paths: [mobile] }));
+    const cli = createRequire(expo.resolve('@expo/cli/package.json'));
+    const { getIpAddressAsync } = cli('./build/src/utils/ip.js');
+    const { testPortAsync } = cli('./build/src/utils/freeport.js');
+    expo('@expo/config').getConfig(mobile);
     const host = await waitFor(async () => {
       const address = await getIpAddressAsync();
       return address !== '127.0.0.1' && address;
-    }, 20_000);
+    }, 20_000, signal);
     if (!host) throw new Error('Connect this PC to the same local network as your phone and try again.');
 
-    const apiUrl = getApiUrl(host);
-    await ensureApi(apiUrl);
+    const envFile = path.join(api, '.env');
+    const filePort = existsSync(envFile) ? parseEnv(readFileSync(envFile, 'utf8')).PORT : undefined;
+    const port = apiPort(process.env.PORT, filePort);
+    const apiUrl = `http://${host}:${port}`;
+    const healthUrl = `${apiUrl}/health`;
+    const apiIsReady = async () => (await getJson(healthUrl, undefined, 1500, signal))?.ok === true;
+    if (!(await apiIsReady())) {
+      signal.throwIfAborted();
+      if (!(await testPortAsync(port, [null, 'localhost']))) {
+        throw new Error(`API port ${port} is already in use and ${healthUrl} is unavailable.`);
+      }
+      signal.throwIfAborted();
+      console.log(`Starting the local API. Waiting for ${healthUrl}`);
+      const tsx = require.resolve('tsx/cli', { paths: [api] });
+      apiProcess = startProcess(process.execPath, [tsx, 'watch', 'src/index.ts'], {
+        cwd: api,
+        env: { ...process.env, MVP_EXPO_GO_STOP_FILE: stopFile },
+      });
+      const startupError = `API did not respond at ${healthUrl}.`;
+      const ready = await waitFor(() => {
+        assertRunning(apiProcess, startupError);
+        return apiIsReady();
+      }, 30_000, signal);
+      if (!ready) throw new Error(startupError);
+    }
     console.log(`API ready at ${apiUrl}`);
-    metro = await prepareExpo(expo, cli, host, apiUrl);
-  } finally {
+
+    const ports = await Promise.all(metroPorts.map(async port => {
+      const free = await testPortAsync(port, [null, 'localhost']);
+      return { port, free, matches: !free && await metroMatches(host, port, apiUrl, signal, 4000) };
+    }));
+    signal.throwIfAborted();
+    const selected = selectMetroPort(ports);
+    if (!selected) throw new Error('Expo Go needs an available Metro port between 8082 and 8091.');
+    if (!selected.matches) {
+      console.log('Starting Metro for Expo Go.');
+      const env = {
+        ...process.env,
+        MVP_EXPO_GO: '1',
+        EXPO_NO_REDIRECT_PAGE: '1',
+        EXPO_PUBLIC_API_URL: apiUrl,
+        REACT_NATIVE_PACKAGER_HOSTNAME: host,
+      };
+      delete env.CI;
+      delete env.EXPO_PACKAGER_PROXY_URL;
+      metro = startProcess(process.execPath, [
+        expo.resolve('expo/bin/cli'), 'start', '--go', '--offline', '--port', String(selected.port),
+      ], { cwd: mobile, env });
+      const startupError = `Expo Go did not start on port ${selected.port}.`;
+      const ready = await waitFor(() => {
+        assertRunning(metro, startupError);
+        return metroMatches(host, selected.port, apiUrl, signal, 12_000);
+      }, 45_000, signal);
+      if (!ready) throw new Error(startupError);
+    }
+
+    const url = `exp://${host}:${selected.port}`;
+    await cli('qrcode').toFile(path.join(runDir, 'qr.png'), url, { width: 252 });
+    writeFileSync(path.join(runDir, 'ready.tmp'), url);
+    renameSync(path.join(runDir, 'ready.tmp'), path.join(runDir, 'ready'));
+    console.log(`Expo Go: ${url}`);
+    // A second launcher can now reuse the healthy API and Metro.
     lock.close();
+    lock = undefined;
+
+    while (true) {
+      await delay(metro ? 350 : 2_000, undefined, { signal });
+      if (metro) assertRunning(metro, 'Metro stopped unexpectedly.');
+      if (apiProcess) assertRunning(apiProcess, 'The local API watcher stopped unexpectedly.');
+      if (!metro && !(await metroMatches(host, selected.port, apiUrl, signal, 4_000))) {
+        throw new Error('The existing Metro server is no longer available.');
+      }
+    }
+  } catch (error) {
+    if (!signal.aborted) throw error;
+  } finally {
+    clearInterval(stopCheck);
+    if (apiProcess && !apiProcess.result) writeFileSync(stopFile, '');
+    await Promise.all([
+      stopProcess(install),
+      stopProcess(metro),
+      (async () => {
+        if (!apiProcess || apiProcess.result) return;
+        try {
+          await waitFor(() => apiProcess.result || existsSync(`${stopFile}.api-stopped`), 8_000);
+        } finally {
+          await stopProcess(apiProcess);
+        }
+      })(),
+    ]).finally(() => {
+      lock?.close();
+      for (const file of ['login-code', 'login-code.tmp', 'login-code.read', 'login-code-enabled']) {
+        rmSync(path.join(runDir, file), { force: true });
+      }
+    });
+    process.off('SIGINT', stop);
+    process.off('SIGTERM', stop);
   }
-  if (metro) process.exitCode = await metro.exit;
 }
 
-main().catch(error => {
-  console.error(error.message);
-  process.exitCode = 1;
-});
+if (require.main === module) {
+  main(process.env.MVP_EXPO_GO_RUN_DIR).catch(error => {
+    console.error(error);
+    process.exitCode = 1;
+  });
+}
+
+module.exports = { apiPort, matchesManifest, missingDependencies, selectMetroPort };

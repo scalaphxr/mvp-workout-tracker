@@ -2,6 +2,8 @@ import { Redirect, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet } from 'react-native';
 
+import { Typography } from '@/constants/theme';
+
 import { Button } from '@/components/button';
 import { ThemedText } from '@/components/themed-text';
 import { Screen } from '@/components/ui';
@@ -75,13 +77,12 @@ export default function DevImportScreen() {
           onPress={load}
         />
       )}
-      {error && <ThemedText style={styles.error}>{error}</ThemedText>}
+      {error && <ThemedText themeColor="danger">{error}</ThemedText>}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  title: { fontSize: 28, lineHeight: 34, fontWeight: '700' },
+  title: { ...Typography.title, fontWeight: '700' },
   done: { fontWeight: '600' },
-  error: { color: '#d33' },
 });

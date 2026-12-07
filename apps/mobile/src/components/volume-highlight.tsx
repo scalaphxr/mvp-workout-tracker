@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 
-import { Radius, Spacing } from '@/constants/theme';
+import { ContentLayout, Radius, Spacing, Typography } from '@/constants/theme';
 import { workoutTotalsSince } from '@/data/history';
 import { useLocale } from '@/hooks/use-locale';
 import { useTheme } from '@/hooks/use-theme';
@@ -100,7 +100,7 @@ export function VolumeHighlight({ onShowAll }: { onShowAll: () => void }) {
               <ThemedText
                 type="smallBold"
                 numberOfLines={1}
-                style={{ color: row.current ? theme.onHighlight : theme.text }}>
+                themeColor={row.current ? 'onHighlight' : 'text'}>
                 {row.label}
               </ThemedText>
             </View>
@@ -116,25 +116,23 @@ export function VolumeHighlight({ onShowAll }: { onShowAll: () => void }) {
 
 const styles = StyleSheet.create({
   card: {
-    padding: Spacing.three,
-    borderRadius: Radius.card,
-    gap: Spacing.three,
+    ...ContentLayout.card,
+    gap: Spacing.lg,
   },
   text: {
-    fontSize: 18,
-    lineHeight: 25,
+    ...Typography.body,
     fontWeight: 600,
   },
   separator: {
     height: StyleSheet.hairlineWidth,
   },
   row: {
-    gap: Spacing.one,
+    gap: Spacing.xs,
   },
   bar: {
     minHeight: 32,
     justifyContent: 'center',
-    paddingHorizontal: Spacing.two + Spacing.one,
-    borderRadius: Spacing.two,
+    paddingHorizontal: Spacing.md,
+    borderRadius: Radius.control,
   },
 });

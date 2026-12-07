@@ -8,7 +8,7 @@ import { Button } from '@/components/button';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { CardLabel, Group, LinkRow, Panel, Screen, ScreenActions, Section } from '@/components/ui';
-import { Radius, Spacing } from '@/constants/theme';
+import { ContentLayout, Radius, Spacing } from '@/constants/theme';
 import { listIntervalPresets } from '@/data/intervals';
 import { useTheme } from '@/hooks/use-theme';
 import { formatDuration } from '@/lib/format';
@@ -82,7 +82,7 @@ export default function IntervalPresetsScreen() {
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={t('interval.edit', { title: preset.title })}
-                  hitSlop={Spacing.two}
+                  hitSlop={Spacing.sm}
                   onPress={() =>
                     router.push({ pathname: '/interval/preset', params: { id: preset.id } })
                   }
@@ -99,17 +99,16 @@ export default function IntervalPresetsScreen() {
 }
 
 const styles = StyleSheet.create({
-  protocol: { flexDirection: 'row', gap: Spacing.one },
-  protocolMark: { flex: 1, height: Spacing.one, borderRadius: Radius.pill },
+  protocol: { flexDirection: 'row', gap: Spacing.xs },
+  protocolMark: { flex: 1, height: Spacing.xs, borderRadius: Radius.card },
   card: {
-    padding: Spacing.three,
-    borderRadius: Radius.card,
-    gap: Spacing.two,
+    ...ContentLayout.card,
+    gap: Spacing.sm,
   },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.two,
+    gap: Spacing.sm,
   },
   grow: {
     flex: 1,

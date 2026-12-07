@@ -1,20 +1,20 @@
-import { Pressable, type PressableProps, type ViewProps } from 'react-native';
-import Animated, { Easing, FadeIn, FadeOut, ReduceMotion } from 'react-native-reanimated';
+import { type PressableProps, View, type ViewProps } from 'react-native';
+import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 
-const easeOut = Easing.bezier(0.22, 1, 0.36, 1);
-export const screenEntrance = FadeIn.duration(240).easing(easeOut).reduceMotion(ReduceMotion.System);
-export const elementEntrance = FadeIn.duration(220).easing(easeOut).reduceMotion(ReduceMotion.System);
-export const elementExit = FadeOut.duration(150).reduceMotion(ReduceMotion.System);
+import { nativeTiming, transitionMs } from '@/lib/motion';
+
+import { MotionPressable, PageTransition } from './motion';
+
+export const screenEntrance = FadeIn.duration(transitionMs).easing(nativeTiming.easing).reduceMotion(nativeTiming.reduceMotion);
+export const elementEntrance = screenEntrance;
+export const elementExit = FadeOut.duration(transitionMs).easing(nativeTiming.easing).reduceMotion(nativeTiming.reduceMotion);
 
 export function EntrancePressable(props: PressableProps) {
-  // Pressable resolves styles from its press state. Keep that callback on Pressable.
-  return (
-    <EntranceView>
-      <Pressable {...props} />
-    </EntranceView>
-  );
+  return <MotionPressable {...props} />;
 }
 
-export function EntranceView({ screen = false, ...props }: ViewProps & { screen?: boolean }) {
-  return <Animated.View entering={screen ? screenEntrance : elementEntrance} {...props} />;
+export function EntranceView({ screen = false, instant = false, ...props }: ViewProps & { screen?: boolean; instant?: boolean }) {
+  if (instant) return <View {...props} />;
+  if (screen) return <PageTransition><View {...props} /></PageTransition>;
+  return <Animated.View entering={elementEntrance} {...props} />;
 }

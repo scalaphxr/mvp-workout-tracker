@@ -1,6 +1,6 @@
 import { Image, type ImageSourcePropType, StyleSheet } from 'react-native';
 
-import { MaxContentWidth, Spacing } from '@/constants/theme';
+import { Layout, MaxContentWidth, Spacing, Typography } from '@/constants/theme';
 
 import { ThemedText } from './themed-text';
 import { ThemedView } from './themed-view';
@@ -31,17 +31,16 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    padding: Spacing.four,
-    gap: Spacing.two,
+    padding: Layout.gutter,
+    gap: Spacing.sm,
   },
   picture: {
     width: 128,
     height: 128,
-    marginBottom: Spacing.two,
+    marginBottom: Spacing.sm,
   },
   title: {
-    fontSize: 20,
-    lineHeight: 28,
+    ...Typography.subheading,
     fontWeight: 600,
     textAlign: 'center',
   },

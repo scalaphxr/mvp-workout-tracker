@@ -78,6 +78,181 @@
       "when": 1795964968513,
       "tag": "0010_share_code_limits",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1795986081368,
+      "tag": "0011_food_diary",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796229978146,
+      "tag": "0012_guest_diary_transfer",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796231454989,
+      "tag": "0013_food_catalog_sources",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796243457361,
+      "tag": "0014_recipes",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1796243807691,
+      "tag": "0015_food_market_evidence",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796243814243,
+      "tag": "0016_diary_nutrient_completeness",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796309904457,
+      "tag": "0017_food_search_latency",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796395872502,
+      "tag": "0018_food_package_quantity",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796395928039,
+      "tag": "0019_correct_maxiduo",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796396529479,
+      "tag": "0020_correct_dobry_cola",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796400000000,
+      "tag": "0021_food_catalog_quality",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796400050000,
+      "tag": "0022_food_label_servings",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796400100000,
+      "tag": "0023_recover_off_serving_weights",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796400200000,
+      "tag": "0024_food_nutrition_provenance",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796400600000,
+      "tag": "0025_verified_nutrition_label_evidence",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796400819607,
+      "tag": "0026_food_nutrition_version_history",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796400900000,
+      "tag": "0027_archive_nutrition_evidence",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1796415050142,
+      "tag": "0028_food_identity_and_servings",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796415500000,
+      "tag": "0029_reviewed_catalog_examples",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1796415700000,
+      "tag": "0030_catalog_reference_recipe_inputs",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796416000000,
+      "tag": "0031_restore_verified_russian_food_names",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1796416400000,
+      "tag": "0032_verify_foodmaster_forest_berries",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1796417835114,
+      "tag": "0033_food_search_unicode",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1796417899902,
+      "tag": "0034_food_search_transliteration",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1796495063629,
+      "tag": "0035_cis_food_visibility",
+      "breakpoints": true
     }
   ]
 }

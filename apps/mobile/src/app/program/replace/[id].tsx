@@ -2,10 +2,11 @@ import { rankAlternatives } from '@mvp/domain';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, Switch, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/button';
 import { EmptyState } from '@/components/empty-state';
+import { ToggleSwitch } from '@/components/toggle-switch';
 import { ThemedText } from '@/components/themed-text';
 import { CardLabel, LinkRow, Panel, Screen, ScreenActions, Section } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
@@ -98,8 +99,7 @@ export default function ReplaceExerciseScreen() {
       {comparable && <Panel>
         <View style={styles.toggle}>
           <ThemedText type="smallBold" style={styles.label}>{t('stitch.carryWorkoutPlan')}</ThemedText>
-          <Switch accessibilityLabel={t('stitch.carryWorkoutPlan')} value={carry} onValueChange={setCarry}
-            trackColor={{ true: theme.accent }} />
+          <ToggleSwitch label={t('stitch.carryWorkoutPlan')} value={carry} onValueChange={setCarry} />
         </View>
         <ThemedText type="small" themeColor="textSecondary">{t('stitch.carryWorkoutPlanHint')}</ThemedText>
       </Panel>}
@@ -108,6 +108,6 @@ export default function ReplaceExerciseScreen() {
 }
 
 const styles = StyleSheet.create({
-  toggle: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  toggle: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
   label: { flex: 1 },
 });

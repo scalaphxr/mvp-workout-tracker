@@ -3,7 +3,10 @@
  * There are many other ways to style your app. For example, [Nativewind](https://www.nativewind.dev/), [Tamagui](https://tamagui.dev/), [unistyles](https://reactnativeunistyles.vercel.app), etc.
  */
 
-import { Platform } from 'react-native';
+import { type DimensionValue, Platform } from 'react-native';
+
+export const horizontalClip =
+  Platform.select({ web: { overflowX: 'clip' }, default: { overflow: 'hidden' } } as const);
 
 /**
  * Emerald and gold. The page is a grey leaning green with white sheets on it; emerald is what can
@@ -36,6 +39,8 @@ export const Colors = {
     bright: '#10B981',
     // Emerald as a soft surface: the plate under an icon.
     accentSoft: '#D9F2E6',
+    categorySelected: '#005D42',
+    categoryLabel: '#3E4943',
     // Bars of a chart other than the latest one.
     chart: '#A7DFC3',
     // Amber: a record, a badge, something new.
@@ -70,6 +75,8 @@ export const Colors = {
     onHighlight: '#1A1400',
     bright: '#34D399',
     accentSoft: '#0F3326',
+    categorySelected: '#10B981',
+    categoryLabel: '#93A39B',
     chart: '#1E4D3A',
     hot: '#FBBF24',
     hero: '#112A21',
@@ -84,17 +91,49 @@ export const Colors = {
 
 export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark;
 
+export const Surface = {
+  scrim: 'rgba(0, 0, 0, 0.5)',
+  shadow: Colors.light.text,
+  video: '#000000',
+  qr: '#FFFFFF',
+} as const;
+
+// Android 7–8 still need elevation for an outer shadow.
+export const CardShadow = Platform.OS === 'android' && Number(Platform.Version) < 28
+  ? { elevation: 1 }
+  : { boxShadow: `0px 2px 6px ${Surface.shadow}14` };
+
+export const WorkoutHistoryTheme = {
+  light: {
+    secondaryText: '#3E4943',
+    icon: '#6E7A73',
+    badges: [
+      { color: '#005D42', backgroundColor: '#D9F2E6' },
+      { color: '#15686F', backgroundColor: '#A6EFF6' },
+      { color: '#AA640A', backgroundColor: '#F4E4CD' },
+    ],
+  },
+  dark: {
+    secondaryText: Colors.dark.textSecondary,
+    icon: Colors.dark.textSecondary,
+    badges: [
+      { color: Colors.dark.accent, backgroundColor: Colors.dark.accentSoft },
+      { color: '#8BD2DA', backgroundColor: '#12363A' },
+      { color: Colors.dark.highlight, backgroundColor: Colors.dark.highlightSoft },
+    ],
+  },
+} as const;
+
 /**
- * The faces of the app: a condensed display face for headings and big numbers, set in capitals,
- * and a geometric sans for everything else. Both have Cyrillic. Loaded in the root layout.
+ * Unbounded is reserved for screen titles and countdowns. Source Sans 3 covers the interface.
+ * Each native weight is registered separately in the root layout.
  */
 export const Typeface = {
-  display: 'OswaldSoft_700Bold',
-  displayMedium: 'OswaldSoft_600SemiBold',
-  regular: 'Onest_400Regular',
-  medium: 'Onest_500Medium',
-  semibold: 'Onest_600SemiBold',
-  bold: 'Onest_700Bold',
+  display: 'Unbounded_600SemiBold',
+  regular: 'SourceSans3_400Regular',
+  medium: 'SourceSans3_500Medium',
+  semibold: 'SourceSans3_600SemiBold',
+  bold: 'SourceSans3_700Bold',
 } as const;
 
 /** The body face for a weight: a custom face has a file per weight, not a weight per file. */
@@ -126,25 +165,65 @@ export const Fonts = Platform.select({
 });
 
 export const Spacing = {
-  half: 2,
-  one: 4,
-  two: 8,
-  three: 16,
-  four: 24,
-  five: 32,
-  six: 64,
+  xs: 4,
+  sm: 8,
+  md: 12,
+  lg: 16,
+  xl: 20,
+  xxl: 24,
+  xxxl: 32,
 } as const;
 
-/** Rounded corners: a card, a tile, a field. */
 export const Radius = {
-  card: 28,
-  field: 16,
-  pill: 999,
+  control: 12,
+  card: 24,
+  exerciseCard: 28,
+  modal: 32,
+} as const;
+
+export const Typography = {
+  categoryPill: { fontSize: 13, lineHeight: 19.5, letterSpacing: 0.325 },
+  categoryCount: { fontSize: 10, lineHeight: 15, letterSpacing: 0.325 },
+  caption: { fontSize: 12, lineHeight: 16 },
+  small: { fontSize: 14, lineHeight: 20 },
+  body: { fontSize: 16, lineHeight: 24 },
+  subheading: { fontSize: 20, lineHeight: 28 },
+  heading: { fontSize: 24, lineHeight: 32 },
+  title: { fontSize: 32, lineHeight: 40 },
+  display: { fontSize: 40, lineHeight: 48 },
+  hero: { fontSize: 48, lineHeight: 56 },
+  timer: { fontSize: 72, lineHeight: 84 },
+} as const;
+
+export const MaxContentWidth = 800;
+
+export const Layout = {
+  gutter: Spacing.lg,
+  cardPadding: Spacing.lg,
+  sectionGap: Spacing.xxl,
+  headerHeight: 64,
+  controlHeight: 56,
+  touchTarget: 44,
+} as const;
+
+export function safeBottomPadding(inset: number, minimum: number = Spacing.sm): DimensionValue {
+  const padding = Math.max(inset, minimum);
+  // React Native Web accepts CSS lengths here as well as native dimensions.
+  return Platform.OS === 'web'
+    ? `max(${padding}px, env(safe-area-inset-bottom, 0px))` as DimensionValue
+    : padding;
+}
+
+const contentFrame = { width: '100%', minWidth: 0, maxWidth: MaxContentWidth, alignSelf: 'center' } as const;
+
+export const ContentLayout = {
+  frame: contentFrame,
+  screen: { ...contentFrame, padding: Layout.gutter, gap: Layout.sectionGap },
+  card: { padding: Layout.cardPadding, borderRadius: Radius.card, ...CardShadow },
 } as const;
 
 /** The floating tab bar covers the bottom of a tab screen: its content scrolls out from under it. */
 export const FloatingTabBarSpace = 96;
-export const FloatingTabBarAddonSpace = 44 + Spacing.three;
+export const FloatingTabBarAddonSpace = Layout.touchTarget + Spacing.lg;
 
 export const BottomTabInset = Platform.select({ ios: 50, android: 80 }) ?? 0;
-export const MaxContentWidth = 800;

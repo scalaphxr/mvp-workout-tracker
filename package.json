@@ -10,10 +10,11 @@
     "dev:api": "pnpm --filter @mvp/api dev",
     "dev:mobile": "pnpm --filter @mvp/mobile start",
     "typecheck": "turbo run typecheck",
-    "test": "turbo run test",
+    "test": "node --test scripts/expo-go.test.cjs && turbo run test",
     "lint": "turbo run lint",
     "db:generate": "pnpm --filter @mvp/db generate",
-    "catalog:import": "pnpm --filter @mvp/content import-catalog"
+    "catalog:import": "pnpm --filter @mvp/content import-catalog",
+    "food:import": "pnpm --filter @mvp/api exec tsx scripts/import-foods.ts"
   },
   "devDependencies": {
     "turbo": "^2.11.7",

@@ -23,6 +23,7 @@ export interface FoodProduct {
 export interface MealItem {
   text: string;
   grams?: number;
+  unit?: 'g' | 'ml' | 'portion';
   foodId?: number;
   estimated?: boolean;
   nutrients: Nutrients;

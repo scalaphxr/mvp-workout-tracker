@@ -19,6 +19,12 @@ export function listWeights(ctx: DataContext): WeightEntry[] {
   return [...byDate.values()].map((row) => ({ date: row.date, weight_kg: row.weight_kg }));
 }
 
+export function latestWeight(ctx: DataContext) {
+  return ctx.db.select({ weight: body_logs.weight_kg }).from(body_logs)
+    .where(isNull(body_logs.deleted_at)).orderBy(desc(body_logs.date), desc(body_logs.updated_at), desc(body_logs.id))
+    .get()?.weight ?? null;
+}
+
 /** A calendar day (YYYY-MM-DD) of a moment, in the phone's time zone. */
 export const localDate = (iso: string) => {
   const at = new Date(iso);

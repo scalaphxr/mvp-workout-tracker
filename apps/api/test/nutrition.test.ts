@@ -1,9 +1,11 @@
-import { createDb, type DbHandle } from '@mvp/db';
-import { MAX_FOOD_MEDIA_BYTES } from '@mvp/schemas';
+import { randomUUID } from 'node:crypto';
+import { createDb, users, type DbHandle } from '@mvp/db';
+import { DiaryResponseSchema, FoodRecognitionResponseSchema, MAX_FOOD_MEDIA_BYTES } from '@mvp/schemas';
 import { SignJWT } from 'jose';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { createApp } from '../src/app';
+import { ApiError } from '../src/errors';
 import { createFoodRecognizer, foodRecognitionLimit, type RecognizeFood } from '../src/nutrition';
 
 const fixture = { query: 'Гречка варёная', grams: 150, estimated: false };
@@ -79,10 +81,13 @@ describe('food recognition endpoints', () => {
   let db: DbHandle;
   const secret = 'test-nutrition-secret-with-enough-bytes';
   const date = () => new Date('2026-11-24T11:00:00Z');
+  const account = randomUUID();
   let token: string;
   beforeAll(async () => {
-    db = await createDb('pglite://memory');
-    token = await new SignJWT({}).setProtectedHeader({ alg: 'HS256' }).setSubject('test-user')
+    db = await createDb(process.env.FOOD_MEDIA_TEST_DATABASE_URL ?? 'pglite://memory');
+    await db.migrate();
+    await db.db.insert(users).values({ id: account });
+    token = await new SignJWT({}).setProtectedHeader({ alg: 'HS256' }).setSubject(account)
       .setExpirationTime(Math.floor(date().getTime() / 1000) + 60).sign(new TextEncoder().encode(secret));
   });
   afterAll(async () => db.close());
@@ -115,5 +120,40 @@ describe('food recognition endpoints', () => {
     expect(recognize).not.toHaveBeenCalled();
     expect(await (await post(enabled, photoBody)).json()).toEqual(result);
     expect(recognize).toHaveBeenCalledExactlyOnceWith(photoBody);
+  });
+
+  it('saves corrected mocked photo and voice results only after confirmation and preserves them on replay', async () => {
+    const mock = vi.fn<RecognizeFood>()
+      .mockResolvedValueOnce({ ...result, items: [{ ...fixture, estimated: true }] })
+      .mockResolvedValueOnce({ items: [{ query: 'Spoken dish', grams: 100, estimated: false }], transcript: 'One hundred grams' })
+      .mockResolvedValueOnce({ items: [], transcript: null })
+      .mockRejectedValueOnce(new ApiError(502, 'food_ai_failed', 'Mock provider failed'));
+    const server = app(mock);
+    const photoDraft = FoodRecognitionResponseSchema.parse(await (await post(server, photoBody)).json());
+    const voiceDraft = FoodRecognitionResponseSchema.parse(await (await post(server, voiceBody)).json());
+    expect(photoDraft.items[0]?.estimated).toBe(true);
+    expect(voiceDraft.transcript).toBe('One hundred grams');
+    expect(await (await post(server, photoBody)).json()).toEqual({ items: [], transcript: null });
+    expect((await post(server, voiceBody)).status).toBe(502);
+    const selectedDate = '2026-11-22';
+    const headers = { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' };
+    const day = async () => DiaryResponseSchema.parse(await (await server.request('/api/diary?date=' + selectedDate, { headers })).json());
+    expect((await day()).totals.kcal).toBe(0);
+    async function add(name: string, grams: number, kcal: number, meal_type: 'lunch' | 'dinner', suffix: string) {
+      return server.request('/api/diary', { method: 'POST', headers, body: JSON.stringify({
+        date: selectedDate, meal_type, grams, source_id: 'media-confirm:submission:' + suffix,
+        snapshot: { name, unit: 'g', amounts: { kcal, protein: 10, fat: 5, carbs: 20 } },
+      }) });
+    }
+    const corrected = () => add('Replacement selected by user', 180, 240, 'lunch', 'photo');
+    const parallel = await Promise.all([corrected(), corrected()]);
+    expect(parallel.map(({ status }) => status).sort()).toEqual([200, 201]);
+    // Discard the first voice response to simulate expiry after the database commit.
+    expect((await add(voiceDraft.items[0]!.query, 75, 120, 'dinner', 'voice')).status).toBe(201);
+    expect((await add(voiceDraft.items[0]!.query, 75, 120, 'dinner', 'voice')).status).toBe(200);
+    const reloaded = await day();
+    expect(reloaded.meals.lunch).toMatchObject([{ date: selectedDate, grams: 180, food_name_snapshot: 'Replacement selected by user', kcal: 240 }]);
+    expect(reloaded.meals.dinner).toMatchObject([{ date: selectedDate, grams: 75, food_name_snapshot: 'Spoken dish', kcal: 120 }]);
+    expect(reloaded.totals).toMatchObject({ kcal: 360, protein: 20, fat: 10, carbs: 40 });
   });
 });

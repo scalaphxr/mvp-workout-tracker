@@ -146,6 +146,6 @@ export default function CustomExerciseScreen() {
 }
 
 const styles = StyleSheet.create({
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
-  multiline: { minHeight: 88, paddingVertical: Spacing.two, textAlignVertical: 'top' },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
+  multiline: { minHeight: 88, paddingVertical: Spacing.sm, textAlignVertical: 'top' },
 });

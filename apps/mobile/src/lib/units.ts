@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 
 import { useLocale } from '@/hooks/use-locale';
 
-import { formatWeight } from './format';
+import { formatNumber, formatWeight } from './format';
 import { usePreferences } from './preferences';
 
 export { formatWeight, fromUnits, toUnits } from './format';
@@ -31,4 +31,16 @@ export function useWeightFormat(): (kg: number) => string {
   const locale = useLocale();
   const units = useUnits();
   return (kg) => formatWeight(t, locale, kg, units);
+}
+
+const CENTIMETERS_PER_FOOT = 30.48;
+
+/** Height is stored in centimeters and displayed in the selected system. */
+export function useHeightFormat(): (cm: number) => string {
+  const { t } = useTranslation();
+  const locale = useLocale();
+  const units = useUnits();
+  return (cm) => units === 'lb'
+    ? `${formatNumber(cm / CENTIMETERS_PER_FOOT, locale)} ft`
+    : t('stitch.heightValue', { value: formatNumber(cm, locale) });
 }

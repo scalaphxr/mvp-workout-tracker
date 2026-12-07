@@ -15,6 +15,7 @@ import {
   session_exercises,
   sessions,
   set_logs,
+  sql,
 } from '@mvp/db/sqlite';
 import { epley } from '@mvp/domain';
 import { SessionRowSchema, type SessionRow } from '@mvp/schemas';
@@ -31,6 +32,7 @@ export interface WorkoutRecord extends SessionSummary {
   /** Which workout of the user this is, counting from 1. */
   number: number;
   dayTitle: string;
+  dayNumber: number | null;
   programTitle: string;
 }
 
@@ -53,6 +55,7 @@ function record(ctx: DataContext, session: SessionRow): WorkoutRecord | null {
     ...summary,
     number: earlier + 1,
     dayTitle: day?.title ?? '',
+    dayNumber: day ? day.position + 1 : null,
     programTitle: program?.title ?? '',
   };
 }
@@ -65,6 +68,7 @@ export interface WorkoutTotals extends SessionTotals {
   /** Which workout of the user this is, counting from 1. */
   number: number;
   dayTitle: string;
+  dayNumber: number | null;
   programTitle: string;
 }
 
@@ -87,11 +91,11 @@ function totalsWithTitles(ctx: DataContext, rows: SessionRow[]): WorkoutTotals[]
     dayIds.length === 0
       ? []
       : ctx.db
-          .select({ id: program_days.id, title: program_days.title })
+          .select({ id: program_days.id, title: program_days.title, position: program_days.position })
           .from(program_days)
           .where(inArray(program_days.id, dayIds))
           .all()
-          .map((day) => [day.id, day.title]),
+          .map((day) => [day.id, day]),
   );
   const titles = new Map(
     programIds.length === 0
@@ -103,12 +107,17 @@ function totalsWithTitles(ctx: DataContext, rows: SessionRow[]): WorkoutTotals[]
           .all()
           .map((program) => [program.id, program.title]),
   );
-  return sessionTotals(ctx, rows).map((totals) => ({
-    ...totals,
-    number: order.get(totals.session.id) ?? 0,
-    dayTitle: (totals.session.program_day_id && days.get(totals.session.program_day_id)) || '',
-    programTitle: (totals.session.program_id && titles.get(totals.session.program_id)) || '',
-  }));
+  return sessionTotals(ctx, rows).map((totals) => {
+    const dayId = totals.session.program_day_id;
+    const day = dayId ? days.get(dayId) : undefined;
+    return {
+      ...totals,
+      number: order.get(totals.session.id) ?? 0,
+      dayTitle: day?.title ?? '',
+      dayNumber: day ? day.position + 1 : null,
+      programTitle: (totals.session.program_id && titles.get(totals.session.program_id)) || '',
+    };
+  });
 }
 
 /** Finished workouts with their totals, newest first: for the history and the cards. */
@@ -117,6 +126,17 @@ export function listWorkoutTotals(ctx: DataContext, limit = 50): WorkoutTotals[]
     ctx,
     ctx.db.select().from(sessions).where(finished).orderBy(desc(sessions.started_at)).limit(limit).all(),
   );
+}
+
+export function finishedWorkoutCount(ctx: DataContext) {
+  return ctx.db.select({ value: sql<number>`count(*)`.mapWith(Number) })
+    .from(sessions).where(finished).get()?.value ?? 0;
+}
+
+export function recentWorkoutLinks(ctx: DataContext) {
+  const rows = ctx.db.select({ id: sessions.id, program_id: sessions.program_id, cycle_number: sessions.cycle_number })
+    .from(sessions).where(finished).orderBy(desc(sessions.started_at)).limit(50).all();
+  return { latest: rows[0], programmed: rows.find((row) => row.program_id !== null) };
 }
 
 /** The totals of the workouts started after a moment (an ISO time), oldest first. */

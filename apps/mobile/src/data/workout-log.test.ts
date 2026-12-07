@@ -259,11 +259,14 @@ describe('«Фулбоди – эстетика» from the spreadsheet', () => {
 
   it('lists the same totals, numbers and titles without building a summary of each', () => {
     const light = (list: readonly WorkoutTotals[]) =>
-      list.map(({ session, number, dayTitle, programTitle, volumeKg, durationSec, kcal }) => ({
-        id: session.id, number, dayTitle, programTitle, volumeKg, durationSec, kcal,
+      list.map(({ session, number, dayTitle, dayNumber, programTitle, exerciseCount, volumeKg, durationSec, kcal }) => ({
+        id: session.id, number, dayTitle, dayNumber, programTitle, exerciseCount, volumeKg, durationSec, kcal,
       }));
     expect(light(listWorkoutTotals(ctx))).toEqual(light(listWorkouts(ctx)));
     expect(light(listWorkoutTotals(ctx, 3))).toEqual(light(listWorkouts(ctx, 3)));
+    expect(listWorkoutTotals(ctx).map(({ exerciseCount }) => exerciseCount)).toEqual(
+      listWorkouts(ctx).map(({ exercises }) => exercises.filter(({ sets }) => sets.length > 0).length),
+    );
     const since = '2026-11-02T00:00:00.000Z';
     expect(light(workoutTotalsSince(ctx, since))).toEqual(light(workoutsSince(ctx, since)));
   });

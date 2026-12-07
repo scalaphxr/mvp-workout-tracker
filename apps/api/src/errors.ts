@@ -5,7 +5,7 @@ import { z } from 'zod';
 /** Thrown anywhere in a request; `app.onError` turns it into the error envelope. */
 export class ApiError extends Error {
   constructor(
-    readonly status: 400 | 401 | 403 | 404 | 413 | 429 | 502 | 503,
+    readonly status: 400 | 401 | 403 | 404 | 413 | 429 | 502 | 503 | 504,
     readonly code: ErrorCode,
     message: string,
     readonly headers: Record<string, string> = {},

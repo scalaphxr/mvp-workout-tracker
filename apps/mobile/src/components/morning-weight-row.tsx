@@ -4,10 +4,10 @@ import { BODY_WEIGHT_LIMITS } from '@mvp/schemas';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Keyboard, Pressable, StyleSheet, View } from 'react-native';
-import Animated, { FadeOutUp, ReduceMotion } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Animated, { FadeOutUp } from 'react-native-reanimated';
 
-import { MaxContentWidth, Radius, Spacing } from '@/constants/theme';
+import { ContentLayout, Radius, Spacing, Typography } from '@/constants/theme';
+import { motionTokens, nativeTiming, transitionMs } from '@/lib/motion';
 import { loggedWeightOn, setWeight } from '@/data/body';
 import { useTheme } from '@/hooks/use-theme';
 import { haptic } from '@/lib/feedback';
@@ -19,12 +19,12 @@ import { ThemedText } from './themed-text';
 import { TextField } from './ui';
 
 const { min, max } = BODY_WEIGHT_LIMITS;
-const weightExit = FadeOutUp.duration(240).withTargetValues({ translateY: -8 }).reduceMotion(ReduceMotion.System);
+const weightExit = FadeOutUp.duration(transitionMs).easing(nativeTiming.easing)
+  .withTargetValues({ translateY: -motionTokens.distance }).reduceMotion(nativeTiming.reduceMotion);
 
 export function MorningWeightRow({ date }: { date: string }) {
   const { t } = useTranslation();
   const theme = useTheme();
-  const insets = useSafeAreaInsets();
   const units = useUnits();
   const formatWeight = useWeightFormat();
   const saved = useLocal((ctx) => loggedWeightOn(ctx, date), [date]);
@@ -56,73 +56,70 @@ export function MorningWeightRow({ date }: { date: string }) {
   }
 
   return (
-    <Animated.View exiting={weightExit} collapsable={false} style={[styles.wrapper, {
-      paddingLeft: insets.left + Spacing.three,
-      paddingRight: insets.right + Spacing.three,
-    }]}>
-      <View style={[styles.card, { backgroundColor: theme.backgroundElement, borderColor: theme.separator }]}>
-        <View style={styles.row}>
-          <Ionicons name="scale-outline" size={20} color={theme.accent} aria-hidden />
-          <ThemedText type="smallBold" style={styles.label}>{t('today.morningWeight')}</ThemedText>
-          <View style={styles.inputFrame}>
-            <View pointerEvents="none" style={[styles.inputOutline, { borderColor: theme.separator }]} />
-            <TextField
-              label={t(units === 'lb' ? 'weight.labelLb' : 'weight.label')}
-              value={text}
-              onChangeText={(next) => {
-                setDraft({ units, text: next });
-                setSaveFailed(false);
-              }}
-              placeholder="—"
-              inputMode="decimal"
-              returnKeyType="done"
-              onSubmitEditing={save}
-              style={styles.input}
-            />
-          </View>
-          <ThemedText type="small" themeColor="textSecondary">{unit}</ThemedText>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t('weight.save')}
-            disabled={!valid}
-            onPress={save}
-            style={({ pressed }) => [
-              styles.save,
-              { backgroundColor: valid ? theme.accentSoft : theme.background },
-              pressed && styles.pressed,
-            ]}>
-            <Ionicons name="checkmark" size={20} color={valid ? theme.accent : theme.textSecondary} aria-hidden />
-          </Pressable>
+    <Animated.View
+      exiting={weightExit}
+      collapsable={false}
+      style={[styles.card, { backgroundColor: theme.backgroundElement, borderColor: theme.separator }]}>
+      <View style={styles.row}>
+        <Ionicons name="scale-outline" size={20} color={theme.accent} aria-hidden />
+        <ThemedText type="smallBold" style={styles.label}>{t('today.morningWeight')}</ThemedText>
+        <View style={styles.inputFrame}>
+          <View pointerEvents="none" style={[styles.inputOutline, { borderColor: theme.separator }]} />
+          <TextField
+            label={t(units === 'lb' ? 'weight.labelLb' : 'weight.label')}
+            value={text}
+            onChangeText={(next) => {
+              setDraft({ units, text: next });
+              setSaveFailed(false);
+            }}
+            placeholder="—"
+            inputMode="decimal"
+            returnKeyType="done"
+            onSubmitEditing={save}
+            style={styles.input}
+          />
         </View>
-        {(saveFailed || invalid) && (
-          <ThemedText type="small" themeColor="danger" accessibilityRole="alert" style={styles.error}>
-            {saveFailed
-              ? t('weight.saveError')
-              : t('weight.invalid', { min: formatWeight(min), max: formatWeight(max) })}
-          </ThemedText>
-        )}
+        <ThemedText type="small" themeColor="textSecondary">{unit}</ThemedText>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('weight.save')}
+          disabled={!valid}
+          onPress={save}
+          style={({ pressed }) => [
+            styles.save,
+            { backgroundColor: valid ? theme.accentSoft : theme.background },
+            pressed && styles.pressed,
+          ]}>
+          <Ionicons name="checkmark" size={20} color={valid ? theme.accent : theme.textSecondary} aria-hidden />
+        </Pressable>
       </View>
+      {(saveFailed || invalid) && (
+        <ThemedText type="small" themeColor="danger" accessibilityRole="alert" style={styles.error}>
+          {saveFailed
+            ? t('weight.saveError')
+            : t('weight.invalid', { min: formatWeight(min), max: formatWeight(max) })}
+        </ThemedText>
+      )}
     </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrapper: { width: '100%', maxWidth: MaxContentWidth, alignSelf: 'center', marginTop: Spacing.two },
-  card: { borderWidth: 1, borderRadius: Radius.field, padding: Spacing.half },
-  row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, paddingLeft: Spacing.two },
-  label: { flex: 1, minWidth: 0, fontSize: 17, lineHeight: 22 },
-  inputFrame: { width: 64, justifyContent: 'center' },
-  inputOutline: { position: 'absolute', left: 0, right: 0, height: 32, borderWidth: 1, borderRadius: 10 },
+  card: { ...ContentLayout.card, borderWidth: 1 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
+  label: { flex: 1, minWidth: 0, ...Typography.body },
+  inputFrame: { width: 64, flexShrink: 1, justifyContent: 'center' },
+  inputOutline: { position: 'absolute', left: 0, right: 0, height: 32, borderWidth: 1, borderRadius: Radius.control },
   input: {
     height: 44,
     minHeight: 44,
-    paddingHorizontal: Spacing.one,
+    paddingHorizontal: Spacing.xs,
     borderWidth: 0,
     backgroundColor: 'transparent',
-    fontSize: 15,
+    fontSize: Typography.body.fontSize,
     textAlign: 'center',
   },
-  save: { width: 44, height: 44, borderRadius: Radius.field, alignItems: 'center', justifyContent: 'center' },
+  save: { width: 44, height: 44, borderRadius: Radius.control, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.68 },
-  error: { paddingHorizontal: Spacing.two, paddingVertical: Spacing.one },
+  error: { marginTop: Spacing.xs },
 });

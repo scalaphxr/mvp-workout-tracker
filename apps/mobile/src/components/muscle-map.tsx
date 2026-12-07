@@ -85,7 +85,7 @@ const styles = StyleSheet.create({
   map: {
     flexDirection: 'row',
     justifyContent: 'center',
-    gap: Spacing.three,
+    gap: Spacing.lg,
   },
   small: {
     gap: 0,

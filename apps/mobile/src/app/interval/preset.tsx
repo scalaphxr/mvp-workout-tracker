@@ -132,8 +132,8 @@ export default function IntervalPresetScreen() {
 }
 
 const styles = StyleSheet.create({
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.one },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.xs },
   actions: {
-    gap: Spacing.two,
+    gap: Spacing.sm,
   },
 });

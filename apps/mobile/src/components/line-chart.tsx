@@ -5,7 +5,7 @@ import { Platform, StyleSheet, View } from 'react-native';
 import Animated, { cancelAnimation, Easing, useAnimatedProps, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Polyline, Stop } from 'react-native-svg';
 
-import { Typeface } from '@/constants/theme';
+import { CardShadow, Typeface } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useLocale } from '@/hooks/use-locale';
 import { useTheme } from '@/hooks/use-theme';
@@ -196,17 +196,13 @@ export function LineChart({ points, format, axis, unit, emptyMessage, active }: 
   );
 }
 
-const shadow = Platform.select({
-  web: { boxShadow: '0 1px 2px rgba(0, 0, 0, 0.05)' },
-  default: { elevation: 1, shadowColor: '#000000', shadowOpacity: 0.05, shadowRadius: 2, shadowOffset: { width: 0, height: 1 } },
-});
 const tagShadow = Platform.select({
   web: { boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1)' },
   default: { elevation: 3, shadowColor: '#000000', shadowOpacity: 0.1, shadowRadius: 4, shadowOffset: { width: 0, height: 2 } },
 });
 
 const styles = StyleSheet.create({
-  card: { width: '100%', borderRadius: 8, padding: 16, gap: 8, ...shadow },
+  card: { width: '100%', borderRadius: 8, padding: 16, gap: 8, ...CardShadow },
   header: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 4 },
   summary: { flex: 1, minWidth: 0, gap: 4 },
   stat: { flexDirection: 'row', alignItems: 'baseline', gap: 4 },
@@ -214,7 +210,7 @@ const styles = StyleSheet.create({
   unit: { fontSize: 26, lineHeight: 32, includeFontPadding: false, letterSpacing: 0.2 },
   badge: {
     flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: '59%', minHeight: 36,
-    paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, ...shadow,
+    paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, ...CardShadow,
   },
   change: { flexShrink: 1, fontFamily: Typeface.bold, letterSpacing: -0.35 },
   plot: { height: HEIGHT, marginTop: 4 },

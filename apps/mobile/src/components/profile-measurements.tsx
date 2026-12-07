@@ -2,17 +2,18 @@ import { parseNumber } from '@mvp/domain';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { listWeights } from '@/data/body';
+import { latestWeight } from '@/data/body';
 import { useLocale } from '@/hooks/use-locale';
 import { formatNumber } from '@/lib/format';
 import { useLocal } from '@/lib/local';
 import { heightLimits, inRange } from '@/lib/nutrition-targets';
 import { usePreferences } from '@/lib/preferences';
-import { useWeightFormat } from '@/lib/units';
+import { useHeightFormat, useWeightFormat } from '@/lib/units';
 
 import { Button } from './button';
+import { ProfileRow } from './profile-layout';
 import { ThemedText } from './themed-text';
-import { Card, LinkRow, Panel, TextField } from './ui';
+import { Panel, TextField } from './ui';
 import { WeightCard } from './weight-card';
 
 export function ProfileMeasurements() {
@@ -21,12 +22,13 @@ export function ProfileMeasurements() {
   const savedHeight = usePreferences((state) => state.heightCm);
   const bodyFatPercent = usePreferences((state) => state.nutritionProfile?.bodyFatPercent);
   const setPreferences = usePreferences((state) => state.set);
-  const weight = useLocal((ctx) => listWeights(ctx).at(-1)?.weight_kg);
+  const weight = useLocal(latestWeight);
   const formatWeight = useWeightFormat();
+  const formatHeight = useHeightFormat();
   const [height, setHeight] = useState<string | null>(null);
   const subtitle = [
-    savedHeight !== null && t('stitch.heightValue', { value: formatNumber(savedHeight, locale) }),
-    weight !== undefined && formatWeight(weight),
+    savedHeight !== null && formatHeight(savedHeight),
+    weight !== null && t('profile.weightSummary', { weight: formatWeight(weight) }),
     bodyFatPercent !== undefined && t('nutritionSetup.bodyFatValue', { value: formatNumber(bodyFatPercent, locale) }),
   ].filter(Boolean).join(' · ');
   const value = parseNumber(height ?? '');
@@ -35,10 +37,9 @@ export function ProfileMeasurements() {
 
   return (
     <>
-      <Card>
-        <LinkRow icon="body-outline" title={t('stitch.measurements')} subtitle={subtitle || undefined}
-          onPress={() => setHeight(height === null ? (savedHeight === null ? '' : formatNumber(savedHeight, locale)) : null)} />
-      </Card>
+      <ProfileRow icon="body-outline" title={t('stitch.measurements')} subtitle={subtitle || undefined}
+        expanded={height !== null}
+        onPress={() => setHeight(height === null ? (savedHeight === null ? '' : formatNumber(savedHeight, locale)) : null)} />
       {height !== null && (
         <>
           <Panel>

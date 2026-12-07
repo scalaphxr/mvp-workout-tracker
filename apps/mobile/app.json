@@ -12,6 +12,7 @@
       "icon": "./assets/expo.icon"
     },
     "android": {
+      "package": "com.mvp.workouttracker",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -56,9 +57,17 @@
         }
       ],
       [
+        "expo-camera",
+        {
+          "cameraPermission": "MVP использует камеру для сканирования кодов продуктов и распознавания еды на фото.",
+          "barcodeScannerEnabled": true,
+          "recordAudioAndroid": false
+        }
+      ],
+      [
         "expo-image-picker",
         {
-          "cameraPermission": "MVP использует камеру, чтобы распознать еду на фотографии.",
+          "cameraPermission": "MVP использует камеру для сканирования кодов продуктов и распознавания еды на фото.",
           "photosPermission": "MVP открывает выбранные фото еды для распознавания.",
           "microphonePermission": "MVP использует микрофон для голосовой записи питания."
         }

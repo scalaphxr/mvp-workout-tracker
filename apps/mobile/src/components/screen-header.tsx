@@ -2,106 +2,134 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { I18nManager, Pressable, StyleSheet, View } from 'react-native';
+import { I18nManager, Pressable, StyleSheet, useWindowDimensions, View, type StyleProp, type TextStyle } from 'react-native';
+import Animated, { useAnimatedStyle, useDerivedValue, useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { MaxContentWidth, Radius, Spacing } from '@/constants/theme';
+import { ContentLayout, Layout, Radius, Spacing, Typeface, Typography } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { motionTokens } from '@/lib/motion';
 
+import { useScrollPosition } from './scroll-motion';
 import { ThemedText } from './themed-text';
 
 type ScreenHeaderProps = Readonly<{
   title: string;
+  titleStyle?: StyleProp<TextStyle>;
+  titleCaption?: ReactNode;
   subtitle?: string;
   onBack?: () => void;
-  showProfile?: boolean;
-  showReminders?: boolean;
+  backInTitle?: boolean;
   showHelp?: boolean;
   safeTop?: boolean;
   compactTitle?: boolean;
+  solid?: boolean;
   trailing?: ReactNode;
+  children?: ReactNode;
 }>;
 
 export function ScreenHeader({
   title,
+  titleStyle,
+  titleCaption,
   subtitle,
   onBack,
-  showProfile = true,
-  showReminders,
+  backInTitle,
   showHelp,
   safeTop = true,
   compactTitle,
+  solid,
   trailing,
+  children,
 }: ScreenHeaderProps) {
   const { t } = useTranslation();
   const router = useRouter();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
+  const { fontScale, width } = useWindowDimensions();
+  const position = useScrollPosition();
+  const reduceMotion = useReducedMotion();
+  const hasContent = children != null;
+  const hasInlineBack = Boolean(onBack && backInTitle && title);
+  const hasControls = Boolean((onBack && !hasInlineBack) || subtitle || trailing || showHelp);
+  const expandedHeight = hasContent ? Layout.touchTarget
+    : hasControls ? Typography.heading.lineHeight + Spacing.sm : Layout.headerHeight;
+  const collapsedHeight = hasInlineBack || (!hasContent && !hasControls)
+    ? Layout.touchTarget : Typography.heading.lineHeight;
+  const progress = useDerivedValue(() => {
+    if (reduceMotion) return 0;
+    return Math.max(0, Math.min(1, (position?.get() ?? 0) / Layout.headerHeight));
+  });
+  const rowMotion = useAnimatedStyle(() => ({
+    minHeight: expandedHeight - (expandedHeight - collapsedHeight) * progress.get(),
+  }));
+  const headingMotion = useAnimatedStyle(() => ({
+    transform: [{ scale: 1 - (1 - motionTokens.headerScale) * progress.get() }],
+  }));
+  const titleLines = compactTitle || subtitle || Typography.heading.lineHeight * fontScale * 2 > Layout.headerHeight
+    ? 1
+    : 2;
+  const backIcon = <Ionicons name={I18nManager.isRTL ? 'arrow-forward' : 'arrow-back'} size={22} color={theme.accent} />;
+  const backButton = onBack && (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={t('questionnaire.back')}
+      onPress={onBack}
+      style={({ pressed }) => [styles.target, pressed && styles.pressed]}>
+      {hasInlineBack ? <Animated.View style={headingMotion}>{backIcon}</Animated.View> : backIcon}
+    </Pressable>
+  );
 
   return (
     <View style={[styles.surface, {
-      backgroundColor: theme.background,
+      backgroundColor: solid ? theme.background : 'transparent',
       paddingTop: safeTop ? insets.top : 0,
-      borderBottomColor: theme.separator,
-      borderBottomWidth: onBack ? StyleSheet.hairlineWidth : 0,
+      paddingLeft: insets.left,
+      paddingRight: insets.right,
     }]}>
-      <View style={[styles.row, {
-        paddingLeft: insets.left + Spacing.three,
-        paddingRight: insets.right + Spacing.three,
-      }]}>
-        {onBack && (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t('questionnaire.back')}
-            onPress={onBack}
-            style={({ pressed }) => [styles.target, pressed && styles.pressed]}>
-            <Ionicons name={I18nManager.isRTL ? 'arrow-forward' : 'arrow-back'} size={22} color={theme.accent} />
-          </Pressable>
-        )}
-        <View style={styles.heading}>
-          {title !== '' && <ThemedText accessibilityRole="header" type="section" style={styles.title}
-            numberOfLines={compactTitle ? 1 : undefined} adjustsFontSizeToFit={compactTitle}
-            minimumFontScale={compactTitle ? 0.72 : undefined}>{title}</ThemedText>}
-          {subtitle && (
-            <View style={styles.subtitle}>
-              <View style={[styles.dot, { backgroundColor: theme.accent }]} />
-              <ThemedText type="small" themeColor="textSecondary" numberOfLines={1} style={styles.subtitleText}>
-                {subtitle}
+      {(title !== '' || hasContent) && (
+        <View>
+          <Animated.View style={[styles.row, { minHeight: expandedHeight }, rowMotion]}>
+            {hasInlineBack && backButton}
+            <Animated.View style={[styles.heading, headingMotion]}>
+              <ThemedText accessibilityRole="header" type="section" numberOfLines={titleLines} adjustsFontSizeToFit
+                style={[styles.title, compactTitle && width <= 360 && styles.compactTitle, titleStyle]}
+                minimumFontScale={0.72} maxFontSizeMultiplier={subtitle ? 1.25 : 1.75}>
+                {title}
               </ThemedText>
-            </View>
+              {titleCaption}
+            </Animated.View>
+          </Animated.View>
+          {hasContent && <View pointerEvents="none" style={[styles.separator, { backgroundColor: theme.separator }]} />}
+          {children}
+        </View>
+      )}
+      {hasControls && (
+        <View style={styles.row}>
+          {!hasInlineBack && backButton}
+          <View style={styles.controlLabel}>
+            {subtitle && (
+              <>
+                <View style={[styles.dot, { backgroundColor: theme.accent }]} />
+                <ThemedText type="small" themeColor="textSecondary" numberOfLines={1} maxFontSizeMultiplier={1.25}
+                  style={styles.subtitleText}>
+                  {subtitle}
+                </ThemedText>
+              </>
+            )}
+          </View>
+          {trailing}
+          {showHelp && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('stitch.help')}
+              onPress={() => router.push('/help')}
+              style={({ pressed }) => [styles.target, pressed && styles.pressed]}>
+              <Ionicons name="chatbox-ellipses-outline" size={21} color={theme.text} />
+            </Pressable>
           )}
         </View>
-        {trailing}
-        {showReminders && (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t('stitch.notifications')}
-            onPress={() => router.push('/reminders')}
-            style={({ pressed }) => [styles.target, pressed && styles.pressed]}>
-            <Ionicons name="notifications-outline" size={22} color={theme.text} />
-          </Pressable>
-        )}
-        {showHelp && (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t('stitch.help')}
-            onPress={() => router.push('/help')}
-            style={({ pressed }) => [styles.target, pressed && styles.pressed]}>
-            <Ionicons name="chatbox-ellipses-outline" size={21} color={theme.text} />
-          </Pressable>
-        )}
-        {showProfile && (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t('tabs.profile')}
-            onPress={() => router.navigate('/(tabs)/profile')}
-            style={({ pressed }) => [styles.target, pressed && styles.pressed]}>
-            <View style={[styles.avatar, { backgroundColor: theme.accent }]}>
-              <Ionicons name="person-outline" size={18} color={theme.onAccent} />
-            </View>
-          </Pressable>
-        )}
-      </View>
+      )}
     </View>
   );
 }
@@ -109,27 +137,19 @@ export function ScreenHeader({
 const styles = StyleSheet.create({
   surface: { width: '100%' },
   row: {
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    alignSelf: 'center',
-    minHeight: 56,
-    paddingVertical: Spacing.two,
+    ...ContentLayout.frame,
+    paddingHorizontal: Layout.gutter,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.two,
+    gap: Spacing.sm,
   },
-  heading: { flex: 1, minWidth: 0 },
-  title: { fontSize: 24, lineHeight: 28 },
-  subtitle: { flexDirection: 'row', alignItems: 'center', gap: Spacing.one },
-  subtitleText: { flexShrink: 1, fontSize: 12, lineHeight: 16 },
-  dot: { width: 6, height: 6, borderRadius: Radius.pill },
-  target: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  avatar: {
-    width: 32,
-    height: 32,
-    borderRadius: Radius.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  heading: { flex: 1, minWidth: 0, transformOrigin: I18nManager.isRTL ? 'right center' : 'left center' },
+  title: { fontFamily: Typeface.display },
+  compactTitle: Typography.subheading,
+  controlLabel: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: Spacing.xs },
+  subtitleText: { flexShrink: 1, ...Typography.caption },
+  dot: { width: Spacing.sm, height: Spacing.sm, borderRadius: Radius.control },
+  target: { width: Layout.touchTarget, height: Layout.touchTarget, alignItems: 'center', justifyContent: 'center' },
+  separator: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 1 },
   pressed: { opacity: 0.68 },
 });

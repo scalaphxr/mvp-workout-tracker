@@ -15,7 +15,7 @@ import { EmptyState } from '@/components/empty-state';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { CardLabel, ConfirmButton, Group, Panel, ProgressTrack, Screen, Stepper } from '@/components/ui';
-import { Radius, Spacing } from '@/constants/theme';
+import { ContentLayout, Radius, Spacing, Surface, Typography } from '@/constants/theme';
 import { getProgramTree, updateProgram } from '@/data/programs';
 import { useLocale } from '@/hooks/use-locale';
 import { api, ApiRequestError } from '@/lib/api';
@@ -228,23 +228,20 @@ function CodeCard({
 
 const styles = StyleSheet.create({
   title: {
-    fontSize: 24,
-    lineHeight: 30,
+    ...Typography.heading,
     fontWeight: 700,
   },
   chips: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: Spacing.two,
+    gap: Spacing.sm,
   },
   card: {
-    borderRadius: Radius.card,
-    padding: Spacing.three,
-    gap: Spacing.three,
+    ...ContentLayout.card,
+    gap: Spacing.lg,
   },
   code: {
-    fontSize: 34,
-    lineHeight: 40,
+    ...Typography.title,
     fontWeight: 700,
     letterSpacing: 2,
     textAlign: 'center',
@@ -252,11 +249,11 @@ const styles = StyleSheet.create({
   qr: {
     // A QR code needs a white field around it to be read, in the dark theme too.
     alignSelf: 'center',
-    padding: Spacing.three,
-    borderRadius: Spacing.two,
-    backgroundColor: '#ffffff',
+    padding: Spacing.lg,
+    borderRadius: Radius.control,
+    backgroundColor: Surface.qr,
   },
   actions: {
-    gap: Spacing.two,
+    gap: Spacing.sm,
   },
 });

@@ -217,9 +217,9 @@ const styles = StyleSheet.create({
   chips: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: Spacing.two,
+    gap: Spacing.sm,
   },
   actions: {
-    gap: Spacing.two,
+    gap: Spacing.sm,
   },
 });

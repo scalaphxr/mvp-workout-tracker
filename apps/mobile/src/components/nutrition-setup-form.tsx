@@ -1,12 +1,17 @@
 import { parseNumber } from '@mvp/domain';
 import { BODY_WEIGHT_LIMITS } from '@mvp/schemas';
+import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, Switch, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { Spacing } from '@/constants/theme';
 import { listWeights, setWeight } from '@/data/body';
-import { useTheme } from '@/hooks/use-theme';
+import { useNutritionAccount } from '@/hooks/use-diary-day';
+import { useFoodGoals } from '@/hooks/use-food-account';
+import { nutritionAccount, useAuthStore } from '@/lib/auth-store';
+import { hasUnclaimedGuestGoals, readAccountSetup, resetGuestGoalClaim,
+  saveAccountGoals, saveAccountSetup, withTargets } from '@/lib/food-goals';
 import { toLocalDate } from '@/lib/format';
 import { mutate, useLocal } from '@/lib/local';
 import { macroKeys } from '@/lib/nutrition';
@@ -15,11 +20,12 @@ import {
   type NutritionGoal, nutritionActivityOptions, nutritionGoalOptions,
 } from '@/lib/nutrition-targets';
 import { usePreferences } from '@/lib/preferences';
-import { syncNow } from '@/lib/sync';
+import { localWorkoutOwner, syncNow } from '@/lib/sync';
 import { fromUnits, toUnits, useUnits } from '@/lib/units';
 
 import { Button } from './button';
 import { Chip } from './chip';
+import { ToggleSwitch } from './toggle-switch';
 import { ThemedText } from './themed-text';
 import { Panel, Screen, ScreenActions, TextField } from './ui';
 
@@ -29,21 +35,35 @@ interface NutritionSetupFormProps {
 }
 
 export function NutritionSetupForm({ onSave, onSkip }: NutritionSetupFormProps) {
+  const account = useNutritionAccount();
+  return <SetupForm key={account ?? 'guest'} account={account} onSave={onSave} onSkip={onSkip} />;
+}
+
+function SetupForm({ account, onSave, onSkip }: NutritionSetupFormProps & { account: string | null }) {
   const { t } = useTranslation();
-  const theme = useTheme();
+  const client = useQueryClient();
+  const serverGoals = useFoodGoals();
   const units = useUnits();
-  const previousWeight = useLocal((ctx) => listWeights(ctx).at(-1)?.weight_kg);
-  const previousHeight = usePreferences((state) => state.heightCm);
-  const profile = usePreferences((state) => state.nutritionProfile);
-  const [baseline] = useState(previousWeight);
+  const canUseDeviceWeight = useLocal((ctx) => {
+    const owner = localWorkoutOwner(ctx);
+    return !owner || owner === account;
+  }, [account]);
+  const previousWeight = useLocal((ctx) => canUseDeviceWeight ? listWeights(ctx).at(-1)?.weight_kg : undefined, [canUseDeviceWeight]);
+  const localHeight = usePreferences((state) => state.heightCm);
+  const localProfile = usePreferences((state) => state.nutritionProfile);
+  const [setup] = useState(() => account ? readAccountSetup(account) : null);
+  const previousHeight = account ? setup?.heightCm ?? null : hasUnclaimedGuestGoals() ? localHeight : null;
+  const profile = account ? setup?.profile : hasUnclaimedGuestGoals() ? localProfile : null;
+  const [baseline] = useState(previousWeight ?? setup?.weightKg);
   const initialWeight = baseline === undefined ? '' : String(Math.round(toUnits(baseline, units) * 10) / 10);
   const [weight, setWeightText] = useState(initialWeight);
   const [height, setHeight] = useState(previousHeight === null ? '' : String(previousHeight));
   const [fat, setFat] = useState(profile ? String(profile.bodyFatPercent) : '');
-  const [adult, setAdult] = useState(profile !== null);
+  const [adult, setAdult] = useState(!!profile);
   const [activity, setActivity] = useState<NutritionActivity | null>(profile?.activity ?? null);
   const [goal, setGoal] = useState<NutritionGoal>(profile?.goal ?? 'maintenance');
   const [failed, setFailed] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   const parsedWeight = parseNumber(weight);
   const weightKg = weight === initialWeight && baseline !== undefined
@@ -54,20 +74,36 @@ export function NutritionSetupForm({ onSave, onSkip }: NutritionSetupFormProps) 
     inRange(heightCm, heightLimits) && inRange(bodyFatPercent, bodyFatLimits);
   const targets = complete ? estimateNutritionTargets({ weightKg, heightCm, bodyFatPercent, activity, goal }) : null;
 
-  function save() {
-    if (!targets || !complete) return;
+  async function save() {
+    if (!targets || !complete || saving || account !== nutritionAccount(useAuthStore.getState().session)) return;
+    setSaving(true);
+    setFailed(false);
     try {
-      if (weightKg !== baseline) {
+      const profile = { bodyFatPercent, activity, goal };
+      if (account) {
+        const base = serverGoals.data ?? (await serverGoals.refetch()).data;
+        if (!base) throw new Error('Account goals unavailable');
+        const next = withTargets(targets, base.goals);
+        if (!next.success) throw next.error;
+        await saveAccountGoals(client, account, next.data);
+        if (account !== nutritionAccount(useAuthStore.getState().session)) return;
+        saveAccountSetup(account, { heightCm, weightKg, profile });
+      } else {
+        resetGuestGoalClaim();
+      }
+      if (canUseDeviceWeight && weightKg !== baseline) {
         mutate((ctx) => setWeight(ctx, toLocalDate(new Date()), weightKg));
         void syncNow();
       }
       usePreferences.getState().set({
-        heightCm, nutritionProfile: { bodyFatPercent, activity, goal },
-        nutritionGoals: targets, nutritionTargetMode: 'estimated',
+        ...(canUseDeviceWeight && { heightCm }),
+        ...(!account && { nutritionProfile: profile, nutritionGoals: targets, nutritionTargetMode: 'estimated' }),
       });
     } catch {
       setFailed(true);
       return;
+    } finally {
+      setSaving(false);
     }
     onSave();
   }
@@ -83,7 +119,7 @@ export function NutritionSetupForm({ onSave, onSkip }: NutritionSetupFormProps) 
 
   return (
     <Screen footer={<ScreenActions>
-      <Button title={t('nutritionSetup.save')} disabled={!targets} onPress={save} />
+      <Button title={t('nutritionSetup.save')} disabled={!targets} loading={saving} onPress={() => void save()} />
       {onSkip && <Button compact variant="secondary" title={t('onboarding.later')} onPress={onSkip} />}
     </ScreenActions>}>
       {onSkip && <ThemedText type="largeTitle" accessibilityRole="header">{t('nutritionSetup.title')}</ThemedText>}
@@ -99,8 +135,7 @@ export function NutritionSetupForm({ onSave, onSkip }: NutritionSetupFormProps) 
         <ThemedText type="small" themeColor="textSecondary">{t('nutritionSetup.bodyFatHint')}</ThemedText>
         <View style={styles.confirmation}>
           <ThemedText style={styles.label}>{t('nutritionSetup.adult')}</ThemedText>
-          <Switch accessibilityLabel={t('nutritionSetup.adult')} value={adult} onValueChange={setAdult}
-            trackColor={{ true: theme.accent }} />
+          <ToggleSwitch label={t('nutritionSetup.adult')} value={adult} onValueChange={setAdult} />
         </View>
       </Panel>
       <Panel title={t('nutritionSetup.activityTitle')}>
@@ -127,8 +162,8 @@ export function NutritionSetupForm({ onSave, onSkip }: NutritionSetupFormProps) 
 }
 
 const styles = StyleSheet.create({
-  field: { gap: Spacing.one },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
-  confirmation: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, minHeight: 48 },
+  field: { gap: Spacing.xs },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
+  confirmation: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, minHeight: 48 },
   label: { flex: 1 },
 });

@@ -2,6 +2,7 @@ import { create } from 'zustand';
 
 import { getSyncState, pendingCount, runSync, setSyncState, wipeLocalData } from '@/data/sync';
 import { listCustomExercises } from '@/data/custom-exercises';
+import type { DataContext } from '@/data/context';
 import i18n from '@/i18n';
 
 import { api } from './api';
@@ -16,6 +17,10 @@ import { settingsStorage } from './storage';
 const DEVICE_ID_KEY = 'device.id';
 const ACCOUNT_KEY = 'account_id';
 const SYNCED_AT_KEY = 'synced_at';
+
+export function localWorkoutOwner(ctx: DataContext) {
+  return getSyncState(ctx, ACCOUNT_KEY);
+}
 
 function deviceId(): string {
   let id = settingsStorage.get(DEVICE_ID_KEY);

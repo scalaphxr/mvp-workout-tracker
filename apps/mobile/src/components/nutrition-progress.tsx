@@ -2,10 +2,11 @@ import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
-import { Radius, Spacing } from '@/constants/theme';
+import { Radius, Spacing, Typography } from '@/constants/theme';
 import { useLocale } from '@/hooks/use-locale';
 import { useTheme } from '@/hooks/use-theme';
-import { formatNumber } from '@/lib/format';
+import { foodCopy, nutritionNumber } from '@/lib/food-copy';
+import { AnimatedNumber, AnimatedProgressPath } from './motion';
 import { macroKeys, type summarizeNutrition } from '@/lib/nutrition';
 import type { NutritionTargets } from '@/lib/nutrition-targets';
 
@@ -14,24 +15,27 @@ import { ThemedText } from './themed-text';
 interface NutritionProgressProps {
   readonly summary: ReturnType<typeof summarizeNutrition>;
   readonly targets: NutritionTargets;
+  readonly compactBreakdown?: boolean;
 }
 
-export function NutritionProgress({ summary, targets }: NutritionProgressProps) {
+export function NutritionProgress({ summary, targets, compactBreakdown }: NutritionProgressProps) {
   const { t } = useTranslation();
   const theme = useTheme();
   const locale = useLocale();
   const shades = [theme.accent, theme.activityInk, theme.highlight, theme.nutritionInk];
-  const number = (value: number) => formatNumber(Math.round(value), locale);
+  const labels = foodCopy(locale);
+  const number = (value: number) => nutritionNumber(value, locale);
   const rows = macroKeys.map((key, index) => {
     const amount = summary.count === 0 ? 0 : summary.amounts[key];
     const target = targets[key];
-    const partial = (summary.coverage[key] ?? 0) < summary.count;
+    const partial = amount !== undefined && (summary.coverage[key] ?? 0) < summary.count;
     const round = partial ? Math.floor : Math.round;
     const percent = target && amount !== undefined ? round(amount / target * 100) : null;
     return { key, target, partial, percent, amount, color: shades[index]!,
-      consumed: amount === undefined ? '—' : `${partial ? '≥' : ''}${number(round(amount))}` };
+      consumed: amount === undefined ? '—' : `${partial ? '≥' : ''}${number(amount)}` };
   });
   const calories = rows[0]!;
+  const breakdownRows = compactBreakdown ? rows.filter(({ key }) => key !== 'kcal') : rows;
 
   return (
     <>
@@ -48,23 +52,27 @@ export function NutritionProgress({ summary, targets }: NutritionProgressProps) 
           })}
         </Svg>
         <View style={styles.energy} aria-hidden>
-          <ThemedText type="metric" style={styles.gaugeValue}>{calories.consumed}</ThemedText>
+          <AnimatedNumber value={calories.consumed} style={styles.gaugeValue} adjustsFontSizeToFit />
           <ThemedText type="small" themeColor="textSecondary">
             {calories.target ? t('nutritionSetup.kcalGoal', { target: number(calories.target) }) : t('food.short.kcal')}
           </ThemedText>
         </View>
       </View>
-      <View style={[styles.breakdown, { backgroundColor: theme.background }]}>
-        {rows.map(({ key, target, color, consumed, percent, partial }) => {
-          const value = target ? `${consumed} / ${number(target)}` : consumed;
+      <View style={[styles.breakdown, compactBreakdown && styles.compactBreakdown, { backgroundColor: theme.background }]}>
+        {breakdownRows.map(({ key, target, color, consumed, percent, partial, amount }) => {
+          const value = compactBreakdown ? `${consumed}/${target === undefined ? '—' : number(target)}`
+            : target ? `${consumed} / ${number(target)}` : consumed;
+          const name = key === 'kcal' ? t('nutritionSetup.calories')
+            : t(compactBreakdown ? `food.macroNames.${key}` : `food.short.${key}`);
           return (
-            <View key={key} style={styles.nutrient} accessible
-              accessibilityLabel={[t(`food.nutrients.${key}`), value, partial && t('food.partial')].filter(Boolean).join(', ')}>
-              <View style={[styles.dot, { backgroundColor: color }]} />
-              <View style={styles.nutrientText}>
-                <ThemedText type="smallBold">{key === 'kcal' ? t('nutritionSetup.calories') : t(`food.short.${key}`)}</ThemedText>
-                <ThemedText type="small">{value}</ThemedText>
-                {percent !== null && <ThemedText type="small" themeColor="textSecondary">
+            <View key={key} style={[styles.nutrient, compactBreakdown && styles.compactNutrient]} accessible
+              accessibilityLabel={[t(`food.nutrients.${key}`), amount === undefined ? labels.noValue : value,
+                partial && labels.partialValue].filter(Boolean).join(', ')}>
+              <View style={[styles.dot, compactBreakdown && styles.compactDot, { backgroundColor: color }]} />
+              <View style={[styles.nutrientText, compactBreakdown && styles.compactNutrientText]}>
+                <ThemedText type="smallBold" style={compactBreakdown && styles.compactName}>{name}</ThemedText>
+                <ThemedText type="small" style={compactBreakdown && styles.compactValue}>{value}</ThemedText>
+                {!compactBreakdown && percent !== null && <ThemedText type="small" themeColor="textSecondary">
                   {partial ? '≥' : ''}{number(percent)}%
                 </ThemedText>}
               </View>
@@ -83,18 +91,23 @@ function SvgArc({ path, color, track, length, ratio }: Readonly<{
   return (
     <>
       <Path d={path} fill="none" stroke={track} strokeWidth={7} strokeLinecap="round" />
-      {ratio > 0 && <Path d={path} fill="none" stroke={color} strokeWidth={7} strokeLinecap="round"
-        strokeDasharray={[length, length]} strokeDashoffset={length * (1 - ratio)} />}
+      {ratio > 0 && <AnimatedProgressPath path={path} length={length} progress={ratio} color={color} width={7} />}
     </>
   );
 }
 
 const styles = StyleSheet.create({
   gauge: { width: '100%', maxWidth: 240, aspectRatio: 240 / 128, alignSelf: 'center', justifyContent: 'flex-end' },
-  energy: { alignItems: 'center', marginBottom: Spacing.one },
-  gaugeValue: { fontSize: 32, lineHeight: 35 },
-  breakdown: { padding: Spacing.two, borderRadius: Radius.field, flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
-  nutrient: { flexBasis: '46%', flexGrow: 1, flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.one },
+  energy: { alignItems: 'center', marginBottom: Spacing.xs },
+  gaugeValue: { ...Typography.title },
+  breakdown: { padding: Spacing.sm, borderRadius: Radius.control, flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
+  compactBreakdown: { flexWrap: 'nowrap', gap: Spacing.xs },
+  nutrient: { flexBasis: '46%', flexGrow: 1, flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.xs },
+  compactNutrient: { flex: 1, flexBasis: 0, minWidth: 0, flexDirection: 'column', alignItems: 'stretch' },
   nutrientText: { flex: 1, minWidth: 0 },
-  dot: { width: Spacing.one, height: Spacing.one, marginTop: Spacing.two, borderRadius: Radius.pill },
+  compactNutrientText: { justifyContent: 'space-between' },
+  dot: { width: Spacing.xs, height: Spacing.xs, marginTop: Spacing.sm, borderRadius: Radius.card },
+  compactDot: { marginTop: 0, alignSelf: 'center' },
+  compactName: { ...Typography.caption, textAlign: 'center' },
+  compactValue: { textAlign: 'center', fontVariant: ['tabular-nums'] },
 });

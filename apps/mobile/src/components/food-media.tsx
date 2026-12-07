@@ -3,15 +3,17 @@ import { useQuery } from '@tanstack/react-query';
 import { AudioModule, type RecordingOptions, RecordingPresets, setAudioModeAsync, useAudioRecorder } from 'expo-audio';
 import { File } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
-import { useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { getNetworkStateAsync } from 'expo-network';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Platform, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 
 import { Spacing } from '@/constants/theme';
 import { useLocale } from '@/hooks/use-locale';
 import { api, ApiRequestError } from '@/lib/api';
-import { useAuthStore } from '@/lib/auth-store';
+import { nutritionAccount, useAuthStore } from '@/lib/auth-store';
+import { capturePermissionDenied, recognitionOutcome } from '@/lib/food-capture';
 
 import { Button } from './button';
 import { ThemedText } from './themed-text';
@@ -68,19 +70,20 @@ const errorLabels = {
   rate_limited: 'food.rateLimited',
   network: 'food.networkError',
   camera_permission: 'food.cameraPermission',
+  gallery_permission: 'food.galleryPermission',
   validation_error: 'food.captureFailed',
 } as const;
 type MediaError = typeof errorLabels[keyof typeof errorLabels] | 'food.nothingRecognized' | 'food.microphonePermission';
 
-export function FoodMedia({ mode, onRecognized, onBusy }: {
+export function FoodMedia({ mode, onRecognized }: {
   mode: Mode;
   onRecognized: (result: FoodRecognitionResponse) => void;
-  onBusy: (busy: boolean) => void;
 }) {
   const { t } = useTranslation();
   const locale = useLocale();
   const router = useRouter();
-  const signedIn = useAuthStore((state) => Boolean(state.session));
+  const account = useAuthStore((state) => nutritionAccount(state.session));
+  const signedIn = !!account;
   const service = useQuery({
     queryKey: ['food-recognition'],
     queryFn: api.foodRecognitionStatus,
@@ -88,18 +91,29 @@ export function FoodMedia({ mode, onRecognized, onBusy }: {
   });
   const [error, setError] = useState<MediaError | ''>('');
   const [working, setWorking] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const active = useRef(false);
   const request = useRef<AbortController | null>(null);
 
-  useEffect(() => () => request.current?.abort(), []);
+  useFocusEffect(useCallback(() => {
+    active.current = true;
+    setFocused(true);
+    setWorking(false);
+    return () => {
+      active.current = false;
+      setFocused(false);
+      request.current?.abort();
+      request.current = null;
+    };
+  }, []));
 
   async function run(read: () => Promise<Media | null>) {
-    if (request.current) return;
+    if (request.current || !account || !active.current) return;
     const controller = new AbortController();
     request.current = controller;
     let timer: ReturnType<typeof setTimeout> | undefined;
     setError('');
     setWorking(true);
-    onBusy(true);
     try {
       const media = await read();
       if (!media) return;
@@ -107,20 +121,30 @@ export function FoodMedia({ mode, onRecognized, onBusy }: {
         throw new ApiRequestError('food_media_size', 'Media is too large');
       }
       if (controller.signal.aborted) return;
-      timer = setTimeout(() => controller.abort(), 65_000);
-      const result = await api.recognizeFood({ ...media, locale }, controller.signal);
+      const network = await getNetworkStateAsync().catch(() => undefined);
       if (controller.signal.aborted) return;
-      onRecognized(result);
-      if (!result.items.length) setError('food.nothingRecognized');
+      if (network?.isConnected === false || network?.isInternetReachable === false) {
+        throw new ApiRequestError('network', 'Device is offline');
+      }
+      timer = setTimeout(() => {
+        controller.abort();
+        if (request.current === controller) setError('food.aiFailed');
+      }, 65_000);
+      const result = await api.recognizeFood({ ...media, locale }, controller.signal, account);
+      const outcome = recognitionOutcome(result, controller.signal,
+        request.current === controller && active.current && account === nutritionAccount(useAuthStore.getState().session));
+      if (outcome === 'review') onRecognized(result);
+      if (outcome === 'empty') setError('food.nothingRecognized');
     } catch (failure) {
-      setError(failure instanceof ApiRequestError
+      if (!controller.signal.aborted && request.current === controller) setError(failure instanceof ApiRequestError
         ? errorLabels[failure.code as keyof typeof errorLabels] ?? 'food.captureFailed'
         : 'food.captureFailed');
     } finally {
       if (timer) clearTimeout(timer);
-      request.current = null;
-      setWorking(false);
-      onBusy(false);
+      if (request.current === controller) {
+        request.current = null;
+        setWorking(false);
+      }
     }
   }
 
@@ -131,7 +155,13 @@ export function FoodMedia({ mode, onRecognized, onBusy }: {
         if (!permission.granted) throw new ApiRequestError('camera_permission', 'Camera permission denied');
       }
       const options: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], base64: true, quality: 0.45, exif: false };
-      const result = await (camera ? ImagePicker.launchCameraAsync(options) : ImagePicker.launchImageLibraryAsync(options));
+      const result = await (camera ? ImagePicker.launchCameraAsync(options) : ImagePicker.launchImageLibraryAsync(options))
+        .catch((error: unknown) => {
+          if (capturePermissionDenied(error)) {
+            throw new ApiRequestError(camera ? 'camera_permission' : 'gallery_permission', 'Photo access denied');
+          }
+          throw error;
+        });
       if (result.canceled) return null;
       const data = result.assets[0]?.base64;
       if (!data) throw new ApiRequestError('capture', 'food.captureFailed');
@@ -141,37 +171,37 @@ export function FoodMedia({ mode, onRecognized, onBusy }: {
 
   if (service.isPending) return <ThemedText>{t('food.checking')}</ThemedText>;
   if (service.isError) return (
-    <View style={{ gap: Spacing.two }}>
+    <View style={styles.stack}>
       <ThemedText themeColor="danger">{t('food.networkError')}</ThemedText>
       <Button title={t('food.retry')} variant="secondary" onPress={() => void service.refetch()} />
     </View>
   );
   if (!service.data.available) return <ThemedText themeColor="textSecondary">{t('food.aiUnavailable')}</ThemedText>;
   if (!signedIn) return (
-    <View style={{ gap: Spacing.two }}>
+    <View style={styles.stack}>
       <ThemedText>{t('food.aiSignIn')}</ThemedText>
       <Button title={t('food.signIn')} onPress={() => router.push('/sign-in')} />
     </View>
   );
 
   return (
-    <View style={{ gap: Spacing.two }}>
+    <View style={styles.stack}>
       <ThemedText type="small" themeColor="textSecondary">{t('food.mediaHint')}</ThemedText>
       {mode === 'photo' ? (
         <>
           <Button title={t('food.camera')} disabled={working} onPress={() => void photo(true)} />
           <Button title={t('food.gallery')} variant="secondary" disabled={working} onPress={() => void photo(false)} />
         </>
-      ) : <VoiceRecorder disabled={working} onBusy={onBusy} onError={setError} onDone={(uri) => run(() => readVoiceFile(uri))} />}
+      ) : focused && <VoiceRecorder disabled={working} onError={setError}
+        onDone={(uri) => active.current ? run(() => readVoiceFile(uri)) : Promise.resolve(discardAudio(uri))} />}
       {working && <ThemedText accessibilityLiveRegion="polite">{t('food.recognizing')}</ThemedText>}
       {error !== '' && <ThemedText accessibilityRole="alert" themeColor="danger">{t(error)}</ThemedText>}
     </View>
   );
 }
 
-function VoiceRecorder({ disabled, onBusy, onError, onDone }: {
+function VoiceRecorder({ disabled, onError, onDone }: {
   disabled: boolean;
-  onBusy: (busy: boolean) => void;
   onError: (error: MediaError | '') => void;
   onDone: (uri: string) => Promise<void>;
 }) {
@@ -226,7 +256,6 @@ function VoiceRecorder({ disabled, onBusy, onError, onDone }: {
       setRecording(false);
       onError('food.captureFailed');
     } finally {
-      onBusy(false);
       transitioning.current = false;
     }
   }
@@ -234,7 +263,6 @@ function VoiceRecorder({ disabled, onBusy, onError, onDone }: {
   async function start() {
     if (transitioning.current) return;
     transitioning.current = true;
-    onBusy(true);
     onError('');
     try {
       const permission = await AudioModule.requestRecordingPermissionsAsync();
@@ -254,11 +282,10 @@ function VoiceRecorder({ disabled, onBusy, onError, onDone }: {
       recorder.record();
       setRecording(true);
       timeout.current = setTimeout(() => void stop(), 25_000);
-    } catch {
+    } catch (error) {
       await setAudioModeAsync({ allowsRecording: false }).catch(() => {});
-      onError('food.captureFailed');
+      if (mounted.current) onError(capturePermissionDenied(error) ? 'food.microphonePermission' : 'food.captureFailed');
     } finally {
-      if (!timeout.current) onBusy(false);
       transitioning.current = false;
     }
   }
@@ -271,3 +298,7 @@ function VoiceRecorder({ disabled, onBusy, onError, onDone }: {
     />
   );
 }
+
+const styles = StyleSheet.create({
+  stack: { gap: Spacing.sm },
+});

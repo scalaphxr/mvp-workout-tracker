@@ -1,22 +1,212 @@
-import type { CustomExerciseDefinition } from '@mvp/schemas';
+import type { CatalogAttributes, CustomExerciseDefinition, DailyNutrientKey, FoodAmounts, Micronutrients, NutritionRecord,
+  OptionalFoodNutrient, RecipeIngredient, ServingConversion } from '@mvp/schemas';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
   boolean,
+  check,
   date,
   doublePrecision,
   index,
   integer,
   jsonb,
+  numeric,
   pgSequence,
   pgTable,
   primaryKey,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
 
 const timestamptz = (name: string) => timestamp(name, { withTimezone: true });
+const amount = (name: string) => numeric(name, { mode: 'number' });
+
+export const foods = pgTable('foods', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  owner_id: uuid('owner_id').references(() => users.id, { onDelete: 'set null' }),
+  source_key: text('source_key').unique(),
+  provider_id: text('provider_id'),
+  provider_revision: bigint('provider_revision', { mode: 'number' }).notNull().default(0),
+  quality: integer('quality').notNull().default(0),
+  import_digest: text('import_digest'),
+  barcode: text('barcode'),
+  barcode_raw: text('barcode_raw'),
+  gtin_key: text('gtin_key').generatedAlwaysAs(sql`catalog_gtin_key("barcode")`),
+  name: text('name').notNull(),
+  name_ru: text('name_ru'),
+  name_en: text('name_en'),
+  aliases: text('aliases').notNull().default(''),
+  brand: text('brand'),
+  source: text('source', { enum: ['usda', 'off', 'user', 'recipe', 'label'] }).notNull(),
+  verified: boolean('verified').notNull().default(false),
+  catalog_hidden: boolean('catalog_hidden').notNull().default(false),
+  serving_unit: text('serving_unit', { enum: ['g', 'ml', 'portion'] }).notNull().default('g'),
+  package_quantity: amount('package_quantity'),
+  kcal: amount('kcal'),
+  protein: amount('protein'),
+  fat: amount('fat'),
+  carbs: amount('carbs'),
+  fiber: amount('fiber'),
+  sugar: amount('sugar'),
+  saturated_fat: amount('saturated_fat'),
+  sodium_mg: amount('sodium_mg'),
+  micronutrients: jsonb('micronutrients').$type<Micronutrients>().notNull().default({}),
+  nutrition_record: jsonb('nutrition_record').$type<NutritionRecord>(),
+  catalog_attributes: jsonb('catalog_attributes').$type<CatalogAttributes>(),
+  created_at: timestamptz('created_at').notNull().defaultNow(),
+  updated_at: timestamptz('updated_at').notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex('foods_provider_barcode_idx').on(t.source, t.barcode).where(sql`${t.source} <> 'user' and ${t.barcode} is not null`),
+  uniqueIndex('foods_owner_barcode_idx').on(t.owner_id, t.barcode).where(sql`${t.source} = 'user' and ${t.barcode} is not null`),
+  index('foods_lookup_barcode_idx').on(t.barcode),
+  index('foods_gtin_key_idx').on(t.gtin_key),
+  index('foods_owner_idx').on(t.owner_id),
+  index('foods_search_name_trgm_idx').using('gin',
+    sql`replace(lower((${t.name} || ' ' || coalesce(${t.name_ru}, '') || ' ' || coalesce(${t.name_en}, '') || ' ' || ${t.aliases}) collate "und-x-icu"), 'ё', 'е') gin_trgm_ops`),
+  index('foods_search_brand_trgm_idx').using('gin', sql`replace(lower(coalesce(${t.brand}, '') collate "und-x-icu"), 'ё', 'е') gin_trgm_ops`),
+  index('foods_search_name_translit_idx').using('gin',
+    sql`catalog_search_trigrams(replace(lower((${t.name} || ' ' || coalesce(${t.name_ru}, '') || ' ' || coalesce(${t.name_en}, '') || ' ' || ${t.aliases}) collate "und-x-icu"), 'ё', 'е')) gin_trgm_ops`),
+  index('foods_search_brand_translit_idx').using('gin',
+    sql`catalog_search_trigrams(replace(lower(coalesce(${t.brand}, '') collate "und-x-icu"), 'ё', 'е')) gin_trgm_ops`),
+  index('foods_browse_idx').on(
+    sql`(case when ${t.source} = 'user' then 1 else 0 end * 10000 -
+      (case when ${t.verified} then 1000 else 0 end) - ${t.quality})`,
+    sql`replace(lower(${t.name} collate "und-x-icu"), 'ё', 'е')`, t.id,
+  ),
+  index('foods_search_name_prefix_idx').on(
+    sql`left(replace(lower((${t.name} || ' ' || coalesce(${t.name_ru}, '') || ' ' || coalesce(${t.name_en}, '') || ' ' || ${t.aliases}) collate "und-x-icu"), 'ё', 'е'), 2) text_pattern_ops`,
+  ),
+  index('foods_search_brand_prefix_idx').on(
+    sql`left(replace(lower(coalesce(${t.brand}, '') collate "und-x-icu"), 'ё', 'е'), 2) text_pattern_ops`,
+  ),
+  check('foods_amounts_check', sql`${t.kcal} >= 0 and ${t.protein} >= 0 and ${t.fat} >= 0 and ${t.carbs} >= 0
+    and coalesce(${t.kcal}, 0) <= case ${t.serving_unit} when 'g' then 900 when 'ml' then 1350 else 10000 end
+    and coalesce(${t.protein}, 0) + coalesce(${t.fat}, 0) + coalesce(${t.carbs}, 0) <=
+      case ${t.serving_unit} when 'g' then 105 when 'ml' then 150 else 2000 end`),
+  check('foods_source_check', sql`${t.source} in ('usda', 'off', 'user', 'recipe', 'label') and ${t.serving_unit} in ('g', 'ml', 'portion')`),
+  check('foods_package_quantity_check', sql`${t.package_quantity} is null or
+    (${t.serving_unit} in ('g', 'ml') and ${t.package_quantity} > 0 and ${t.package_quantity} <= 10000)`),
+]);
+
+export const foodMerges = pgTable('food_merges', {
+  alias_id: uuid('alias_id').primaryKey().references(() => foods.id, { onDelete: 'restrict' }),
+  canonical_id: uuid('canonical_id').notNull().references(() => foods.id, { onDelete: 'restrict' }),
+  gtin_key: text('gtin_key').notNull(),
+  evidence_url: text('evidence_url').notNull(),
+  reason: text('reason').notNull(),
+  reviewed_at: timestamptz('reviewed_at').notNull().defaultNow(),
+}, (t) => [index('food_merges_canonical_idx').on(t.canonical_id),
+  check('food_merges_distinct_check', sql`${t.alias_id} <> ${t.canonical_id}`)]);
+
+export const foodImportRuns = pgTable('food_import_runs', {
+  id: text('id').primaryKey(),
+  consumed: integer('consumed').notNull(),
+  report: jsonb('report').notNull(),
+  finished: boolean('finished').notNull().default(false),
+});
+
+export const foodNutritionHistory = pgTable('food_nutrition_history', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  food_id: uuid('food_id').notNull().references(() => foods.id, { onDelete: 'cascade' }),
+  archived_at: timestamptz('archived_at').notNull().defaultNow(),
+  nutrition_record: jsonb('nutrition_record').$type<NutritionRecord>().notNull(),
+}, (t) => [index('food_nutrition_history_food_idx').on(t.food_id)]);
+
+export const foodMarketEvidence = pgTable('food_market_evidence', {
+  barcode: text('barcode').notNull(),
+  country: text('country').notNull(),
+  source: text('source', { enum: ['off_country', 'open_prices', 'retailer_product_page'] }).notNull(),
+  snapshot: text('snapshot').notNull(),
+}, (t) => [
+  primaryKey({ columns: [t.barcode, t.country, t.source, t.snapshot] }),
+  index('food_market_evidence_country_idx').on(t.country),
+]);
+
+export const foodServings = pgTable('food_servings', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  food_id: uuid('food_id').notNull().references(() => foods.id, { onDelete: 'cascade' }),
+  label: text('label').notNull(),
+  grams: amount('grams').notNull(),
+  conversion: jsonb('conversion').$type<ServingConversion>(),
+  is_default: boolean('is_default').notNull().default(false),
+}, (t) => [
+  uniqueIndex('food_servings_food_label_idx').on(t.food_id, t.label),
+  uniqueIndex('food_servings_default_idx').on(t.food_id).where(sql`${t.is_default}`),
+  check('food_servings_grams_check', sql`${t.grams} > 0 and ${t.grams} <= 10000`),
+]);
+
+export const recipes = pgTable('recipes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  owner_id: uuid('owner_id').references(() => users.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  servings: amount('servings').notNull(),
+  finished_weight: amount('finished_weight'),
+  instructions: text('instructions'),
+  ingredients: jsonb('ingredients').$type<RecipeIngredient[]>().notNull(),
+  source: text('source', { enum: ['user', 'usda_fndds'] }).notNull(),
+  external_id: text('external_id'),
+}, (t) => [
+  uniqueIndex('recipes_source_external_idx').on(t.source, t.external_id),
+  index('recipes_owner_idx').on(t.owner_id),
+  index('recipes_name_trgm_idx').using('gin', sql`replace(lower(${t.name}), 'ё', 'е') gin_trgm_ops`),
+  check('recipes_source_check', sql`(${t.source} = 'user' and ${t.owner_id} is not null and ${t.external_id} is null)
+    or (${t.source} = 'usda_fndds' and ${t.owner_id} is null and ${t.external_id} is not null)`),
+  check('recipes_servings_check', sql`${t.servings} > 0 and ${t.servings} <= 10000 and
+    (${t.finished_weight} is null or (${t.finished_weight} > 0 and ${t.finished_weight} <= 10000))`),
+]);
+
+export const diaryEntries = pgTable('diary_entries', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  user_id: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  date: date('date').notNull(),
+  meal_type: text('meal_type', { enum: ['breakfast', 'lunch', 'dinner', 'snack'] }).notNull(),
+  food_id: uuid('food_id').references(() => foods.id, { onDelete: 'set null' }),
+  food_name_snapshot: text('food_name_snapshot').notNull(),
+  source_id: text('source_id'),
+  serving_unit: text('serving_unit', { enum: ['g', 'ml', 'portion'] }).notNull().default('g'),
+  nutrition_profile: text('nutrition_profile', { enum: ['as_sold', 'as_prepared'] }),
+  serving_snapshot: jsonb('serving_snapshot').$type<{ option: string; quantity: number; label: string; conversion: ServingConversion }>(),
+  unknown_macros: jsonb('unknown_macros').$type<('kcal' | 'protein' | 'fat' | 'carbs')[]>().notNull().default([]),
+  partial_macros: jsonb('partial_macros').$type<('kcal' | 'protein' | 'fat' | 'carbs')[]>().notNull().default([]),
+  partial_nutrients: jsonb('partial_nutrients').$type<OptionalFoodNutrient[]>().notNull().default([]),
+  per_100_snapshot: jsonb('per_100_snapshot').$type<FoodAmounts>().notNull(),
+  grams: amount('grams').notNull(),
+  kcal: amount('kcal').notNull(),
+  protein: amount('protein').notNull(),
+  fat: amount('fat').notNull(),
+  carbs: amount('carbs').notNull(),
+  fiber: amount('fiber'),
+  sugar: amount('sugar'),
+  saturated_fat: amount('saturated_fat'),
+  sodium_mg: amount('sodium_mg'),
+  micronutrients_snapshot: jsonb('micronutrients_snapshot').$type<Micronutrients>().notNull(),
+  created_at: timestamptz('created_at').notNull().defaultNow(),
+  deleted_at: timestamptz('deleted_at'),
+}, (t) => [
+  index('diary_entries_user_date_idx').on(t.user_id, t.date),
+  index('diary_entries_user_food_idx').on(t.user_id, t.food_id),
+  uniqueIndex('diary_entries_user_source_idx').on(t.user_id, t.source_id),
+  check('diary_entries_values_check', sql`${t.grams} > 0 and ${t.grams} <= 10000
+    and ${t.meal_type} in ('breakfast', 'lunch', 'dinner', 'snack')`),
+]);
+
+export const nutritionGoals = pgTable('nutrition_goals', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  user_id: uuid('user_id').notNull().unique().references(() => users.id, { onDelete: 'cascade' }),
+  kcal_target: amount('kcal_target').notNull(),
+  protein_g: amount('protein_g').notNull(),
+  fat_g: amount('fat_g').notNull(),
+  carbs_g: amount('carbs_g').notNull(),
+  training_day_kcal_delta: amount('training_day_kcal_delta'),
+  training_day_carbs_delta: amount('training_day_carbs_delta'),
+  micro_targets: jsonb('micro_targets').$type<Partial<Record<DailyNutrientKey, number>>>().notNull().default({}),
+}, (t) => [
+  check('nutrition_goals_values_check', sql`${t.kcal_target} > 0 and ${t.protein_g} >= 0
+    and ${t.fat_g} >= 0 and ${t.carbs_g} >= 0 and coalesce(${t.training_day_kcal_delta}, 0) >= 0
+    and coalesce(${t.training_day_carbs_delta}, 0) >= 0`),
+]);
 
 /** Fields shared by every table with user data (spec, section 7). Ids are UUID v7. */
 const common = {

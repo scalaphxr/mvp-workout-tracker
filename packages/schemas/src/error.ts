@@ -13,6 +13,8 @@ export const ERROR_CODES = [
   'food_ai_unavailable',
   'food_ai_failed',
   'food_media_size',
+  'food_lookup_timeout',
+  'food_lookup_upstream',
   'internal',
 ] as const;
 

@@ -11,7 +11,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 
-import { Radius, Spacing } from '@/constants/theme';
+import { Radius, Spacing, Typography } from '@/constants/theme';
 import { useLocale } from '@/hooks/use-locale';
 import { useTheme } from '@/hooks/use-theme';
 import { haptic } from '@/lib/feedback';
@@ -197,35 +197,34 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 
 const styles = StyleSheet.create({
   cardio: {
-    gap: Spacing.two,
+    gap: Spacing.sm,
   },
   watch: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: Spacing.two,
-    padding: Spacing.two,
-    paddingLeft: Spacing.three,
+    gap: Spacing.sm,
+    padding: Spacing.sm,
+    paddingLeft: Spacing.lg,
     borderRadius: Radius.card,
   },
   clock: {
-    fontSize: 36,
-    lineHeight: 44,
+    ...Typography.display,
     fontWeight: 700,
     fontVariant: ['tabular-nums'],
   },
   watchButtons: {
     flexDirection: 'row',
-    gap: Spacing.two,
+    gap: Spacing.sm,
   },
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: Spacing.two,
+    gap: Spacing.sm,
   },
   field: {
     flexBasis: '47%',
     flexGrow: 1,
-    gap: Spacing.half,
+    gap: Spacing.xs,
   },
 });

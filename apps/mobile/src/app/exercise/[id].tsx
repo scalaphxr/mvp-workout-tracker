@@ -13,7 +13,7 @@ import { MuscleMap } from '@/components/muscle-map';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Screen, ScreenActions } from '@/components/ui';
-import { MaxContentWidth, Radius, Spacing } from '@/constants/theme';
+import { ContentLayout, Radius, Spacing, Typography } from '@/constants/theme';
 import { useLocale } from '@/hooks/use-locale';
 import { useTheme } from '@/hooks/use-theme';
 import { useCatalog } from '@/lib/catalog';
@@ -21,7 +21,7 @@ import { usePreferences } from '@/lib/preferences';
 import { addExerciseToActiveWorkout } from '@/lib/workout';
 
 export default function ExerciseScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, source } = useLocalSearchParams<{ id: string; source?: string }>();
   const { t } = useTranslation();
   const theme = useTheme();
   const locale = useLocale();
@@ -55,14 +55,14 @@ export default function ExerciseScreen() {
   ];
 
   return (
-    <Screen contentContainerStyle={styles.content} footer={(
+    <Screen footer={source !== 'workout' ? (
       <ScreenActions>
         <Button title={t('stitch.addToWorkout')} onPress={() => {
           const sessionId = addExerciseToActiveWorkout(exercise.id);
           router.navigate({ pathname: '/workout/[id]', params: { id: sessionId } });
         }} />
       </ScreenActions>
-    )}>
+    ) : undefined}>
       <View style={styles.titleBlock}>
         <View style={styles.titleRow}>
           <ThemedText type="largeTitle" accessibilityRole="header" style={styles.title}>{text.name}</ThemedText>
@@ -209,78 +209,67 @@ function LegendRow({ color, title, children }: { color: string; title: string; c
 }
 
 const styles = StyleSheet.create({
-  sectionCard: { borderRadius: Radius.card, gap: Spacing.two, padding: Spacing.three },
-  content: {
-    padding: Spacing.three,
-    paddingBottom: Spacing.five,
-    gap: Spacing.four,
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    alignSelf: 'center',
-  },
+  sectionCard: { ...ContentLayout.card, gap: Spacing.sm },
   titleBlock: {
-    gap: Spacing.two,
+    gap: Spacing.sm,
   },
-  titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.two },
-  favorite: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: Radius.field },
+  titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.sm },
+  favorite: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: Radius.control },
   title: {
     flex: 1,
-    fontSize: 28,
-    lineHeight: 34,
+    ...Typography.title,
     fontWeight: 700,
   },
   tags: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: Spacing.two,
+    gap: Spacing.sm,
   },
   tag: {
-    paddingHorizontal: Spacing.two + Spacing.one,
-    paddingVertical: Spacing.one,
-    borderRadius: Spacing.two,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.xs,
+    borderRadius: Radius.control,
   },
   legend: {
-    gap: Spacing.two,
+    gap: Spacing.sm,
   },
   legendRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: Spacing.two,
+    gap: Spacing.sm,
   },
   swatch: {
     width: 12,
     height: 12,
-    borderRadius: 6,
-    marginTop: 4,
+    borderRadius: Radius.control,
+    marginTop: Spacing.xs,
   },
   block: {
-    gap: Spacing.two,
+    gap: Spacing.sm,
   },
   sectionTitle: {
-    fontSize: 20,
-    lineHeight: 28,
+    ...Typography.subheading,
     fontWeight: 600,
   },
   listItem: {
     flexDirection: 'row',
-    gap: Spacing.two,
+    gap: Spacing.sm,
   },
   marker: {
     width: 20,
-    lineHeight: 24,
+    lineHeight: Typography.body.lineHeight,
     textAlign: 'center',
   },
   listText: {
     flex: 1,
   },
   alternatives: {
-    borderRadius: Radius.card,
-    paddingHorizontal: Spacing.three,
+    ...ContentLayout.card,
   },
   alternative: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.two,
+    gap: Spacing.sm,
     minHeight: 56,
   },
   pressed: {

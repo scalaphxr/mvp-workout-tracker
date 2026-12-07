@@ -35,6 +35,33 @@ export function listPrograms(ctx: DataContext): ProgramRow[] {
     .all();
 }
 
+/** Project the program list in one pass without reading the full items of each program. */
+export function listProgramCards(ctx: DataContext) {
+  const cards = listPrograms(ctx).map((program) => ({
+    program, days: 0, exercises: 0, dayIdsWithExercises: new Set<string>(), everySessionDayId: undefined as string | undefined,
+  }));
+  if (cards.length === 0) return cards;
+  const byProgram = new Map(cards.map((card) => [card.program.id, card]));
+  const days = ctx.db.select({ id: program_days.id, programId: program_days.program_id, kind: program_days.kind })
+    .from(program_days).where(and(inArray(program_days.program_id, [...byProgram.keys()]), isNull(program_days.deleted_at)))
+    .orderBy(asc(program_days.position)).all();
+  const byDay = new Map(days.map((day) => [day.id, byProgram.get(day.programId)!]));
+  for (const day of days) {
+    const card = byDay.get(day.id)!;
+    if (day.kind === 'regular') card.days++;
+    else card.everySessionDayId ??= day.id;
+  }
+  if (days.length === 0) return cards;
+  const items = ctx.db.select({ dayId: program_items.program_day_id }).from(program_items)
+    .where(and(inArray(program_items.program_day_id, [...byDay.keys()]), isNull(program_items.deleted_at))).all();
+  for (const { dayId } of items) {
+    const card = byDay.get(dayId)!;
+    card.exercises++;
+    card.dayIdsWithExercises.add(dayId);
+  }
+  return cards;
+}
+
 const liveDays = (ctx: DataContext, programId: string) =>
   ctx.db
     .select()

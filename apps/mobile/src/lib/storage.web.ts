@@ -8,4 +8,7 @@ const browserStorage: KeyValueStorage = {
 };
 
 export const secureStorage = browserStorage;
-export const settingsStorage = browserStorage;
+export const settingsStorage = {
+  ...browserStorage,
+  keys: () => typeof localStorage === 'undefined' ? [] : Object.keys(localStorage),
+};

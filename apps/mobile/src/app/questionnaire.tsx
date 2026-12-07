@@ -23,7 +23,7 @@ import { Chip } from '@/components/chip';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Group, IconPlate, ProgressTrack, Screen, ScreenActions } from '@/components/ui';
-import { Radius, Spacing } from '@/constants/theme';
+import { ContentLayout, Spacing, Typography } from '@/constants/theme';
 import { listGymProfiles } from '@/data/gym';
 import { createProgramFromDraft, getProgramTree } from '@/data/programs';
 import { knownExercises } from '@/data/sessions';
@@ -361,42 +361,39 @@ export default function QuestionnaireScreen() {
 }
 
 const styles = StyleSheet.create({
-  stepProgress: { gap: Spacing.one },
-  goalList: { width: '100%', gap: Spacing.two },
+  stepProgress: { gap: Spacing.xs },
+  goalList: { width: '100%', gap: Spacing.sm },
   goal: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.two,
-    padding: Spacing.three,
-    borderRadius: Radius.card,
+    gap: Spacing.sm,
+    ...ContentLayout.card,
     borderWidth: StyleSheet.hairlineWidth,
   },
   goalLabel: { flex: 1, minWidth: 0 },
-  goalTitle: { fontSize: 19, lineHeight: 24 },
+  goalTitle: { ...Typography.subheading },
   pressed: { opacity: 0.7 },
   title: {
-    fontSize: 24,
-    lineHeight: 30,
+    ...Typography.heading,
     fontWeight: 700,
   },
   chips: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: Spacing.two,
+    gap: Spacing.sm,
   },
   nav: {
     flexDirection: 'row',
-    gap: Spacing.two,
+    gap: Spacing.sm,
   },
   grow: {
     flex: 1,
   },
   day: {
-    borderRadius: Radius.card,
-    padding: Spacing.three,
-    gap: Spacing.two,
+    ...ContentLayout.card,
+    gap: Spacing.sm,
   },
   actions: {
-    gap: Spacing.two,
+    gap: Spacing.sm,
   },
 });

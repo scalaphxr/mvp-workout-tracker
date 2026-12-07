@@ -1,32 +1,35 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Constants from 'expo-constants';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Image, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { AppleHealthSettings } from '@/components/apple-health';
 import { Button } from '@/components/button';
+import { GraffitiIcon } from '@/components/graffiti-icon';
 import { NutritionGoals } from '@/components/nutrition-goals';
+import { ProfileDivider, ProfileOptions, ProfileRow, ProfileSection } from '@/components/profile-layout';
 import { ProfileMeasurements } from '@/components/profile-measurements';
 import { AppearanceSettings, ReminderSettings, TrainingSettings } from '@/components/settings';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Card, CardLabel, ConfirmButton, Group, IconPlate, LinkRow, Panel, Screen } from '@/components/ui';
-import { Radius, Spacing } from '@/constants/theme';
+import { ConfirmButton, DestructiveTextButton, Group, ProgressTrack, Screen } from '@/components/ui';
+import { ContentLayout, Layout, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { getLanguagePreference, type LanguagePreference, setLanguagePreference } from '@/i18n';
 import { api, ApiRequestError } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { pendingCount } from '@/data/sync';
-import { listWeights } from '@/data/body';
-import { listWorkoutTotals } from '@/data/history';
+import { latestWeight } from '@/data/body';
+import { finishedWorkoutCount } from '@/data/history';
 import { useLocale } from '@/hooks/use-locale';
 import { useLocal } from '@/lib/local';
 import { formatNumber } from '@/lib/format';
 import { usePreferences } from '@/lib/preferences';
 import { deleteAccount, syncNow, useSync } from '@/lib/sync';
-import { useWeightFormat } from '@/lib/units';
+import { useHeightFormat, useWeightFormat } from '@/lib/units';
 
 const LANGUAGES = [
   { value: 'system', label: 'profile.languageSystem' },
@@ -34,59 +37,67 @@ const LANGUAGES = [
   { value: 'en', label: 'profile.languageEn' },
 ] as const satisfies readonly { value: LanguagePreference; label: string }[];
 
+const WORKOUT_LEVELS = [
+  { minimum: 0, name: 'profile.levels.beginner', icon: 'leaf-outline' },
+  { minimum: 5, name: 'profile.levels.amateur', icon: 'flash-outline' },
+  { minimum: 20, name: 'profile.levels.experienced', icon: 'ribbon-outline' },
+  { minimum: 50, name: 'profile.levels.veteran', icon: 'medal-outline' },
+  { minimum: 100, name: 'profile.levels.legend', icon: 'trophy-outline' },
+] as const;
+
 export default function ProfileScreen() {
   const { t } = useTranslation();
   const router = useRouter();
+  const theme = useTheme();
 
   return (
-    <Screen title={t('tabs.profile')} showProfile={false} showReminders>
+    <Screen title={t('tabs.profile')}>
       <ProfileSpotlight />
-      <Group title={t('profile.account')}>
-        <Account />
+      <ProfileSection title={t('profile.account')} icon="settings-outline">
         <ProfileMeasurements />
+        <ProfileDivider />
         <NutritionGoals />
-      </Group>
+        <AccountStatus />
+      </ProfileSection>
 
-      <Group title={t('profile.training')}>
-        <Card>
-          <LinkRow icon="business" title={t('gym.title')} onPress={() => router.push('/gym')} />
-        </Card>
+      <ProfileSection title={t('profile.training')} icon="barbell-outline">
         <TrainingSettings />
-      </Group>
+        <ProfileDivider />
+        <ProfileRow icon="business-outline" title={t('gym.title')} onPress={() => router.push('/gym')} />
+      </ProfileSection>
 
-      <Group title={t('stitch.appearance')}>
+      <ProfileSection title={t('stitch.appearance')} icon="sunny-outline">
         <AppearanceSettings />
-      </Group>
+      </ProfileSection>
 
-      <Group title={t('reminders.title')}>
-        <ReminderSettings />
-      </Group>
+      <ProfileSection title={t('reminders.title')} icon="alarm-outline">
+        <ReminderSettings inline />
+        <ProfileDivider />
+        <ProfileRow icon="notifications-outline" title={t('stitch.nextReminders')} onPress={() => router.push('/reminders')} />
+      </ProfileSection>
 
-      <Group title={t('sync.title')}>
+      <ProfileSection title={t('sync.title')} icon="sync-outline">
         <AppleHealthSettings />
+        <ProfileDivider />
         <SyncInfo />
-      </Group>
+      </ProfileSection>
 
-      <Group title={t('profile.language')}>
+      <ProfileSection title={t('profile.language')} icon="globe-outline">
         <LanguagePicker />
-      </Group>
+      </ProfileSection>
 
-      <Group title={t('support.section')}>
-        <Card>
-          <LinkRow icon="book-outline" title={t('stitch.faq')} onPress={() => router.push('/help')} />
-          <LinkRow
-            icon="help-buoy"
-            title={t('support.title')}
-            subtitle={t('support.hint')}
-            onPress={() => router.push('/support')}
-          />
-          <View style={styles.version}>
-            <CardLabel icon="information-circle-outline" title={t('stitch.appVersion')} />
-            <ThemedText type="small" themeColor="textSecondary">{Constants.expoConfig?.version ?? '—'}</ThemedText>
-          </View>
-        </Card>
-      </Group>
+      <ProfileSection title={t('profile.supportBlock')} icon="chatbubble-ellipses-outline">
+        <ProfileRow icon="chatbox-ellipses-outline" title={t('stitch.faq')} onPress={() => router.push('/help')} />
+        <ProfileDivider />
+        <ProfileRow icon="mail-outline" title={t('support.title')} onPress={() => router.push('/support')} />
+        <ProfileDivider />
+        <ProfileRow icon="information-circle-outline" title={t('stitch.appVersion')} trailing={
+          <View style={[styles.version, { backgroundColor: theme.backgroundSelected }]}>
+            <ThemedText type="smallBold" themeColor="textSecondary">MVP {Constants.expoConfig?.version ?? '—'}</ThemedText>
+          </View>} />
+      </ProfileSection>
 
+      <SignOut />
       <DeleteAccount />
     </Screen>
   );
@@ -94,43 +105,73 @@ export default function ProfileScreen() {
 
 function ProfileSpotlight() {
   const { t } = useTranslation();
+  const theme = useTheme();
   const locale = useLocale();
   const weight = useWeightFormat();
+  const formatHeight = useHeightFormat();
   const signedIn = useAuthStore((state) => state.session !== null);
-  const me = useQuery({ queryKey: ['me'], queryFn: api.me, enabled: signedIn });
-  const latestWeight = useLocal((ctx) => listWeights(ctx).at(-1)?.weight_kg ?? null);
-  const workouts = useLocal((ctx) => listWorkoutTotals(ctx).length);
+  const account = useQuery({ queryKey: ['me'], queryFn: api.me, enabled: signedIn });
+  const user = signedIn ? account.data?.user : undefined;
+  const name = user?.display_name?.trim() || user?.email?.split('@')[0];
+  const initials = name?.split(/\s+/).slice(0, 2).map((part) => [...part][0]).join('').toLocaleUpperCase(locale);
+  const loggedWeight = useLocal(latestWeight);
+  const workouts = useLocal(finishedWorkoutCount);
   const height = usePreferences((state) => state.heightCm);
-  const user = signedIn ? me.data?.user : undefined;
-  const displayName = user?.display_name || user?.email || t('profile.guestTitle');
+  const levelIndex = WORKOUT_LEVELS.findLastIndex(({ minimum }) => workouts >= minimum);
+  const level = WORKOUT_LEVELS[levelIndex]!;
+  const nextLevel = WORKOUT_LEVELS[levelIndex + 1];
+  const progressLabel = nextLevel
+    ? t('profile.nextLevel', { level: t(nextLevel.name) })
+    : t('profile.maxLevel');
+  const progress = nextLevel ? (workouts / nextLevel.minimum) * 100 : 100;
+  const stats = [
+    { key: 'height', label: t('stitch.heightLabel'), value: height === null ? '—' : formatHeight(height) },
+    { key: 'weight', label: t('stitch.profileWeight'), value: loggedWeight === null ? '—' : weight(loggedWeight) },
+    { key: 'workouts', label: t('profile.workoutCount'), value: formatNumber(workouts, locale) },
+  ];
 
   return (
-    <Panel>
-      <View style={styles.profileCover} aria-hidden>
-        <Image source={require('@/assets/images/illustrations/profile-stitch.jpg')}
-          style={styles.coverImage} resizeMode="cover" accessibilityIgnoresInvertColors />
-      </View>
-      <View style={styles.spotlight}>
-        <IconPlate icon="person-outline" size={52} />
-        <ThemedText type="section" style={styles.spotlightName} numberOfLines={2}>
-          {displayName}
-        </ThemedText>
-      </View>
-      <View style={styles.spotlight}>
-        <View style={styles.spotlightName}>
-          <CardLabel icon="resize-outline" title={t('stitch.heightLabel')} />
-          <ThemedText type="heading">{height === null ? '—' : t('stitch.heightValue', { value: formatNumber(height, locale) })}</ThemedText>
+    <View style={[styles.spotlight, { backgroundColor: theme.backgroundElement }]}>
+      <View style={styles.identity}>
+        <View aria-hidden style={[styles.avatar, { backgroundColor: theme.accent }]}>
+          {initials ? (
+            <ThemedText type="section" themeColor="onAccent" style={styles.initials} numberOfLines={1}>
+              {initials}
+            </ThemedText>
+          ) : <GraffitiIcon name="profile" size={26} color={theme.onAccent} />}
         </View>
-        <View style={styles.spotlightName}>
-          <CardLabel icon="scale-outline" title={t('stitch.profileWeight')} />
-          <ThemedText type="heading">{latestWeight === null ? '—' : weight(latestWeight)}</ThemedText>
-        </View>
-        <View style={styles.spotlightName}>
-          <CardLabel icon="barbell-outline" title={t('stitch.profileWorkouts')} />
-          <ThemedText type="heading">{workouts}</ThemedText>
+        <View style={styles.identityText}>
+          <ThemedText type="heading" accessibilityRole="header" numberOfLines={2}>
+            {name || t(signedIn ? 'profile.account' : 'profile.guestName')}
+          </ThemedText>
+          <View style={[styles.levelBadge, { backgroundColor: theme.accentSoft }]}>
+            <Ionicons name={level.icon} size={15} color={theme.accent} aria-hidden />
+            <ThemedText type="smallBold" themeColor="accent" style={styles.levelText}>{t(level.name)}</ThemedText>
+          </View>
         </View>
       </View>
-    </Panel>
+      <View style={[styles.levelProgress, { backgroundColor: theme.background }]}>
+        <View style={styles.progressLabels}>
+          <ThemedText type="small" themeColor="textSecondary" style={styles.progressLabel}>{progressLabel}</ThemedText>
+          {nextLevel && (
+            <ThemedText type="smallBold" themeColor="accent" style={styles.progressCount}>
+              {formatNumber(workouts, locale)} / {formatNumber(nextLevel.minimum, locale)}
+            </ThemedText>
+          )}
+        </View>
+        <ProgressTrack label={progressLabel} value={progress} />
+      </View>
+      <View style={[styles.stats, { backgroundColor: theme.background }]}>
+        {stats.map(({ key, label, value }) => (
+          <View key={key} style={styles.stat}>
+            <ThemedText type="small" themeColor="textSecondary" style={styles.statLabel}>{label}</ThemedText>
+            <ThemedText type="heading" themeColor={key === 'workouts' ? 'accent' : 'text'} style={styles.statValue}>
+              {value}
+            </ThemedText>
+          </View>
+        ))}
+      </View>
+    </View>
   );
 }
 
@@ -138,6 +179,7 @@ function ProfileSpotlight() {
 function SyncInfo() {
   const { t } = useTranslation();
   const locale = useLocale();
+  const theme = useTheme();
   const signedIn = useAuthStore((state) => state.session !== null);
   const { status, syncedAt } = useSync();
   const pending = useLocal(pendingCount);
@@ -160,70 +202,47 @@ function SyncInfo() {
             : t('sync.never');
 
   return (
-    <ThemedView type="backgroundElement" style={styles.card}>
-      <View>
-        <ThemedText type="small" themeColor={status === 'failed' ? 'danger' : 'text'}>
-          {state}
-        </ThemedText>
-        {pending > 0 && (
-          <ThemedText type="small" themeColor="textSecondary">
-            {t('sync.pending', { count: pending })}
-          </ThemedText>
-        )}
-      </View>
-      {signedIn && status !== 'other_account' && (
-        <Button
-          variant="secondary"
-          title={t('sync.now')}
-          loading={status === 'syncing'}
-          onPress={() => void syncNow()}
-        />
-      )}
-    </ThemedView>
+    <ProfileRow icon="cloud-done-outline" title={t('profile.backup')}
+      subtitle={pending > 0 ? `${state}\n${t('sync.pending', { count: pending })}` : state}
+      trailing={signedIn && status !== 'other_account' ? (
+        <Pressable accessibilityRole="button" accessibilityLabel={t('sync.now')} disabled={status === 'syncing'}
+          onPress={() => void syncNow()} style={({ pressed }) => [styles.syncButton, {
+            backgroundColor: theme.background, opacity: pressed ? 0.7 : 1,
+          }]}>
+          {status === 'syncing' ? <ActivityIndicator color={theme.accent} />
+            : <Ionicons name="sync-outline" size={20} color={theme.accent} aria-hidden />}
+        </Pressable>
+      ) : undefined} />
   );
 }
 
-function Account() {
+function AccountStatus() {
   const { t } = useTranslation();
   const router = useRouter();
-  const queryClient = useQueryClient();
   const session = useAuthStore((state) => state.session);
-  const clearSession = useAuthStore((state) => state.clearSession);
 
   const me = useQuery({ queryKey: ['me'], queryFn: api.me, enabled: session !== null });
 
   if (!session) {
     return (
-      <ThemedView type="backgroundElement" style={styles.card}>
-        <ThemedText type="smallBold">{t('profile.guestTitle')}</ThemedText>
-        <ThemedText type="small" themeColor="textSecondary">
-          {t('profile.guestText')}
-        </ThemedText>
-        <Button title={t('profile.signIn')} onPress={() => router.push('/sign-in')} />
-      </ThemedView>
+      <>
+        <ProfileDivider />
+        <ProfileRow icon="log-in-outline" title={t('profile.signIn')} subtitle={t('profile.guestText')}
+          onPress={() => router.push('/sign-in')} />
+      </>
     );
   }
-
-  const signOut = () => {
-    // Best effort: the phone forgets the session even if the server is unreachable.
-    api.logout(session.refreshToken).catch(() => {});
-    clearSession();
-    queryClient.removeQueries({ queryKey: ['me'] });
-  };
 
   // An expired session signs the user out on its own; anything else is worth a retry.
   const failed =
     me.isError && !(me.error instanceof ApiRequestError && me.error.code === 'invalid_refresh_token');
 
   return (
-    <ThemedView type="backgroundElement" style={styles.card}>
+    <>
+      <ProfileDivider />
       {me.data ? (
-        <View>
-          <ThemedText type="small" themeColor="textSecondary">
-            {t('profile.signedInAs')}
-          </ThemedText>
-          <ThemedText type="smallBold">{me.data.user.email}</ThemedText>
-        </View>
+        <ProfileRow icon="person-circle-outline" title={me.data.user.display_name || t('profile.signedInAs')}
+          subtitle={me.data.user.email ?? undefined} />
       ) : failed ? (
         <>
           <ThemedText type="small" themeColor="danger">
@@ -234,8 +253,27 @@ function Account() {
       ) : (
         <ActivityIndicator />
       )}
-      <Button variant="secondary" title={t('profile.signOut')} onPress={signOut} />
-    </ThemedView>
+    </>
+  );
+}
+
+function SignOut() {
+  const { t } = useTranslation();
+  const theme = useTheme();
+  const queryClient = useQueryClient();
+  const session = useAuthStore((state) => state.session);
+  const clearSession = useAuthStore((state) => state.clearSession);
+  if (!session) return null;
+
+  const signOut = () => {
+    api.logout(session.refreshToken).catch(() => {});
+    clearSession();
+    queryClient.removeQueries({ queryKey: ['me'] });
+  };
+  return (
+    <View style={[styles.signOut, { backgroundColor: theme.backgroundElement }]}>
+      <DestructiveTextButton title={t('profile.signOutFull')} icon="log-out-outline" onPress={signOut} />
+    </View>
   );
 }
 
@@ -282,61 +320,50 @@ function DeleteAccount() {
 
 function LanguagePicker() {
   const { t } = useTranslation();
-  const theme = useTheme();
   const [preference, setPreference] = useState(getLanguagePreference);
+  const [open, setOpen] = useState(false);
+  const options = LANGUAGES.map(({ value, label }) => ({ value, label: t(label) }));
 
   const select = (value: LanguagePreference) => {
     setPreference(value);
     setLanguagePreference(value);
+    setOpen(false);
   };
 
   return (
-    <ThemedView type="backgroundElement" style={styles.segments} accessibilityRole="radiogroup">
-      {LANGUAGES.map(({ value, label }) => {
-        const selected = value === preference;
-        return (
-          <Pressable
-            key={value}
-            accessibilityRole="radio"
-            aria-checked={selected}
-            onPress={() => select(value)}
-            style={[styles.segment, selected && { backgroundColor: theme.backgroundSelected }]}>
-            <ThemedText type={selected ? 'smallBold' : 'small'} style={styles.segmentLabel}>
-              {t(label)}
-            </ThemedText>
-          </Pressable>
-        );
-      })}
-    </ThemedView>
+    <>
+      <ProfileRow icon="language-outline" title={t('profile.appLanguage')}
+        value={options.find((option) => option.value === preference)?.label}
+        expanded={open} onPress={() => setOpen((value) => !value)} />
+      {open && <ProfileOptions options={options} value={preference} onChange={select} />}
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  profileCover: { width: '100%', aspectRatio: 1.22, borderRadius: Radius.field, overflow: 'hidden' },
-  coverImage: { width: '100%', height: '100%' },
-  spotlight: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
-  spotlightName: { flex: 1, minWidth: 0 },
-  version: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: Spacing.two, minHeight: 48 },
+  spotlight: { ...ContentLayout.card, borderRadius: Radius.modal, gap: Spacing.lg },
+  identity: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
+  avatar: { width: 56, height: 56, borderRadius: Radius.control, alignItems: 'center', justifyContent: 'center' },
+  initials: { maxWidth: '100%', paddingHorizontal: Spacing.xs },
+  identityText: { flex: 1, minWidth: 0, gap: Spacing.xs },
+  levelBadge: { alignSelf: 'flex-start', maxWidth: '100%', flexDirection: 'row', alignItems: 'center',
+    gap: Spacing.xs, paddingHorizontal: Spacing.sm, paddingVertical: Spacing.xs, borderRadius: Radius.control },
+  levelText: { flexShrink: 1 },
+  levelProgress: { padding: Spacing.md, gap: Spacing.sm, borderRadius: Radius.control },
+  progressLabels: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.sm },
+  progressLabel: { flex: 1 },
+  progressCount: { fontVariant: ['tabular-nums'] },
+  stats: { flexDirection: 'row', justifyContent: 'space-between', gap: Spacing.xs, borderRadius: Spacing.sm,
+    paddingVertical: Spacing.md, paddingHorizontal: Spacing.xs },
+  stat: { flex: 1, minWidth: 0, alignItems: 'center', gap: Spacing.xs },
+  statLabel: { fontSize: 12, lineHeight: 16, textAlign: 'center' },
+  statValue: { fontSize: 20, lineHeight: 25, textAlign: 'center', fontVariant: ['tabular-nums'] },
+  version: { borderRadius: Radius.control, paddingHorizontal: Spacing.sm, paddingVertical: Spacing.xs },
+  syncButton: { width: Layout.touchTarget, height: Layout.touchTarget, borderRadius: Radius.control,
+    alignItems: 'center', justifyContent: 'center' },
+  signOut: { ...ContentLayout.card, borderRadius: Radius.control, padding: Spacing.xs },
   card: {
-    padding: Spacing.three,
-    borderRadius: Radius.card,
-    gap: Spacing.three,
-  },
-  segments: {
-    flexDirection: 'row',
-    padding: Spacing.one,
-    borderRadius: Radius.card,
-    gap: Spacing.one,
-  },
-  segment: {
-    flex: 1,
-    minHeight: 48,
-    paddingHorizontal: Spacing.two,
-    borderRadius: Spacing.two + Spacing.one,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  segmentLabel: {
-    textAlign: 'center',
+    ...ContentLayout.card,
+    gap: Spacing.lg,
   },
 });

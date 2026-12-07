@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 
-import { Radius, Spacing } from '@/constants/theme';
+import { ContentLayout, Spacing, Typography } from '@/constants/theme';
 import { listWeights, setWeight } from '@/data/body';
 import { getProgramTree } from '@/data/programs';
 import { useLocale } from '@/hooks/use-locale';
@@ -142,21 +142,20 @@ export function WeightCard() {
 
 const styles = StyleSheet.create({
   card: {
-    padding: Spacing.three,
-    borderRadius: Radius.card,
-    gap: Spacing.three,
+    ...ContentLayout.card,
+    gap: Spacing.lg,
   },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: Spacing.two,
+    gap: Spacing.sm,
   },
   input: {
     flex: 1,
     // A narrow phone leaves the field less room than its placeholder asks for.
     minWidth: 0,
-    fontSize: 20,
+    fontSize: Typography.subheading.fontSize,
     textAlign: 'center',
   },
 });
