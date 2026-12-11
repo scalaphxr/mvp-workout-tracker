@@ -19,6 +19,39 @@ export function classifyCompletedPosition(evidence: CompletedPositionEvidence): 
   if (originalSets === null) return { kind: 'unknown' };
   if (originalSets.some((set) => !set.is_warmup)) return { kind: 'performed' };
   if (terminal.kind === 'unchanged') return { kind: 'skipped' };
-  if (terminal.kind === 'replaced') return terminal;
+  if (terminal.kind === 'replaced') return { kind: 'replaced', exerciseId: terminal.exerciseId };
   return { kind: terminal.kind };
+}
+
+export interface ProgramPositionSnapshot {
+  readonly sessionId: string;
+  /** Stable position identity, independent of exercise ID and session display order. */
+  readonly programItemId: string;
+  readonly outcome: Readonly<ProgramPositionOutcome>;
+}
+
+/**
+ * Builds one final snapshot per position in a completed workout's captured roster.
+ * Callers supply the roster and evidence; missing evidence is unknown, never a skip.
+ * The stable identity is (sessionId, programItemId), so retries need no new IDs.
+ */
+export function buildProgramPositionSnapshots(
+  sessionId: string,
+  programItemIds: readonly string[],
+  evidenceByPosition: ReadonlyMap<string, CompletedPositionEvidence>,
+): ReadonlyMap<string, ProgramPositionSnapshot> {
+  const snapshots = new Map<string, ProgramPositionSnapshot>();
+  for (const programItemId of programItemIds) {
+    if (snapshots.has(programItemId)) throw new Error(`Duplicate program position: ${programItemId}`);
+    const evidence = evidenceByPosition.get(programItemId);
+    snapshots.set(programItemId, {
+      sessionId,
+      programItemId,
+      outcome: evidence ? classifyCompletedPosition(evidence) : { kind: 'unknown' },
+    });
+  }
+  for (const programItemId of evidenceByPosition.keys()) {
+    if (!snapshots.has(programItemId)) throw new Error(`Evidence outside workout roster: ${programItemId}`);
+  }
+  return snapshots;
 }
