@@ -4,7 +4,13 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { useAuthStore } from './auth-store';
 import { foodApi } from './food-api';
 
-const { networkState } = vi.hoisted(() => ({ networkState: vi.fn() }));
+const { apiUrl, networkState } = vi.hoisted(() => ({
+  apiUrl: 'https://nutrition.test',
+  networkState: vi.fn(),
+}));
+vi.mock('expo-constants', () => ({
+  default: { expoGoConfig: {}, expoConfig: { extra: { expoGoApiUrl: apiUrl } } },
+}));
 vi.mock('expo-network', () => ({ getNetworkStateAsync: networkState }));
 vi.mock('./storage', () => ({
   secureStorage: { get: () => null, set: () => {}, remove: () => {} },
@@ -31,6 +37,18 @@ it('uses an available food card before requesting the server', async () => {
     found: true, food, barcode: food.barcode, source: 'local',
   });
   expect(fetch).not.toHaveBeenCalled();
+});
+
+it('returns a barcode miss without substituting a product (SPEC.md E5)', async () => {
+  const miss = { found: false, barcode: '96385074' };
+  const fetch = vi.fn().mockResolvedValue(Response.json(miss));
+  vi.stubGlobal('fetch', fetch);
+
+  await expect(foodApi.barcode(miss.barcode)).resolves.toEqual(miss);
+  expect(fetch).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/\/api\/foods\/barcode\/96385074$/), {
+    method: 'GET', headers: {}, body: undefined, signal: expect.any(AbortSignal),
+  });
+  expect(networkState).not.toHaveBeenCalled();
 });
 
 it.each([[false, 'offline'], [true, 'network']])('classifies a network failure with connection status %s', async (isConnected, code) => {

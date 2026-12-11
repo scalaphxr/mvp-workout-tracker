@@ -21,6 +21,16 @@ it('distinguishes no entries from known zero and computes coverage independently
     iron_mg: 'complete', sugar: 'missing', zinc_mg: 'missing' });
 });
 
+it('keeps a partial zero distinct from a complete zero and an unknown vitamin', () => {
+  const { totals, completeness } = summarizeDiary([
+    position({ sodium_mg: 0, micronutrients_snapshot: { vit_c_mg: 0 } }),
+    position({ sodium_mg: 0 }),
+  ]);
+  expect(totals.sodium_mg).toBe(0);
+  expect(totals.micronutrients).toEqual({ vit_c_mg: 0 });
+  expect(completeness).toMatchObject({ sodium_mg: 'complete', vit_c_mg: 'partial', vit_d_mcg: 'missing' });
+});
+
 it('keeps recipe partial values and excludes unknown placeholders', () => {
   const summary = summarizeDiary([position({
     kcal: 120, protein: 99, fiber: 0, micronutrients_snapshot: { iron_mg: 1 },

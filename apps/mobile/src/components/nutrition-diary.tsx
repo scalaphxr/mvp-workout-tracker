@@ -1,6 +1,6 @@
 import { normalizeBarcode, parseNumber, summarizeDiary } from '@mvp/domain';
 import {
-  type CreateFoodSchema, dailyNutrientKeys, type DiaryEntry, type DiaryResponse, type FoodDetail, type FoodGoals,
+  type CreateFoodSchema, type DailyNutrientKey, type DiaryEntry, type DiaryResponse, type FoodDetail, type FoodGoals,
   gramsSchema, MealSchema, type Meal, NutritionGoalsSchema, type NutritionProfileNameSchema,
 } from '@mvp/schemas';
 import { useQueryClient } from '@tanstack/react-query';
@@ -58,7 +58,17 @@ const goalFields = [
   ['kcal_target', 'kcal'], ['protein_g', 'protein'], ['fat_g', 'fat'], ['carbs_g', 'carbs'],
 ] as const;
 const meals = MealSchema.options;
-const displayNutrients = [...dailyNutrientKeys, 'sugar', 'saturated_fat'] as const;
+const mealExpandTiming = { ...nativeTiming, duration: 220 };
+const mealAppearance = {
+  breakfast: { icon: 'partly-sunny-outline', color: 'highlight', background: 'highlightSoft' },
+  lunch: { icon: 'sunny-outline', color: 'accent', background: 'accentSoft' },
+  dinner: { icon: 'moon-outline', color: 'activityInk', background: 'activitySoft' },
+  snack: { icon: 'cafe-outline', color: 'nutritionInk', background: 'nutritionSoft' },
+} as const satisfies Record<Meal, { icon: ComponentProps<typeof Ionicons>['name']; color: ThemeColor; background: ThemeColor }>;
+const displayNutrients = [
+  'calcium_mg', 'iron_mg', 'magnesium_mg', 'potassium_mg', 'sodium_mg', 'zinc_mg',
+  'vit_a_mcg', 'vit_c_mg', 'vit_d_mcg', 'vit_b12_mcg',
+] as const satisfies readonly DailyNutrientKey[];
 const entryUnit = (entry: DiaryEntry, labels: FoodCopy) =>
   entry.serving_unit === 'portion' ? labels.serving : labels[entry.serving_unit === 'ml' ? 'ml' : 'grams'];
 const scanErrors = {

@@ -1,5 +1,5 @@
 import { parseNumber, recipePortion } from '@mvp/domain';
-import { foodMacroKeys, gramsSchema, RecipeInputSchema, type Meal, type RecipeDetail } from '@mvp/schemas';
+import { foodMacroKeys, RecipeInputSchema, type Meal, type RecipeDetail } from '@mvp/schemas';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { randomUUID } from 'expo-crypto';
 import { useRouter } from 'expo-router';
@@ -15,6 +15,7 @@ import { foodCopy, nutritionNumber } from '@/lib/food-copy';
 import { queueDiaryPositions } from '@/lib/food-log';
 import { mutate } from '@/lib/local';
 import { recipeApi } from '@/lib/recipe-api';
+import { type RecipeDiaryBasis, recipeDiaryPortion } from '@/lib/recipe-diary-portion';
 import { Button } from './button';
 import { Chip } from './chip';
 import { ThemedText } from './themed-text';
@@ -91,25 +92,25 @@ function RecipeCard({ recipe, account, date, meal, edit, onRemoved, onAdded }: {
 }) {
   const { t } = useTranslation();
   const locale = useLocale();
-  const [unit, setUnit] = useState<'g' | 'portion'>('portion');
+  const [basis, setBasis] = useState<RecipeDiaryBasis>('portion');
   const [quantity, setQuantity] = useState('1');
   const [error, setError] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [confirmRemoval, setConfirmRemoval] = useState(false);
   const writing = useRef(false);
   const submission = useRef<string | null>(null);
-  const value = gramsSchema.safeParse(parseNumber(quantity));
-  const portion = value.success ? recipePortion(recipe, value.data, unit) : null;
+  const portion = recipeDiaryPortion(recipe, quantity, basis);
   const incomplete = recipe.unknown_macros.length + recipe.partial_macros.length + recipe.partial_nutrients.length > 0;
   function add() {
-    if (writing.current || !value.success || !portion || !sameAccount(account)) return;
+    if (writing.current || !portion || !sameAccount(account)) return;
     writing.current = true;
     const id = submission.current ??= randomUUID();
     try {
       mutate(() => queueDiaryPositions(account, date, meal, id, recipe.name, [{
-        date, meal_type: meal, source_id: 'recipe:' + id, grams: value.data,
+        date, meal_type: meal, source_id: 'recipe:' + id, grams: portion.grams,
         snapshot: {
-          name: recipe.name, unit, amounts: portion, unknown_macros: recipe.unknown_macros, partial_macros: recipe.partial_macros,
+          name: recipe.name, unit: portion.unit, amounts: portion.amounts,
+          unknown_macros: recipe.unknown_macros, partial_macros: recipe.partial_macros,
           partial_nutrients: recipe.partial_nutrients,
         },
       }]));
@@ -146,11 +147,18 @@ function RecipeCard({ recipe, account, date, meal, edit, onRemoved, onAdded }: {
     <ThemedText>{t('recipes.oneServing')} · {values(recipePortion(recipe, 1, 'portion')!)}</ThemedText>
     {per100 && <ThemedText>{t('recipes.per100')} · {values(per100)}</ThemedText>}
     <View style={row}>
-      <Chip label={t('recipes.units.portion')} selected={unit === 'portion'} onPress={() => { setUnit('portion'); setQuantity('1'); }} />
-      {!!recipe.finished_weight && <Chip label={t('recipes.units.g')} selected={unit === 'g'} onPress={() => { setUnit('g'); setQuantity('100'); }} />}
+      <Chip label={t('recipes.units.portion')} selected={basis === 'portion'} onPress={() => { setBasis('portion'); setQuantity('1'); }} />
+      {!!recipe.finished_weight && <Chip label={t('recipes.units.g')} selected={basis === 'g'} onPress={() => { setBasis('g'); setQuantity('100'); }} />}
+      <Chip label={t('recipes.fraction')} selected={basis === 'fraction'} onPress={() => {
+        setBasis('fraction');
+        setQuantity(nutritionNumber(0.25, locale, 2));
+      }} />
     </View>
-    <TextField label={t('recipes.quantity')} value={quantity} onChangeText={setQuantity} keyboardType="decimal-pad" maxLength={10} />
-    {portion && <ThemedText>{values(portion)}</ThemedText>}
+    <TextField label={basis === 'fraction' ? t('recipes.fractionQuantity') : t('recipes.quantity')}
+      value={quantity} onChangeText={setQuantity} keyboardType="decimal-pad" maxLength={10} />
+    {basis === 'fraction' && !portion && !!quantity.trim() &&
+      <ThemedText accessibilityRole="alert">{t('recipes.fractionInvalid')}</ThemedText>}
+    {portion && <ThemedText>{values(portion.amounts)}</ThemedText>}
     <Button title={t('food.save')} disabled={!portion || confirmRemoval} onPress={add} />
     {recipe.source === 'user' && <>
       <Button title={t('recipes.edit')} variant="secondary" disabled={confirmRemoval} onPress={edit} />
