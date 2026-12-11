@@ -58,13 +58,6 @@ const goalFields = [
   ['kcal_target', 'kcal'], ['protein_g', 'protein'], ['fat_g', 'fat'], ['carbs_g', 'carbs'],
 ] as const;
 const meals = MealSchema.options;
-const mealExpandTiming = { ...nativeTiming, duration: 220 };
-const mealAppearance = {
-  breakfast: { icon: 'partly-sunny-outline', color: 'highlight', background: 'highlightSoft' },
-  lunch: { icon: 'sunny-outline', color: 'accent', background: 'accentSoft' },
-  dinner: { icon: 'moon-outline', color: 'activityInk', background: 'activitySoft' },
-  snack: { icon: 'cafe-outline', color: 'nutritionInk', background: 'nutritionSoft' },
-} as const satisfies Record<Meal, { icon: ComponentProps<typeof Ionicons>['name']; color: ThemeColor; background: ThemeColor }>;
 const displayNutrients = [
   'calcium_mg', 'iron_mg', 'magnesium_mg', 'potassium_mg', 'sodium_mg', 'zinc_mg',
   'vit_a_mcg', 'vit_c_mg', 'vit_d_mcg', 'vit_b12_mcg',
