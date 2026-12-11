@@ -19,3 +19,5 @@ export * from './diary-totals';
 export * from './food-catalog';
 export * from './nutrition-normalization';
 export * from './recipes';
+export * from './achievements';
+export * from './repeated-exercise-change';
