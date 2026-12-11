@@ -233,6 +233,42 @@ beforeEach(async () => {
   boris = await signIn('boris@example.com');
 });
 
+describe('completed workout count', () => {
+  const path = '/v1/me/completed-workout-count';
+
+  it('requires authentication', async () => {
+    expect((await request(null, 'GET', path)).status).toBe(401);
+  });
+
+  it('returns only the caller’s finished, non-deleted workouts and never caches the response', async () => {
+    const timestamp = now.toISOString();
+    const workout = (overrides = {}) => upsert('sessions', {
+      id: uuidv7(), ...stamps(), program_id: null, program_day_id: null, cycle_number: 1,
+      status: 'finished', started_at: timestamp, finished_at: timestamp, wellbeing: null, notes: '',
+      ...overrides,
+    });
+    expect((await push(anna, [
+      workout(),
+      workout(),
+      workout({ status: 'active', finished_at: null }),
+      workout({ status: 'abandoned' }),
+      workout({ status: 'finished', finished_at: null }),
+      workout({ deleted_at: timestamp }),
+    ])).rejected).toEqual([]);
+
+    const empty = await request(boris, 'GET', path);
+    expect(await empty.json()).toEqual({ completed_workouts: 0 });
+    expect((await push(boris, [workout()])).rejected).toEqual([]);
+
+    const response = await request(anna, 'GET', path);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(await response.json()).toEqual({ completed_workouts: 2 });
+    const other = await request(boris, 'GET', `${path}?user_id=${anna.id}`);
+    expect(await other.json()).toEqual({ completed_workouts: 1 });
+  });
+});
+
 describe('sync push', () => {
   it('needs a signed-in user', async () => {
     const response = await request(null, 'POST', '/v1/sync/push', { device_id: uuidv7(), changes: [] });

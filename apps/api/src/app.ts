@@ -58,6 +58,7 @@ import { registerRecipes } from './recipes';
 import { type Caller, createShareService } from './share';
 import { sendSupportMessage } from './support';
 import { PULL_PAGE, pullChanges, pushChanges } from './sync';
+import { countCompletedWorkouts } from './workout-count';
 
 export type AppDeps = AuthDeps & CatalogDeps & { recognizeFood?: RecognizeFood; foodLookupFetch?: FoodLookupFetch };
 
@@ -136,7 +137,7 @@ export function createApp(deps: AppDeps) {
   );
 
   // Everything below needs a signed-in user.
-  for (const path of ['/v1/me', '/v1/sync/*', '/v1/programs/*', '/v1/share-codes/*']) {
+  for (const path of ['/v1/me', '/v1/me/completed-workout-count', '/v1/sync/*', '/v1/programs/*', '/v1/share-codes/*']) {
     app.use(path, async (c, next) => {
       const [scheme, token] = (c.req.header('Authorization') ?? '').split(' ');
       c.set('userId', await verifyAccessToken(deps, scheme === 'Bearer' && token ? token : ''));
@@ -202,6 +203,11 @@ export function createApp(deps: AppDeps) {
     const [user] = await deps.db.select().from(users).where(eq(users.id, c.get('userId')));
     if (!user) throw new ApiError(401, 'unauthorized', 'The account no longer exists');
     return c.json<MeResponse>({ user: toUserDto(user) });
+  });
+
+  app.get('/v1/me/completed-workout-count', async (c) => {
+    c.header('Cache-Control', 'no-store');
+    return c.json({ completed_workouts: await countCompletedWorkouts(deps.db, c.get('userId')) });
   });
 
   app.patch('/v1/me', async (c) => {
