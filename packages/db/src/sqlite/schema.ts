@@ -14,7 +14,8 @@ import type {
   SessionRow,
   SetLogRow,
 } from '@mvp/schemas';
-import { index, integer, primaryKey, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { sql } from 'drizzle-orm';
+import { check, index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 /**
  * The database on the phone: the source of truth for the user's own data. Properties are
@@ -154,6 +155,23 @@ export const session_exercises = sqliteTable(
   (t) => [
     index('session_exercises_session_id_idx').on(t.session_id),
     index('session_exercises_exercise_id_idx').on(t.exercise_id),
+  ],
+);
+
+// Storage only: no outbox triggers or syncedTables entry until end-to-end sync is supported.
+export const session_position_outcomes = sqliteTable(
+  'session_position_outcomes',
+  {
+    ...sync,
+    session_id: text('session_id').notNull().references(() => sessions.id, { onDelete: 'cascade' }),
+    program_item_id: text('program_item_id').notNull(),
+    outcome: text('outcome', { enum: ['performed', 'removed', 'skipped', 'unknown', 'replaced'] }).notNull(),
+    replacement_exercise_id: text('replacement_exercise_id'),
+  },
+  (t) => [
+    uniqueIndex('session_position_outcomes_position_idx').on(t.session_id, t.program_item_id),
+    check('session_position_outcomes_kind_check', sql`${t.outcome} in ('performed', 'removed', 'skipped', 'unknown', 'replaced')
+      and (${t.outcome} = 'replaced') = (${t.replacement_exercise_id} is not null)`),
   ],
 );
 

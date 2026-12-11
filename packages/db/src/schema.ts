@@ -592,6 +592,25 @@ export const sessionExercises = pgTable(
   (t) => [index('session_exercises_sync_idx').on(t.ownerId, t.syncSeq)],
 );
 
+/** Storage only until the workout outcome sync contract and completion writer are deployed. */
+export const sessionPositionOutcomes = pgTable(
+  'session_position_outcomes',
+  {
+    ...synced('owner_id'),
+    sessionId: uuid('session_id').notNull().references(() => sessions.id, { onDelete: 'cascade' }),
+    // Historical identity, not an FK to the mutable program or exercise catalog.
+    programItemId: uuid('program_item_id').notNull(),
+    outcome: text('outcome', { enum: ['performed', 'removed', 'skipped', 'unknown', 'replaced'] }).notNull(),
+    replacementExerciseId: uuid('replacement_exercise_id'),
+  },
+  (t) => [
+    uniqueIndex('session_position_outcomes_position_idx').on(t.sessionId, t.programItemId),
+    index('session_position_outcomes_sync_idx').on(t.ownerId, t.syncSeq),
+    check('session_position_outcomes_kind_check', sql`${t.outcome} in ('performed', 'removed', 'skipped', 'unknown', 'replaced')
+      and (${t.outcome} = 'replaced') = (${t.replacementExerciseId} is not null)`),
+  ],
+);
+
 /** One set. Sets are only added and softly deleted. */
 export const setLogs = pgTable(
   'set_logs',

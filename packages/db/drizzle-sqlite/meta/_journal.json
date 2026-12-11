@@ -64,6 +64,13 @@
       "when": 1795923642358,
       "tag": "0008_custom_exercises",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1797024272350,
+      "tag": "0009_past_the_anarchist",
+      "breakpoints": true
     }
   ]
 }
