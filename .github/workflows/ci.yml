@@ -2,8 +2,11 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'feature/**']
   pull_request:
+
+permissions:
+  contents: read
 
 jobs:
   check:
@@ -20,6 +23,7 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm test
+      - run: node --test scripts/pi-continue.test.cjs
 
   # The image of the server (deploy/api.Dockerfile) builds and starts against a real PostgreSQL,
   # with the settings production requires; the migrations run on it.
