@@ -865,6 +865,7 @@
     "workouts_one": "{{count}} workout",
     "workouts_other": "{{count}} workouts",
     "share": "Share the text",
+    "sourceSet": "Set: {{weight}} × {{reps}}",
     "copy": "Copy the text",
     "copied": "Copied",
     "shareImage": "Share the picture",

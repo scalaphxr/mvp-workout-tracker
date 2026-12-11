@@ -16,6 +16,7 @@ export type ProgressRecord = Readonly<{
   value?: string;
   unit?: string;
   date?: Date;
+  detail?: string;
 }>;
 
 const icons = {
@@ -75,6 +76,7 @@ export function ProgressRecords({ records }: { records: readonly ProgressRecord[
                 <ThemedText type="metric" numberOfLines={1} adjustsFontSizeToFit style={styles.value}>{record.value ?? '—'}</ThemedText>
                 {record.value && record.unit && <ThemedText type="small" style={[styles.unit, secondary]}>{record.unit}</ThemedText>}
               </View>
+              {record.detail && <ThemedText type="small" style={[styles.date, secondary]}>{record.detail}</ThemedText>}
               <ThemedText type="small" numberOfLines={1} style={[styles.date, { color: dark ? theme.textSecondary : '#6E7A73' }]}>
                 {record.date ? dayLabel(record.date) : ''}
               </ThemedText>

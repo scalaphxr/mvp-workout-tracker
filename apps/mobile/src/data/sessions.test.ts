@@ -163,6 +163,33 @@ describe('the round of a program', () => {
     expect(nextWorkout(ctx, id(999))).toBeNull();
   });
 
+  it('offers the day after the chosen workout and only advances when a program workout finishes', () => {
+    const { id: programId, day1, day2 } = program();
+    const day3 = addDay(ctx, programId, 'Day 3', 'regular');
+    addItem(ctx, day3.id, BENCH, PARAMS);
+    const suggested = () => nextWorkoutStartDay(ctx, programId);
+    const lastDay = { id: day3.id, title: day3.title };
+
+    expect(suggested()).toEqual({ id: day1.id, title: day1.title });
+    workout(programId, day2.id, { [BENCH]: [80, [10]] });
+    expect(suggested()).toEqual(lastDay);
+
+    const pending = startSession(ctx, programId, day3.id);
+    expect(suggested()).toEqual(lastDay);
+    abandonSession(ctx, pending.id);
+    expect(suggested()).toEqual(lastDay);
+
+    const free = startFreeSession(ctx);
+    const bench = addFreeExercise(ctx, free.id, BENCH);
+    logSet(ctx, bench.id, { weight_kg: 80, reps: 10 });
+    finishSession(ctx, free.id, facts, { smart: false });
+    expect(suggested()).toEqual(lastDay);
+
+    workout(programId, day3.id, { [BENCH]: [80, [10]] });
+    expect(suggested()).toEqual({ id: day1.id, title: day1.title });
+    expect(getProgramState(ctx, programId).cycle_number).toBe(2);
+  });
+
   it('lets the home screen start a day with exercises only in the shared block', () => {
     const created = createProgram(ctx, { title: 'Upper', firstDayTitle: 'Day 1' });
     const [day] = getProgramTree(ctx, created.id)!.days;

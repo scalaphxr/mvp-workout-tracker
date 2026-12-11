@@ -25,6 +25,7 @@ import type { DataContext } from '@/data/context';
 import {
   cardioProgress,
   exerciseProgress,
+  type ExerciseProgressPoint,
   finishedWorkoutCount,
   listWorkoutTotals,
   performedExerciseIds,
@@ -215,14 +216,16 @@ function Exercises({
 
 type ExerciseMetric = 'e1rm' | 'repetitions' | 'distance' | 'time';
 
-function bestPoint(points: readonly ChartPoint[]) {
-  return points.reduce<ChartPoint | undefined>((record, point) =>
+type ExerciseChartPoint = ChartPoint & { sourceSet?: ExerciseProgressPoint['e1rm_set'] };
+
+function bestPoint<Point extends ChartPoint>(points: readonly Point[]) {
+  return points.reduce<Point | undefined>((record, point) =>
     !record || point.value >= record.value ? point : record, undefined);
 }
 
 function exerciseSeries(ctx: DataContext, id: string, timed: boolean): {
   metric: ExerciseMetric;
-  points: ChartPoint[];
+  points: ExerciseChartPoint[];
   tonnage?: ChartPoint;
   tenReps?: ChartPoint;
 } {
@@ -231,7 +234,7 @@ function exerciseSeries(ctx: DataContext, id: string, timed: boolean): {
     if (weighted.length) {
       return {
         metric: 'e1rm',
-        points: weighted.map((entry) => ({ date: new Date(entry.date), value: entry.e1rm })),
+        points: weighted.map((entry) => ({ date: new Date(entry.date), value: entry.e1rm, sourceSet: entry.e1rm_set })),
         tonnage: bestPoint(weighted.map(({ date, volume_kg }) => ({ date: new Date(date), value: volume_kg }))),
         tenReps: bestPoint(weighted.filter((entry) => entry.ten_rep_weight_kg > 0)
           .map(({ date, ten_rep_weight_kg }) => ({ date: new Date(date), value: ten_rep_weight_kg }))),
@@ -257,6 +260,7 @@ function exerciseSeries(ctx: DataContext, id: string, timed: boolean): {
     };
 }
 
+  const sourceSet = best?.sourceSet;
 function ExerciseChart({ active, exerciseId, tracking }: { active: boolean; exerciseId: string; tracking?: string }) {
   const { t } = useTranslation();
   const locale = useLocale();
@@ -276,7 +280,10 @@ function ExerciseChart({ active, exerciseId, tracking }: { active: boolean; exer
   const decimals = new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const recordWeight = (point: ChartPoint | undefined) => point ? decimals.format(toUnits(point.value, units)) : undefined;
   const records: ProgressRecord[] = metric === 'e1rm' ? [
-    { kind: 'best', label: '1RM', value: recordWeight(best), unit, date: best?.date },
+    { kind: 'best', label, value: recordWeight(best), unit, date: best?.date,
+      detail: sourceSet ? t('progress.sourceSet', {
+        weight: weight(sourceSet.weight_kg), reps: formatNumber(sourceSet.reps, locale),
+      }) : undefined },
     { kind: 'volume', label: t('progress.recordTonnage'), unit, date: tonnage?.date,
       value: tonnage ? formatNumber(Math.round(toUnits(tonnage.value, units)), locale) : undefined },
     { kind: 'repetitions', label: t('progress.recordTenReps'), value: recordWeight(tenReps), unit, date: tenReps?.date },

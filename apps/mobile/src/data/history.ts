@@ -230,11 +230,17 @@ export function workoutsSince(ctx: DataContext, since: string): WorkoutRecord[] 
   );
 }
 
+export interface ExerciseProgressPoint {
+  date: string;
+  weight_kg: number;
+  e1rm: number;
+  e1rm_set: { weight_kg: number; reps: number };
+  volume_kg: number;
+  ten_rep_weight_kg: number;
+}
+
 /** How an exercise went over time: per workout, the top weight and the best estimated maximum. */
-export function exerciseProgress(
-  ctx: DataContext,
-  exerciseId: string,
-): { date: string; weight_kg: number; e1rm: number; volume_kg: number; ten_rep_weight_kg: number }[] {
+export function exerciseProgress(ctx: DataContext, exerciseId: string): ExerciseProgressPoint[] {
   const rows = ctx.db
     .select({ session_id: sessions.id, started_at: sessions.started_at, weight_kg: set_logs.weight_kg, reps: set_logs.reps })
     .from(set_logs)
@@ -247,16 +253,20 @@ export function exerciseProgress(
     .orderBy(asc(sessions.started_at), asc(sessions.id))
     .all();
 
-  const byWorkout = new Map<string, {
-    date: string; weight_kg: number; e1rm: number; volume_kg: number; ten_rep_weight_kg: number;
-  }>();
+  const byWorkout = new Map<string, ExerciseProgressPoint>();
   for (const row of rows) {
     if (row.weight_kg === null || row.reps === null || row.reps === 0) continue;
+    const set = { weight_kg: row.weight_kg, reps: row.reps };
+    const estimate = epley(set.weight_kg, set.reps);
     const point = byWorkout.get(row.session_id) ?? {
-      date: row.started_at, weight_kg: 0, e1rm: 0, volume_kg: 0, ten_rep_weight_kg: 0,
+      date: row.started_at, weight_kg: 0, e1rm: estimate, e1rm_set: set, volume_kg: 0, ten_rep_weight_kg: 0,
     };
     point.weight_kg = Math.max(point.weight_kg, row.weight_kg);
-    point.e1rm = Math.max(point.e1rm, epley(row.weight_kg, row.reps));
+    // Prefer the heavier set on an exact tie, regardless of row order.
+    if (estimate > point.e1rm || (estimate === point.e1rm && set.weight_kg > point.e1rm_set.weight_kg)) {
+      point.e1rm = estimate;
+      point.e1rm_set = set;
+    }
     point.volume_kg += row.weight_kg * row.reps;
     if (row.reps >= 10) point.ten_rep_weight_kg = Math.max(point.ten_rep_weight_kg, row.weight_kg);
     byWorkout.set(row.session_id, point);

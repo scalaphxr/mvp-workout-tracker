@@ -901,6 +901,7 @@
     "workouts_many": "{{count}} тренировок",
     "workouts_other": "{{count}} тренировки",
     "share": "Поделиться текстом",
+    "sourceSet": "Подход: {{weight}} × {{reps}}",
     "copy": "Скопировать текст",
     "copied": "Скопировано",
     "shareImage": "Поделиться картинкой",
