@@ -260,7 +260,6 @@ function exerciseSeries(ctx: DataContext, id: string, timed: boolean): {
     };
 }
 
-  const sourceSet = best?.sourceSet;
 function ExerciseChart({ active, exerciseId, tracking }: { active: boolean; exerciseId: string; tracking?: string }) {
   const { t } = useTranslation();
   const locale = useLocale();
@@ -279,6 +278,7 @@ function ExerciseChart({ active, exerciseId, tracking }: { active: boolean; exer
   const unit = t(units === 'lb' ? 'units.lb' : 'units.kg', { value: '' }).trim();
   const decimals = new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const recordWeight = (point: ChartPoint | undefined) => point ? decimals.format(toUnits(point.value, units)) : undefined;
+  const sourceSet = best?.sourceSet;
   const records: ProgressRecord[] = metric === 'e1rm' ? [
     { kind: 'best', label, value: recordWeight(best), unit, date: best?.date,
       detail: sourceSet ? t('progress.sourceSet', {
