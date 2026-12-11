@@ -10,6 +10,7 @@ import { AppleHealthSettings } from '@/components/apple-health';
 import { Button } from '@/components/button';
 import { GraffitiIcon } from '@/components/graffiti-icon';
 import { NutritionGoals } from '@/components/nutrition-goals';
+import { ProfileAchievements } from '@/components/profile-achievements';
 import { ProfileDivider, ProfileOptions, ProfileRow, ProfileSection } from '@/components/profile-layout';
 import { ProfileMeasurements } from '@/components/profile-measurements';
 import { AppearanceSettings, ReminderSettings, TrainingSettings } from '@/components/settings';
@@ -53,6 +54,7 @@ export default function ProfileScreen() {
   return (
     <Screen title={t('tabs.profile')}>
       <ProfileSpotlight />
+      <ProfileAchievements />
       <ProfileSection title={t('profile.account')} icon="settings-outline">
         <ProfileMeasurements />
         <ProfileDivider />

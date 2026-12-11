@@ -979,6 +979,16 @@
     "save": "Save the program",
     "programTitle": "Program from text"
   },
+  "achievements": {
+    "title": "Achievements",
+    "earned": "Earned",
+    "locked": "Not yet earned",
+    "badges": {
+      "first-workout": { "title": "First workout", "requirement": "Complete your first workout" },
+      "ten-workouts": { "title": "Ten workouts", "requirement": "Complete 10 workouts" },
+      "food-streak-7": { "title": "Seven days of food logging", "requirement": "Log food for 7 days in a row" }
+    }
+  },
   "profile": {
     "guestName": "Guest",
     "levels": {

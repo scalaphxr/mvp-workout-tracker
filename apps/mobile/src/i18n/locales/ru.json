@@ -1021,6 +1021,16 @@
     "save": "Сохранить программу",
     "programTitle": "Программа из текста"
   },
+  "achievements": {
+    "title": "Достижения",
+    "earned": "Получено",
+    "locked": "Пока не получено",
+    "badges": {
+      "first-workout": { "title": "Первая тренировка", "requirement": "Завершите первую тренировку" },
+      "ten-workouts": { "title": "Десять тренировок", "requirement": "Завершите 10 тренировок" },
+      "food-streak-7": { "title": "Семь дней с дневником питания", "requirement": "Записывайте еду в дневник 7 дней подряд" }
+    }
+  },
   "profile": {
     "guestName": "Гость",
     "levels": {
