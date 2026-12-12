@@ -10,6 +10,7 @@ import { z } from 'zod';
 import { foodNutrition } from '../src/food-search';
 import { readCisFoodRows } from './cis-food-source';
 import { readUsda } from './food-sources';
+import { planReviewedLabel, reviewedLabelSourceKeys } from './reviewed-label-backfill';
 
 type Food = typeof foods.$inferSelect;
 type NutrientSource = { type: 'cis' | 'usda' | 'catalog' | 'recipe'; record: NutritionRecord };
@@ -221,28 +222,64 @@ async function writeBatch(tx: Db, updates: NonNullable<Update>[]) {
   `);
 }
 
+async function reviewedLabelRun(tx: Db, apply: boolean) {
+  if (apply) await tx.execute(sql`select pg_advisory_xact_lock(739281)`);
+  else await tx.execute(sql`set transaction read only`);
+  const keys = sql.join(reviewedLabelSourceKeys.map(key => sql`${key}`), sql`, `);
+  const rows = await executeRows<{ food: Food }>(tx, sql`
+    select to_jsonb(f) as food from foods f where f.source = 'off' and f.source_key in (${keys})
+    order by f.source_key ${apply ? sql`for update` : sql``}`);
+  const updates: NonNullable<Update>[] = [];
+  const skipped: { gtin: string | null; reason: string }[] = [];
+  const changes = rows.flatMap(({ food }) => {
+    const plan = planReviewedLabel(food);
+    if (!plan.update) {
+      skipped.push({ gtin: food.gtin_key, reason: plan.reason });
+      return [];
+    }
+    const update = plan.update;
+    updates.push({ ...update, methods: {} });
+    return [{ gtin: food.gtin_key, hidden: update.hidden, unit: update.serving_unit, amount: 100,
+      fields: Object.fromEntries(update.added.map(key => [key, { before: null, after: update.record.profiles.as_sold.values[key] }])),
+      becameComplete: update.becameComplete }];
+  });
+  if (apply) await writeBatch(tx, updates);
+  const found = new Set(rows.map(({ food }) => food.source_key));
+  return { mode: apply ? 'apply-reviewed-labels' : 'preview-reviewed-labels', manifestSize: reviewedLabelSourceKeys.length,
+    matchedSourceKeys: rows.length, missingSourceKeys: reviewedLabelSourceKeys.filter(key => !found.has(key)),
+    changed: changes.length, changes, skipped };
+}
+
+// From apps/api, point DATABASE_URL at an exclusive disposable local copy. Preview with
+// `pnpm exec tsx scripts/backfill-food-nutrition.ts --reviewed-labels`; add --apply, then preview again.
+// This mode never invokes archive/catalog donors or the estimated-energy path.
 const { values } = parseArgs({ options: {
-  archive: { type: 'string' }, sr: { type: 'string' }, apply: { type: 'boolean' },
+  archive: { type: 'string' }, sr: { type: 'string' }, apply: { type: 'boolean' }, 'reviewed-labels': { type: 'boolean' },
 } });
-if (!process.env.DATABASE_URL) throw new Error('Set DATABASE_URL explicitly');
-if (!values.archive || !values.sr) throw new Error('Pass --archive (CIS ZIP) and --sr (USDA SR Legacy JSON)');
+const url = process.env.DATABASE_URL;
+if (!url) throw new Error('Set DATABASE_URL explicitly');
+if (values['reviewed-labels']) {
+  if (values.archive || values.sr) throw new Error('--reviewed-labels cannot be combined with archive/reference enrichment');
+  if (values.apply && !url.startsWith('pglite://')) throw new Error('Reviewed-label apply requires an exclusive disposable local PGlite copy');
+} else if (!values.archive || !values.sr) throw new Error('Pass --archive (CIS ZIP) and --sr (USDA SR Legacy JSON)');
 
 const archive = new Map<string, ArchiveRow>();
-for await (const input of readCisFoodRows(values.archive)) {
+if (values.archive) for await (const input of readCisFoodRows(values.archive)) {
   const row = nutrientArchiveRow.parse(input);
   const key = usableKey(row.barcode);
   if (key && key === row.gtin14) archive.set(key, row);
 }
 const usda = new Map<string, NutrientSource>();
-for await (const input of readUsda(values.sr)) {
+if (values.sr) for await (const input of readUsda(values.sr)) {
   if (typeof input === 'string') continue;
   const { provider_id, nutrition_record } = input.food;
   if (provider_id && nutrition_record) usda.set(provider_id, { type: 'usda', record: nutrition_record });
 }
 
-const handle = await createDb(process.env.DATABASE_URL);
+const handle = await createDb(url);
 try {
   const report = await handle.db.transaction(async (tx) => {
+    if (values['reviewed-labels']) return reviewedLabelRun(tx, !!values.apply);
     if (values.apply) await tx.execute(sql`select pg_advisory_xact_lock(739281)`);
     const pairs = await executeRows<{ food: Food }>(tx, sql`
       with candidates as (select gtin_key from foods where source not in ('user', 'recipe') and gtin_key is not null
