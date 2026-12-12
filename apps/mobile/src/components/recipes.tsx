@@ -16,6 +16,7 @@ import { queueDiaryPositions } from '@/lib/food-log';
 import { mutate } from '@/lib/local';
 import { recipeApi } from '@/lib/recipe-api';
 import { type RecipeDiaryBasis, recipeDiaryPortion } from '@/lib/recipe-diary-portion';
+import { manualNutritionFields, recipeEditorNutrition } from '@/lib/recipe-editor-nutrition';
 import { Button } from './button';
 import { Chip } from './chip';
 import { ThemedText } from './themed-text';
@@ -182,6 +183,8 @@ function RecipeEditor({ account, initial, onSaved, onCancel }: {
   const [servings, setServings] = useState(String(initial?.servings ?? 1));
   const [weight, setWeight] = useState(initial?.finished_weight == null ? '' : String(initial.finished_weight));
   const [instructions, setInstructions] = useState(initial?.instructions ?? '');
+  const [mode, setMode] = useState<'ingredients' | 'manual'>(initial?.manual_nutrition ? 'manual' : 'ingredients');
+  const [manual, setManual] = useState(() => manualNutritionFields(initial?.manual_nutrition));
   const [ingredients, setIngredients] = useState<IngredientDraft[]>(() => initial?.ingredients.map((item) => ({
     id: randomUUID(), text: item.text, foodId: item.status === 'unresolved' ? null : item.food_id,
     quantity: String(item.quantity), unit: item.unit, density: item.density == null ? '' : String(item.density),
@@ -191,14 +194,17 @@ function RecipeEditor({ account, initial, onSaved, onCancel }: {
   const [error, setError] = useState(false);
   const lock = useRef(false);
   const products = useQuery({
-    queryKey: ['food-search', account, 'recipe', search], enabled: search.trim().length >= 2,
+    queryKey: ['food-search', account, 'recipe', search], enabled: mode === 'ingredients' && search.trim().length >= 2,
     queryFn: ({ signal }) => foodApi.search(search, false, signal, account),
   });
   const input = RecipeInputSchema.safeParse({ name, servings: parseNumber(servings),
     finished_weight: weight.trim() ? parseNumber(weight) ?? Number.NaN : null, instructions: instructions || null,
-    ingredients: ingredients.map(({ text, foodId, quantity, unit, density }) => ({
-      text, food_id: foodId, quantity: parseNumber(quantity), unit, density: density.trim() ? parseNumber(density) ?? Number.NaN : null,
-    })),
+    ...recipeEditorNutrition(mode === 'manual' ? { mode, fields: manual, saved: initial?.manual_nutrition } : {
+      mode, ingredients: ingredients.map(({ text, foodId, quantity, unit, density }) => ({
+        text, food_id: foodId, quantity: parseNumber(quantity) ?? Number.NaN, unit,
+        density: density.trim() ? parseNumber(density) ?? Number.NaN : null,
+      })),
+    }),
   });
   function change(id: string, patch: Partial<IngredientDraft>) {
     setIngredients((items) => items.map((item) => item.id === id ? { ...item, ...patch } : item));
@@ -228,7 +234,24 @@ function RecipeEditor({ account, initial, onSaved, onCancel }: {
     <TextField label={t('recipes.servings')} value={servings} onChangeText={setServings} keyboardType="decimal-pad" />
     <TextField label={t('recipes.weight')} value={weight} onChangeText={setWeight} keyboardType="decimal-pad" />
     <TextField label={t('recipes.instructions')} value={instructions} onChangeText={setInstructions} multiline maxLength={8000} />
-    {ingredients.map((item) => <Card key={item.id}><View style={stack}>
+    <View style={row}>
+      <Chip label={t('recipes.ingredientsMode')} selected={mode === 'ingredients'} disabled={saving}
+        onPress={() => setMode('ingredients')} />
+      <Chip label={t('recipes.manualMode')} selected={mode === 'manual'} disabled={saving}
+        onPress={() => { setSearch(''); setMode('manual'); }} />
+    </View>
+    {mode === 'manual' && <Card><View style={stack}>
+      <ThemedText type="smallBold">{t('recipes.manualWholeDish')}</ThemedText>
+      <ThemedText type="small">{t('recipes.manualWholeDishHint')}</ThemedText>
+      {foodMacroKeys.map((key) => <TextField key={key} label={t(`food.nutrients.${key}`)}
+        value={manual[key]} keyboardType="decimal-pad" editable={!saving}
+        onChangeText={(text) => setManual((fields) => ({ ...fields, [key]: text }))} />)}
+      {!input.success && foodMacroKeys.some((key) => {
+        const value = parseNumber(manual[key]);
+        return !!manual[key].trim() && (value === null || !Number.isFinite(value) || value < 0);
+      }) && <ThemedText accessibilityRole="alert">{t('recipes.manualInvalid')}</ThemedText>}
+    </View></Card>}
+    {mode === 'ingredients' && ingredients.map((item) => <Card key={item.id}><View style={stack}>
       <ThemedText type="smallBold">{item.text}</ThemedText>
       {!item.foodId && <ThemedText>{t('recipes.unresolved')}</ThemedText>}
       <TextField label={t('recipes.quantity')} value={item.quantity} keyboardType="decimal-pad"
@@ -239,7 +262,7 @@ function RecipeEditor({ account, initial, onSaved, onCancel }: {
         keyboardType="decimal-pad" onChangeText={(density) => change(item.id, { density })} />}
       <Button title={t('food.remove')} variant="secondary" onPress={() => setIngredients((items) => items.filter(({ id }) => id !== item.id))} />
     </View></Card>)}
-    {ingredients.length < 100 && <>
+    {mode === 'ingredients' && ingredients.length < 100 && <>
       <TextField label={t('recipes.ingredient')} value={search} onChangeText={setSearch} maxLength={100} />
       {products.isError && <Button title={t('food.retry')} onPress={() => void products.refetch()} />}
       {products.data?.foods.map((food) => <Button key={food.id}
