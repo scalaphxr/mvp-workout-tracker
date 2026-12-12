@@ -35,20 +35,31 @@ it('upgrades SQLite without backfill and queues only locally written outcomes', 
     const queued = db.select().from(outbox).all();
     expect(queued).toContainEqual({ row_id: sessionId, table_name: 'sessions' });
 
+    await migrateSqlite(db as never, {
+      ...localMigrations,
+      journal: { entries: localMigrations.journal.entries.filter(({ tag }) => tag !== '0011_slot_revision') },
+    });
+    engine.prepare(`insert into session_position_outcomes
+      (id, created_at, updated_at, session_id, program_item_id, outcome) values (?, ?, ?, ?, ?, ?)`)
+      .run('legacy-outcome', stamp, stamp, sessionId, 'legacy-item', 'skipped');
+    const queuedBeforeRevision = db.select().from(outbox).all();
     await migrateSqlite(db as never, localMigrations);
     await migrateSqlite(db as never, localMigrations);
     expect(db.select().from(localSessions).all()).toMatchObject([{ id: sessionId, notes: 'legacy' }]);
-    expect(db.select().from(session_position_outcomes).all()).toEqual([]);
+    expect(db.select().from(session_position_outcomes).all()).toMatchObject([{ id: 'legacy-outcome', slot_revision: null }]);
+    expect(db.select().from(outbox).all()).toEqual(queuedBeforeRevision);
 
     const outcome = { ...stamps, session_id: sessionId, program_item_id: itemId, outcome: 'removed' as const };
-    db.insert(session_position_outcomes).values({ ...outcome, id: 'outcome' }).run();
+    db.insert(session_position_outcomes).values({ ...outcome, id: 'outcome', slot_revision: 'new-version' }).run();
     expect(() => db.insert(session_position_outcomes).values({ ...outcome, id: 'duplicate' }).run()).toThrow(/unique/i);
     expect(() => db.insert(session_position_outcomes).values({
       ...outcome, id: 'invalid', program_item_id: 'other', outcome: 'replaced',
     }).run()).toThrow(/check/i);
-    expect(db.select().from(session_position_outcomes).all()).toMatchObject([{ program_item_id: itemId, outcome: 'removed' }]);
+    expect(db.select().from(session_position_outcomes).all()).toContainEqual(expect.objectContaining({
+      program_item_id: itemId, outcome: 'removed', slot_revision: 'new-version',
+    }));
     expect(db.select().from(outbox).all()).toEqual([
-      ...queued, { row_id: 'outcome', table_name: 'session_position_outcomes' },
+      ...queuedBeforeRevision, { row_id: 'outcome', table_name: 'session_position_outcomes' },
     ]);
   } finally {
     engine.close();
@@ -63,8 +74,8 @@ it('upgrades PostgreSQL without backfill and stores one outcome per historical p
   try {
     await cp(migrations, prior, { recursive: true });
     const journalFile = join(prior, 'meta', '_journal.json');
-    const journal = JSON.parse(await readFile(journalFile, 'utf8')) as { entries: { idx: number }[] };
-    journal.entries = journal.entries.filter(({ idx }) => idx <= 35);
+    const journal = JSON.parse(await readFile(journalFile, 'utf8')) as { entries: { tag: string }[] };
+    journal.entries = journal.entries.filter(({ tag }) => tag !== '0038_slot_revision');
     await writeFile(journalFile, JSON.stringify(journal));
     await migratePg(db, { migrationsFolder: prior });
     await db.insert(users).values({ id: ownerId });
@@ -72,20 +83,26 @@ it('upgrades PostgreSQL without backfill and stores one outcome per historical p
       id: sessionId, ownerId, cycleNumber: 1, status: 'finished', startedAt: new Date(stamp), notes: 'legacy',
     });
 
+    const legacyId = 'c0dd9923-fe71-4e16-9b82-a79a342e3315';
+    await engine.query(`insert into session_position_outcomes
+      (id, owner_id, session_id, program_item_id, outcome) values ($1, $2, $3, $4, 'skipped')`,
+    [legacyId, ownerId, sessionId, ownerId]);
     await migratePg(db, { migrationsFolder: migrations });
     await migratePg(db, { migrationsFolder: migrations });
     expect(await db.select().from(sessions)).toMatchObject([{ id: sessionId, notes: 'legacy' }]);
-    expect(await db.select().from(sessionPositionOutcomes)).toEqual([]);
+    expect(await db.select().from(sessionPositionOutcomes)).toMatchObject([{ id: legacyId, slotRevision: null }]);
 
     const outcome = { ownerId, sessionId, programItemId: itemId, outcome: 'removed' as const };
-    await db.insert(sessionPositionOutcomes).values({ ...outcome, id: '3acc3553-b9a8-4971-a191-ace91a9bac57' });
+    await db.insert(sessionPositionOutcomes).values({ ...outcome, id: '3acc3553-b9a8-4971-a191-ace91a9bac57', slotRevision: 'new-version' });
     await expect(db.insert(sessionPositionOutcomes).values({
       ...outcome, id: '0a1e1bac-5d4b-4725-a848-4b1549538513',
     })).rejects.toMatchObject({ cause: { code: '23505' } });
     await expect(db.insert(sessionPositionOutcomes).values({
-      ...outcome, id: 'b264e987-c68b-4bb7-ac37-b4dc0421df14', programItemId: ownerId, outcome: 'replaced',
+      ...outcome, id: 'b264e987-c68b-4bb7-ac37-b4dc0421df14', programItemId: legacyId, outcome: 'replaced',
     })).rejects.toMatchObject({ cause: { code: '23514' } });
-    expect(await db.select().from(sessionPositionOutcomes)).toMatchObject([{ programItemId: itemId, outcome: 'removed' }]);
+    expect(await db.select().from(sessionPositionOutcomes)).toContainEqual(expect.objectContaining({
+      programItemId: itemId, outcome: 'removed', slotRevision: 'new-version',
+    }));
   } finally {
     await engine.close();
     await rm(prior, { recursive: true, force: true });
