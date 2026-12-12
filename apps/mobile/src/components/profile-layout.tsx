@@ -1,6 +1,6 @@
 import { AppIcon as Ionicons } from '@/components/app-icon';
 import { type ComponentProps, type ReactNode, useEffect, useState } from 'react';
-import { type LayoutRectangle, Pressable, StyleSheet, View } from 'react-native';
+import { type LayoutRectangle, Platform, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { ContentLayout, Layout, Radius, Spacing } from '@/constants/theme';
@@ -142,7 +142,7 @@ const styles = StyleSheet.create({
   divider: { height: StyleSheet.hairlineWidth },
   pressed: { opacity: 0.72 },
   options: { flexDirection: 'row', flexWrap: 'wrap', padding: Spacing.xs, gap: Spacing.xs, borderRadius: Spacing.sm },
-  indicatorTrack: { ...StyleSheet.absoluteFill, direction: 'ltr' },
+  indicatorTrack: { ...StyleSheet.absoluteFill, ...(Platform.OS !== 'web' && { direction: 'ltr' as const }) },
   indicator: { position: 'absolute', top: 0, start: 0, borderRadius: Spacing.xs },
   option: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: Spacing.xs, borderRadius: Spacing.xs },
   fullOption: { flex: 1, minHeight: Layout.touchTarget, paddingHorizontal: Spacing.xs },
