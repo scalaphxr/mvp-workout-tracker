@@ -38,7 +38,10 @@ export function registerRecipes(app: Hono<Env>, deps: AuthDeps) {
     }));
   };
   const detail = async (row: Recipe) => RecipeDetailSchema.parse({
-    ...row, ...recipeNutrition(row.ingredients, await products(row.ingredients, row.owner_id)),
+    ...row,
+    ...(row.manual_nutrition === null
+      ? recipeNutrition(row.ingredients, await products(row.ingredients, row.owner_id))
+      : { nutrition: row.manual_nutrition, unknown_macros: [], partial_macros: [], partial_nutrients: [] }),
   });
   const input = async (c: Context<Env>, user: string) => {
     const recipe = await parseBody(c, RecipeInputSchema);
@@ -76,7 +79,10 @@ export function registerRecipes(app: Hono<Env>, deps: AuthDeps) {
     const criteria = and(eq(recipes.id, id(c)), eq(recipes.owner_id, user));
     const [existing] = await db.select({ id: recipes.id }).from(recipes).where(criteria);
     if (!existing) throw missing();
-    const [row] = await db.update(recipes).set(await input(c, user)).where(criteria).returning();
+    const next = await input(c, user);
+    // Legacy clients do not send manual_nutrition. Do not let them overwrite a manual recipe.
+    const writable = next.manual_nutrition === undefined ? and(criteria, sql`${recipes.manual_nutrition} is null`) : criteria;
+    const [row] = await db.update(recipes).set(next).where(writable).returning();
     if (!row) throw missing();
     return c.json(await detail(row));
   });

@@ -260,6 +260,13 @@
       "when": 1797024271663,
       "tag": "0036_confused_zuras",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1797048201707,
+      "tag": "0037_recipe_manual_nutrition",
+      "breakpoints": true
     }
   ]
 }

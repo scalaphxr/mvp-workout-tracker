@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { createDb, eq, foods, users, type DbHandle } from '@mvp/db';
+import { createDb, eq, foods, recipes, users, type DbHandle } from '@mvp/db';
 import { recipePortion } from '@mvp/domain';
 import { DiaryResponseSchema, RecipeDetailSchema, RecipeListSchema, type RecipeDetail } from '@mvp/schemas';
 import { SignJWT } from 'jose';
@@ -78,6 +78,50 @@ it('logs grams and fractional servings of a private recipe and preserves both af
   expect(RecipeDetailSchema.parse(await (await request('recipes/' + recipe.id)).json()).ingredients[0]?.status).toBe('unresolved');
   expect((await request('recipes/' + recipe.id, 'DELETE')).status).toBe(200);
   expect(await readDay()).toEqual(original);
+});
+
+it('persists private manual whole-dish nutrition and scales it without guessing weight', async () => {
+  const manual = { kcal: 800, protein: 48, fat: 20, carbs: 112, sugar: 0, micronutrients: { iron_mg: 8 } };
+  const input = { name: 'Manual dish ' + owner, servings: 6, finished_weight: null, instructions: null,
+    manual_nutrition: manual };
+  const ingredients = [ingredient(null, 'Unresolved', 100)];
+  expect((await request('recipes', 'POST', { ...input, ingredients })).status).toBe(400);
+  expect((await request('recipes', 'POST', { ...input, manual_nutrition: null })).status).toBe(400);
+  expect((await app.request('/api/recipes', { method: 'POST', body: JSON.stringify(input) })).status).toBe(401);
+  const created = await request('recipes', 'POST', input);
+  expect(created.status).toBe(201);
+  const saved = RecipeDetailSchema.parse(await created.json());
+  const path = 'recipes/' + saved.id;
+  const [stored] = await database.db.select().from(recipes).where(eq(recipes.id, saved.id));
+  expect(stored).toMatchObject({ owner_id: owner, ingredients: [], manual_nutrition: manual });
+  const persisted = RecipeDetailSchema.parse(await (await request(path)).json());
+  expect(persisted).toMatchObject({ ingredients: [], nutrition: manual, unknown_macros: [], partial_macros: [] });
+  expect(recipePortion(persisted, 1, 'portion')?.kcal).toBe(133.333333);
+  expect(recipePortion(persisted, 1.5, 'portion')).toMatchObject({ kcal: 200, protein: 12, sugar: 0,
+    fiber: null, micronutrients: { iron_mg: 2 } });
+  expect(recipePortion(persisted, 100, 'g')).toBeNull();
+  const logged = await request('diary', 'POST', snapshot(persisted, 1.5, 'portion', 'lunch'));
+  expect(logged.status).toBe(201);
+  expect(await logged.json()).toMatchObject({ grams: 1.5, serving_unit: 'portion', kcal: 200,
+    food_id: null, micronutrients_snapshot: { iron_mg: 2 } });
+  const mine = new URLSearchParams({ q: input.name, scope: 'mine' });
+  expect(RecipeListSchema.parse(await (await request('recipes?' + mine)).json()).recipes).toMatchObject([{ id: saved.id }]);
+  expect((await app.request('/api/' + path)).status).toBe(404);
+  expect((await request(path, 'GET', undefined, stranger)).status).toBe(404);
+  expect((await request(path, 'PUT', input, stranger)).status).toBe(404);
+  expect((await request(path, 'DELETE', undefined, stranger)).status).toBe(404);
+  for (const [scope, account] of [['catalog', owner], ['mine', stranger]] as const) {
+    const query = new URLSearchParams({ q: input.name, scope });
+    expect(RecipeListSchema.parse(await (await request('recipes?' + query, 'GET', undefined, account)).json()).recipes).toEqual([]);
+  }
+  expect((await request(path, 'PUT', { ...input, manual_nutrition: undefined, ingredients })).status).toBe(404);
+  const updated = await request(path, 'PUT', { ...input, finished_weight: 400 });
+  expect(updated.status).toBe(200);
+  const weighed = RecipeDetailSchema.parse(await updated.json());
+  expect(recipePortion(weighed, 100, 'g')).toEqual(recipePortion(weighed, 1.5, 'portion'));
+  const converted = await request(path, 'PUT', { ...input, manual_nutrition: null, ingredients });
+  expect(converted.status).toBe(200);
+  expect(RecipeDetailSchema.parse(await converted.json()).manual_nutrition).toBeNull();
 });
 
 it('keeps unresolved ingredients, missing conversion and known zero distinct', async () => {

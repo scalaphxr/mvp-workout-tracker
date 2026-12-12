@@ -8,14 +8,18 @@ export const RecipeIngredientSchema = z.object({
   unit: DiaryUnitSchema,
   density: z.number().positive().max(20).nullable().default(null),
 });
-export const RecipeInputSchema = z.object({
+const recipeInputFields = z.object({
   name: z.string().trim().min(1).max(200),
   servings: gramsSchema,
   finished_weight: gramsSchema.nullable(),
   instructions: z.string().trim().max(8000).nullable(),
-  ingredients: z.array(RecipeIngredientSchema).min(1).max(100),
+  ingredients: z.array(RecipeIngredientSchema).max(100).default([]),
+  manual_nutrition: FoodAmountsSchema.nullable().optional(),
 });
-export const RecipeSummarySchema = RecipeInputSchema.pick({ name: true, servings: true, finished_weight: true }).extend({
+export const RecipeInputSchema = recipeInputFields.refine(({ ingredients, manual_nutrition }) => (ingredients.length > 0) !== (manual_nutrition != null), {
+  message: 'Provide either ingredients or manual whole-dish nutrition, not both',
+});
+export const RecipeSummarySchema = recipeInputFields.pick({ name: true, servings: true, finished_weight: true }).extend({
   id: z.uuid(),
   source: z.enum(['user', 'usda_fndds']),
   external_id: z.string().nullable(),
@@ -26,6 +30,7 @@ export const RecipeDetailSchema = RecipeSummarySchema.extend({
   ingredients: z.array(RecipeIngredientSchema.extend({
     status: z.enum(['matched', 'unresolved', 'conversion_missing']),
   })),
+  manual_nutrition: FoodAmountsSchema.nullable().optional(),
   nutrition: FoodAmountsSchema,
   unknown_macros: z.array(z.enum(foodMacroKeys)),
   partial_macros: z.array(z.enum(foodMacroKeys)),

@@ -145,6 +145,7 @@ export const recipes = pgTable('recipes', {
   finished_weight: amount('finished_weight'),
   instructions: text('instructions'),
   ingredients: jsonb('ingredients').$type<RecipeIngredient[]>().notNull(),
+  manual_nutrition: jsonb('manual_nutrition').$type<FoodAmounts>(),
   source: text('source', { enum: ['user', 'usda_fndds'] }).notNull(),
   external_id: text('external_id'),
 }, (t) => [
@@ -153,6 +154,8 @@ export const recipes = pgTable('recipes', {
   index('recipes_name_trgm_idx').using('gin', sql`replace(lower(${t.name}), 'ё', 'е') gin_trgm_ops`),
   check('recipes_source_check', sql`(${t.source} = 'user' and ${t.owner_id} is not null and ${t.external_id} is null)
     or (${t.source} = 'usda_fndds' and ${t.owner_id} is null and ${t.external_id} is not null)`),
+  check('recipes_nutrition_source_check', sql`${t.manual_nutrition} is null
+    or (${t.source} = 'user' and jsonb_typeof(${t.manual_nutrition}) = 'object' and ${t.ingredients} = '[]'::jsonb)`),
   check('recipes_servings_check', sql`${t.servings} > 0 and ${t.servings} <= 10000 and
     (${t.finished_weight} is null or (${t.finished_weight} > 0 and ${t.finished_weight} <= 10000))`),
 ]);
