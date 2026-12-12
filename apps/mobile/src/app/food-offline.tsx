@@ -33,6 +33,7 @@ import {
   type FoodProduct, macroKeys, matchFood, type Macro, type MealItem, type Nutrients,
   nutrientsFor, parseFoodQuery, searchFood, summarizeNutrition, validGrams,
 } from '@/lib/nutrition';
+import { offlineDiaryMicroRows, offlinePortionMicros } from '@/lib/offline-diary-micros';
 import { parseWeekDate } from '@/lib/week';
 import { usePreferences } from '@/lib/preferences';
 
@@ -50,9 +51,9 @@ function toMealItem(draft: DraftItem): MealItem | null {
     const position = capturedProduct({ date: '', meal: 'snack' }, '', draft.catalog, grams, draft.unit ?? 'g', draft.portionSize);
     if (!position || !('snapshot' in position)) return null;
     const { amounts, unknown_macros } = position.snapshot;
-    return { text: draft.text, grams, unit: draft.unit, nutrients: Object.fromEntries(
-      macroKeys.filter((key) => !unknown_macros?.includes(key)).map((key) => [key, amounts[key]]),
-    ) };
+    const macros = Object.fromEntries(macroKeys.filter((key) => !unknown_macros?.includes(key))
+      .map((key) => [key, amounts[key]]));
+    return { text: draft.text, grams, unit: draft.unit, nutrients: { ...macros, ...offlinePortionMicros(amounts) } };
   }
   if (draft.food) {
     if (!validGrams(grams)) return null;
@@ -465,7 +466,14 @@ function FoodDay({ date, account, fixedMeal, initialMeal, initialMode, initialNa
           ))}
           <Button compact title={t(showMicros ? 'food.hideMicros' : 'food.showMicros')}
             aria-expanded={showMicros} variant="secondary" onPress={() => setShowMicros((shown) => !shown)} />
-          {showMicros && <FoodTotals summary={summary} micros microsOnly />}
+          {showMicros && <View style={styles.stack}>
+            {offlineDiaryMicroRows(summary, locale, labels).map(({ key, name, value }) => (
+              <View key={key} style={styles.microRow}>
+                <ThemedText type="small">{name}</ThemedText>
+                <ThemedText type="small" themeColor="textSecondary">{value}</ThemedText>
+              </View>
+            ))}
+          </View>}
         </Panel>
       )}
     </Screen>
@@ -473,6 +481,7 @@ function FoodDay({ date, account, fixedMeal, initialMeal, initialMode, initialNa
 }
 
 const styles = StyleSheet.create({
+  microRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: Spacing.sm },
   entry: { gap: Spacing.xs },
   entryBody: { gap: Spacing.xs, paddingBottom: Spacing.sm, paddingLeft: Spacing.sm },
   stack: { gap: Spacing.sm },
