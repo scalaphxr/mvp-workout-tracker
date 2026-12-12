@@ -40,7 +40,7 @@ export function FoodIconButton({ icon, label, onPress, disabled }: Readonly<{
 
 function FoodIdentityLabel({ name, brand, heading = false }: ReturnType<typeof foodIdentity> & { heading?: boolean }) {
   return (
-    <View style={styles.identity}>
+    <View style={[styles.identity, !heading && styles.grow]}>
       {brand && <ThemedText type="small" themeColor="textSecondary">{brand}</ThemedText>}
       <ThemedText type={heading ? 'heading' : 'smallBold'} accessibilityRole={heading ? 'header' : undefined}>
         {name}
@@ -381,7 +381,7 @@ const styles = StyleSheet.create({
   searchRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
   results: { gap: Spacing.sm, minWidth: 0 },
   result: { ...ContentLayout.card, gap: Spacing.xs, minHeight: Layout.touchTarget },
-  identity: { flex: 1, minWidth: 0, gap: Spacing.xs },
+  identity: { gap: Spacing.xs },
   resultTitle: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
   numeric: { fontVariant: ['tabular-nums'], flexShrink: 1 },
   nutrientValue: { fontVariant: ['tabular-nums'], flex: 1, textAlign: 'right' },
