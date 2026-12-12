@@ -520,6 +520,23 @@
     "overBody": "Time for the next set.",
     "channel": "Rest timer"
   },
+  "workoutHistoryJournal": {
+    "workoutTitle": "Workout",
+    "workoutCount": "Workouts: {{total}}",
+    "activity": "Activity",
+    "exerciseCount": "Exercises: {{total}}",
+    "back": "Back",
+    "active": "Workout in progress",
+    "abandoned": "Workout not completed",
+    "loggedSets": "Logged sets",
+    "noLoggedSets": "No sets logged",
+    "set": "Set {{number}}",
+    "warmupSet": "Warm-up {{number}}",
+    "bodyweightReps": "Body weight × {{reps}}",
+    "loggedReps_one": "{{reps}} rep",
+    "loggedReps_other": "{{reps}} reps",
+    "noSetMeasurements": "No measurements recorded"
+  },
   "summary": {
     "title": "Workout finished",
     "volume": "Volume",

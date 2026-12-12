@@ -26,16 +26,17 @@ import {
 import { useLocale } from '@/hooks/use-locale';
 import { useTheme } from '@/hooks/use-theme';
 import { useCatalog } from '@/lib/catalog';
-import { formatCardio, formatDistance, formatDuration, formatNumber } from '@/lib/format';
+import { formatDistance, formatDuration, formatNumber } from '@/lib/format';
 import { itemDefaults } from '@/lib/item-defaults';
 import { mutate, useActiveProgram, useLocal } from '@/lib/local';
 import { syncNow } from '@/lib/sync';
 import { useUnits, useWeightFormat } from '@/lib/units';
 import { explainPlan } from '@/lib/workout';
+import { formatJournalDuration, formatLoggedSet, workoutDetailMode, workoutJournalTitle } from '@/lib/workout-journal';
 
 /** What a workout came to: volume, records, and the plan for next time with its reasons. */
 export default function WorkoutSummaryScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, justFinished } = useLocalSearchParams<{ id: string; justFinished?: string }>();
   const { t } = useTranslation();
   const locale = useLocale();
   const router = useRouter();
@@ -47,9 +48,9 @@ export default function WorkoutSummaryScreen() {
   const summary = useLocal((ctx) => sessionSummary(ctx, id), [id]);
   const programIdForSummary = summary?.session.program_id;
   const dayIdForSummary = summary?.session.program_day_id;
-  const title = useLocal((ctx) => {
+  const titles = useLocal((ctx) => {
     const tree = programIdForSummary ? getProgramTree(ctx, programIdForSummary) : null;
-    return tree?.days.find((day) => day.id === dayIdForSummary)?.title ?? tree?.program.title;
+    return { day: tree?.days.find((day) => day.id === dayIdForSummary)?.title ?? '', program: tree?.program.title ?? '' };
   }, [programIdForSummary, dayIdForSummary]);
   const [deloadAccepted, setDeloadAccepted] = useState(false);
   const [actionsOpen, setActionsOpen] = useState(false);
@@ -60,6 +61,16 @@ export default function WorkoutSummaryScreen() {
   }
   const { session } = summary;
   const { program_id: programId } = session;
+  const finished = session.status === 'finished';
+  const mode = workoutDetailMode(session.status, justFinished);
+  const { title, program } = workoutJournalTitle(titles.day, titles.program,
+    t(programId ? 'workoutHistoryJournal.workoutTitle' : 'workout.freeTitle'));
+  const date = new Intl.DateTimeFormat(locale, { dateStyle: 'full', timeStyle: 'short' }).format(new Date(session.started_at));
+  const leave = () => {
+    if (mode === 'celebration') router.dismissTo('/');
+    else if (router.canGoBack()) router.back();
+    else router.replace('/');
+  };
   const canSaveProgram = summary.exercises.some(({ exercise, sets }) => exerciseById.has(exercise.exercise_id) && sets.length > 0);
   const name = (exerciseId: string) =>
     exerciseById.get(exerciseId)?.translations[locale].name ?? t('program.unknownExercise');
@@ -90,6 +101,7 @@ export default function WorkoutSummaryScreen() {
           }),
     ),
   ]);
+  const logged = summary.exercises.filter(({ sets }) => sets.length > 0);
   const planned = summary.exercises.filter((entry) => entry.plan !== null);
   const muscles = setsByMuscleGroup(
     summary.exercises.flatMap(({ exercise, sets }) => {
@@ -98,12 +110,6 @@ export default function WorkoutSummaryScreen() {
       return known ? [{ exercise: known, sets: work }] : [];
     }),
   );
-  // Cardio has no plan for next time: what was done is what there is to show.
-  const cardio = summary.exercises.filter(
-    ({ exercise, sets }) =>
-      sets.length > 0 && exerciseById.get(exercise.exercise_id)?.tracking === 'distance_time',
-  );
-
   const footer = (
     <View
       pointerEvents="box-none"
@@ -148,29 +154,14 @@ export default function WorkoutSummaryScreen() {
           </ScrollView>
         )}
         <View pointerEvents="box-none" style={styles.controls}>
-          <Button
-            compact
-            title={t('summary.actions')}
-            aria-expanded={actionsOpen}
-            onPress={() => setActionsOpen((open) => !open)}
-          />
-          <View style={styles.mainAction}>
-            <Button compact title={t('stitch.done')} onPress={() => router.dismissTo('/')} />
+          <View style={styles.footerAction}>
+            <Button variant="secondary" title={t('summary.actions')} aria-expanded={actionsOpen}
+              onPress={() => setActionsOpen((open) => !open)} />
+          </View>
+          <View style={styles.footerAction}>
+            <Button title={t(mode === 'celebration' ? 'stitch.done' : 'workoutHistoryJournal.back')} onPress={leave} />
           </View>
         </View>
-        {session.status === 'finished' && (
-          <View style={[styles.wellbeing, { backgroundColor: theme.backgroundElement }]}>
-            <View style={styles.wellbeingTitle}>
-              <ThemedText type="small" style={styles.wellbeingLabel}>{t('stitch.wellbeing')}</ThemedText>
-              <ThemedText type="smallBold" themeColor="accent">{session.wellbeing ?? '—'}</ThemedText>
-            </View>
-            <Slider accessibilityLabel={t('stitch.wellbeing')} minimumValue={1} maximumValue={5} step={1}
-              value={session.wellbeing ?? 3} minimumTrackTintColor={theme.accent}
-              maximumTrackTintColor={theme.backgroundSelected} thumbTintColor={theme.accent}
-              onSlidingComplete={(wellbeing) => change((ctx) => updateWorkoutDetails(ctx, session.id, { wellbeing }))}
-              style={styles.slider} />
-          </View>
-        )}
       </View>
     </View>
   );
@@ -178,24 +169,63 @@ export default function WorkoutSummaryScreen() {
   return (
     <Screen footer={footer}>
       <Panel>
-        <CardLabel icon="checkmark-circle-outline" title={t('stitch.sessionCompleted')} color={theme.accent} />
-        <ThemedText type="largeTitle" accessibilityRole="header">{t('stitch.wellDone')}</ThemedText>
-        <ThemedText themeColor="textSecondary">{title ?? t('workout.freeTitle')}</ThemedText>
-      </Panel>
-      {!!session.notes && <Panel title={t('stitch.workoutNote')}><ThemedText>{session.notes}</ThemedText></Panel>}
-
-      <View style={styles.totals}>
-        {/* A workout of cardio alone has no volume to speak of. */}
-        {summary.volumeKg > 0 && (
-          <Total label={t('summary.volume')} value={kg(Math.round(summary.volumeKg))} />
+        <ThemedText type="largeTitle" accessibilityRole="header">{title}</ThemedText>
+        <ThemedText type="small" themeColor="textSecondary">{date}</ThemedText>
+        {!!program && <ThemedText themeColor="textSecondary">{program}</ThemedText>}
+        {mode !== 'recorded' && (
+          <CardLabel icon={mode === 'celebration' ? 'checkmark-circle-outline' : 'time-outline'}
+            title={t(mode === 'celebration' ? 'stitch.sessionCompleted' : `workoutHistoryJournal.${mode}`)}
+            color={mode === 'celebration' ? theme.accent : theme.textSecondary} />
         )}
-        <Total label={t('summary.duration')} value={formatDuration(t, summary.durationSec)} />
-        <Total
-          label={t('summary.kcal')}
-          value={summary.kcal !== null ? t('summary.kcalValue', { kcal: formatNumber(summary.kcal, locale) }) : '—'}
-          note={summary.kcal === null ? t('summary.kcalNoWeight') : undefined}
-        />
-      </View>
+        <View style={[styles.totals, { borderColor: theme.separator }]}>
+          <Total label={t('summary.duration')} value={session.finished_at ? formatJournalDuration(t, summary.durationSec) : '—'} />
+          <Total label={t('tabs.exercises')} value={formatNumber(summary.exerciseCount, locale)} />
+          {summary.volumeKg > 0 && <Total label={t('summary.volume')} value={kg(summary.volumeKg)} />}
+          {finished && <Total label={t('summary.kcal')}
+            value={summary.kcal !== null ? t('summary.kcalValue', { kcal: formatNumber(summary.kcal, locale) }) : '—'} />}
+        </View>
+        {finished && summary.kcal === null && (
+          <ThemedText type="small" themeColor="textSecondary">{t('summary.kcalNoWeight')}</ThemedText>
+        )}
+      </Panel>
+
+      <Group title={t('workoutHistoryJournal.loggedSets')}>
+        {logged.length === 0 && <Panel><ThemedText themeColor="textSecondary">{t('workoutHistoryJournal.noLoggedSets')}</ThemedText></Panel>}
+        {logged.map(({ exercise, sets }) => (
+          <Card key={exercise.id}>
+            <LinkRow icon="barbell-outline" title={name(exercise.exercise_id)}
+              subtitle={t('summary.sets', { count: sets.length })}
+              onPress={() => router.push({ pathname: '/exercise/[id]', params: { id: exercise.exercise_id } })} />
+            {sets.map((set) => (
+              <View key={set.id} style={[styles.loggedSet, { borderColor: theme.separator }]}>
+                <ThemedText type="small" themeColor={set.is_warmup ? 'accent' : 'textSecondary'} style={styles.setLabel}>
+                  {t(set.is_warmup ? 'workoutHistoryJournal.warmupSet' : 'workoutHistoryJournal.set', {
+                    number: formatNumber(set.set_number, locale),
+                  })}
+                </ThemedText>
+                <ThemedText style={styles.setValue}>
+                  {formatLoggedSet(t, locale, kg, set, exerciseById.get(exercise.exercise_id)?.tracking)}
+                </ThemedText>
+              </View>
+            ))}
+          </Card>
+        ))}
+      </Group>
+
+      {!!session.notes && <Panel title={t('stitch.workoutNote')}><ThemedText>{session.notes}</ThemedText></Panel>}
+      {finished && (
+        <View style={[styles.wellbeing, { backgroundColor: theme.backgroundElement }]}>
+          <View style={styles.wellbeingTitle}>
+            <ThemedText type="small" style={styles.wellbeingLabel}>{t('stitch.wellbeing')}</ThemedText>
+            <ThemedText type="smallBold" themeColor="accent">{session.wellbeing ?? '—'}</ThemedText>
+          </View>
+          <Slider accessibilityLabel={t('stitch.wellbeing')} minimumValue={1} maximumValue={5} step={1}
+            value={session.wellbeing ?? 3} minimumTrackTintColor={theme.accent}
+            maximumTrackTintColor={theme.backgroundSelected} thumbTintColor={theme.accent}
+            onSlidingComplete={(wellbeing) => change((ctx) => updateWorkoutDetails(ctx, session.id, { wellbeing }))}
+            style={styles.slider} />
+        </View>
+      )}
 
       {muscles.length > 0 && (
         <Group title={t('summary.muscles')}>
@@ -230,7 +260,7 @@ export default function WorkoutSummaryScreen() {
         </Group>
       )}
 
-      {records.length > 0 && (
+      {finished && records.length > 0 && (
         <View style={[styles.records, { backgroundColor: theme.highlightSoft }]}>
           <View style={styles.recordsHeader}>
             <Image source={Pictures.trophy} style={styles.trophy} accessibilityIgnoresInvertColors />
@@ -250,30 +280,7 @@ export default function WorkoutSummaryScreen() {
         </View>
       )}
 
-      {summary.exercises.some(({ sets }) => sets.length > 0) && (
-        <Panel title={t('tabs.exercises')}>
-          {summary.exercises.filter(({ sets }) => sets.length > 0).map(({ exercise, sets }) => (
-            <LinkRow key={exercise.id} icon="barbell-outline" title={name(exercise.exercise_id)}
-              subtitle={t('summary.sets', { count: sets.length })}
-              onPress={() => router.push({ pathname: '/exercise/[id]', params: { id: exercise.exercise_id } })} />
-          ))}
-        </Panel>
-      )}
-
-      {cardio.length > 0 && (
-        <Group title={t('summary.cardio')}>
-          {cardio.map(({ exercise, sets }) => (
-            <ThemedView key={exercise.id} type="backgroundElement" style={styles.card}>
-              <ThemedText type="smallBold">{name(exercise.exercise_id)}</ThemedText>
-              {sets.map((set) => (
-                <ThemedText key={set.id}>{formatCardio(t, locale, set)}</ThemedText>
-              ))}
-            </ThemedView>
-          ))}
-        </Group>
-      )}
-
-      {planned.length > 0 && (
+      {finished && planned.length > 0 && (
         <Group title={t('summary.next')}>
           {planned.map(({ exercise, plan }) => {
             if (!plan) return null;
@@ -322,7 +329,7 @@ export default function WorkoutSummaryScreen() {
         </Group>
       )}
 
-      {summary.offerDeload && programId !== null && hasFeature(null, 'deload') && (
+      {finished && summary.offerDeload && programId !== null && hasFeature(null, 'deload') && (
         <Group title={t('summary.deloadTitle')}>
           <ThemedText>{t('summary.deloadText')}</ThemedText>
           <Button
@@ -426,22 +433,16 @@ function SaveAsProgram({ sessionId, startedAt, onOpen }: { sessionId: string; st
   );
 }
 
-/** One of the totals; the `large` one, the volume, takes a row of its own. */
-function Total({ label, value, note }: { label: string; value: string; note?: string }) {
+function Total({ label, value }: { label: string; value: string }) {
   return (
-    <ThemedView type="backgroundElement" style={styles.total}>
+    <View style={styles.total}>
       <ThemedText type="small" themeColor="textSecondary">
         {label}
       </ThemedText>
       <ThemedText type="metric" themeColor="highlight" style={styles.totalValue}>
         {value}
       </ThemedText>
-      {note && (
-        <ThemedText type="small" themeColor="textSecondary">
-          {note}
-        </ThemedText>
-      )}
-    </ThemedView>
+    </View>
   );
 }
 
@@ -456,8 +457,8 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
   },
   actions: { flexGrow: 0, flexShrink: 1 },
-  controls: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
-  mainAction: { flex: 1 },
+  controls: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: Spacing.sm },
+  footerAction: { flexBasis: 132, flexGrow: 1, flexShrink: 1 },
   wellbeing: ContentLayout.card,
   wellbeingTitle: { flexDirection: 'row', justifyContent: 'space-between', gap: Spacing.sm },
   wellbeingLabel: { flex: 1 },
@@ -467,17 +468,21 @@ const styles = StyleSheet.create({
   totals: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: Spacing.sm,
+    gap: Spacing.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: Spacing.sm,
   },
-  total: {
-    flexGrow: 1,
-    flexBasis: 86,
-    padding: Spacing.sm,
-    borderRadius: Radius.control,
-  },
+  total: { flexGrow: 1, flexBasis: 100 },
   totalValue: {
     ...Typography.heading,
   },
+  loggedSet: {
+    flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline',
+    columnGap: Spacing.md, rowGap: Spacing.xs, paddingVertical: Spacing.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  setLabel: { flexBasis: 88, flexGrow: 1 },
+  setValue: { flexBasis: 140, flexGrow: 2, fontWeight: '600', fontVariant: ['tabular-nums'] },
   records: {
     gap: Spacing.sm,
     ...ContentLayout.card,

@@ -222,7 +222,7 @@ function Workout() {
       }),
     );
     void syncNow();
-    router.replace({ pathname: '/workout/summary/[id]', params: { id: view.session.id } });
+    router.replace({ pathname: '/workout/summary/[id]', params: { id: view.session.id, justFinished: '1' } });
   };
 
   const abandon = () => {

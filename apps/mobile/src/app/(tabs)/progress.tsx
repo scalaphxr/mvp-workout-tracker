@@ -16,7 +16,7 @@ import { ScrollEdge } from '@/components/scroll-edge';
 import { SwipePage, SwipeViewport, useSwipePager } from '@/components/swipe-pager';
 import { ThemedText } from '@/components/themed-text';
 import { WeightCard } from '@/components/weight-card';
-import { Card, IconPlate, LinkRow, PictureNote, ScreenScroll, Section } from '@/components/ui';
+import { Card, IconPlate, LinkRow, PictureNote, ScreenScroll } from '@/components/ui';
 import { Pictures } from '@/constants/pictures';
 import { Layout, Radius, Spacing, Typography } from '@/constants/theme';
 import { listActivities } from '@/data/activities';
@@ -38,7 +38,7 @@ import { useWorkoutMountLimit } from '@/hooks/use-workout-mount-limit';
 import { useCatalog } from '@/lib/catalog';
 import { useLocal } from '@/lib/local';
 import { toUnits, useUnits, useWeightFormat } from '@/lib/units';
-import { activityName, formatActivity, formatDistance, formatDuration, formatNumber } from '@/lib/format';
+import { formatDistance, formatDuration, formatNumber } from '@/lib/format';
 
 const TABS = ['weight', 'exercises', 'history'] as const;
 type ProgressTab = (typeof TABS)[number];
@@ -299,12 +299,13 @@ function ExerciseChart({ active, exerciseId, tracking }: { active: boolean; exer
 }
 
 function WorkoutHistoryPreview({ onOpenHistory }: { onOpenHistory: () => void }) {
-  const { workouts, total } = useLocal((ctx) => ({
+  const { workouts, activities, total } = useLocal((ctx) => ({
     workouts: listWorkoutTotals(ctx, 3),
+    activities: listActivities(ctx, 3),
     total: finishedWorkoutCount(ctx),
   }));
-  return workouts.length > 0
-    ? <ProgressWorkoutHistory workouts={workouts} total={total} onOpenHistory={onOpenHistory} />
+  return workouts.length + activities.length > 0
+    ? <ProgressWorkoutHistory workouts={workouts} activities={activities} limit={3} preview={{ total, onOpenHistory }} />
     : null;
 }
 
@@ -331,58 +332,14 @@ function ProgressLinks() {
 /** Workouts and free activities together, newest first. */
 function History() {
   const { t } = useTranslation();
-  const locale = useLocale();
-  const router = useRouter();
   const workouts = useLocal(listWorkoutTotals);
-  const weight = useWeightFormat();
   const activities = useLocal(listActivities);
-  const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'medium' });
-  const date = (iso: string) => dateFormat.format(new Date(iso));
+  const count = workouts.length + activities.length;
+  const visible = useWorkoutMountLimit(count, 7);
 
-  const entries = [
-    ...workouts.map((workout) => ({
-      key: workout.session.id,
-      at: workout.session.started_at,
-      title: `${t('progress.workout', { number: workout.number })}, ${workout.dayTitle || t('workout.freeTitle')}`,
-      // The date, then what the workout took and gave: time, calories, weight lifted.
-      subtitle: [
-        date(workout.session.started_at),
-        formatDuration(t, Math.max(60, Math.round(workout.durationSec / 60) * 60)),
-        workout.kcal !== null ? t('summary.kcalValue', { kcal: formatNumber(workout.kcal, locale) }) : null,
-        workout.volumeKg > 0 ? weight(Math.round(workout.volumeKg)) : null,
-      ]
-        .filter(Boolean)
-        .join(' · '),
-      open: () =>
-        router.push({
-          pathname: '/workout/summary/[id]',
-          params: { id: workout.session.id },
-        }),
-    })),
-    ...activities.map((activity) => ({
-      key: activity.id,
-      at: activity.started_at,
-      title: activityName(t, activity.activity_type),
-      subtitle: `${date(activity.started_at)}, ${formatActivity(t, locale, activity).split(': ').slice(1).join(': ')}`,
-      open: () => router.push({ pathname: '/activity', params: { id: activity.id } }),
-    })),
-  ].sort((a, b) => b.at.localeCompare(a.at));
-  const visible = useWorkoutMountLimit(entries.length, 7);
-
-  if (entries.length === 0) {
-    return <PictureNote picture={Pictures.calendar} text={t('progress.noHistory')} />;
-  }
-  return (
-    <>
-      <Section title={t('progress.history')}>
-        <Card>
-          {entries.slice(0, visible).map((entry) => (
-            <LinkRow key={entry.key} icon="calendar-outline" title={entry.title} subtitle={entry.subtitle} onPress={entry.open} />
-          ))}
-        </Card>
-      </Section>
-    </>
-  );
+  return count > 0
+    ? <ProgressWorkoutHistory workouts={workouts} activities={activities} limit={visible} />
+    : <PictureNote picture={Pictures.calendar} text={t('progress.noHistory')} />;
 }
 
 const styles = StyleSheet.create({

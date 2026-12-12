@@ -524,6 +524,25 @@
     "overBody": "Пора делать следующий подход.",
     "channel": "Таймер отдыха"
   },
+  "workoutHistoryJournal": {
+    "workoutTitle": "Тренировка",
+    "workoutCount": "Тренировок: {{total}}",
+    "activity": "Активность",
+    "exerciseCount": "Упражнения: {{total}}",
+    "back": "Назад",
+    "active": "Тренировка в процессе",
+    "abandoned": "Тренировка не завершена",
+    "loggedSets": "Подходы",
+    "noLoggedSets": "Нет записанных подходов",
+    "set": "Подход {{number}}",
+    "warmupSet": "Разминка {{number}}",
+    "bodyweightReps": "Свой вес × {{reps}}",
+    "loggedReps_one": "{{reps}} повторение",
+    "loggedReps_few": "{{reps}} повторения",
+    "loggedReps_many": "{{reps}} повторений",
+    "loggedReps_other": "{{reps}} повторения",
+    "noSetMeasurements": "Нет записанных значений"
+  },
   "summary": {
     "title": "Итоги тренировки",
     "volume": "Объём",
