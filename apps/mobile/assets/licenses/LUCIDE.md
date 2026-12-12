@@ -11,4 +11,6 @@ Each atlas key identifies `package/icons/<key>.svg` in the archive. The atlas st
 
 Use `import { AppIcon, type AppIconName } from '@/components/app-icon'`. Replace the component and narrow any Ionicons-derived name prop to `AppIconName`. Literal names, RTL pairs, and the checked/unchecked choices used by the app are supported; this is not the full Ionicons namespace. Type dynamic lookup tables with `satisfies` or `as const`; don’t cast unchecked strings from storage or the network. A glyph without a declared name must be added explicitly, not hidden behind a fallback. SVG `style` is for layout/opacity; use `size` and `color` rather than text `fontSize`/`color` styles. The icon is decorative unless supplied an `accessibilityLabel` (label the enclosing interactive element instead for ordinary icon buttons).
 
+Mobile ESLint rejects direct imports and re-exports from `@expo/vector-icons` and its subpaths in `apps/mobile/src`, including string-literal `require()` and dynamic `import()` calls. Run `pnpm --filter @mvp/mobile lint` to check the mobile app.
+
 Adding a glyph: use the pinned archive, copy the corresponding official SVG into the atlas, and update the compatibility tests if introducing an alias. Icons are distinct from product/fitness illustration assets, muscle maps, data charts, and scannable QR codes.
