@@ -55,6 +55,7 @@ import {
 import { listWeights, localDate, weightAmong, weightOn } from './body';
 import { type DataContext, fresh } from './context';
 import { addItem, createProgram, getProgramTree, replaceExercise } from './programs';
+import { captureWorkoutRoster, discardWorkoutRoster, persistWorkoutOutcomes, recordWorkoutSplit } from './workout-outcomes';
 
 // --- Where the user is in a program ---
 
@@ -167,7 +168,7 @@ export function startSession(
   ctx: DataContext,
   programId: string,
   dayId: string,
-  options?: { historical?: boolean },
+  options?: { historical?: boolean; capturePositionOutcomes?: boolean },
 ): SessionRow {
   const running = options?.historical ? null : activeSession(ctx);
   if (running) return running;
@@ -200,17 +201,20 @@ export function startSession(
       )
       .get();
     const items = [...itemsOfDay(inTx, dayId), ...(block ? itemsOfDay(inTx, block.id) : [])];
+    const rows = items.map((item, position) => ({
+      ...fresh(ctx),
+      session_id: session.id,
+      position,
+      program_item_id: item.id,
+      exercise_id: item.exercise_id,
+      substituted_from_id: null,
+    }));
     // Keep multi-row writes below SQLite's parameter limit, even for an imported program.
-    for (let offset = 0; offset < items.length; offset += 100) {
-      tx.insert(session_exercises).values(items.slice(offset, offset + 100).map((item, index) => ({
-          ...fresh(ctx),
-          session_id: session.id,
-          position: offset + index,
-          program_item_id: item.id,
-          exercise_id: item.exercise_id,
-          substituted_from_id: null,
-      }))).run();
+    for (let offset = 0; offset < rows.length; offset += 100) {
+      tx.insert(session_exercises).values(rows.slice(offset, offset + 100)).run();
     }
+    // Keep production callers off until sync and account wipe explicitly cover outcome rows.
+    if (options?.capturePositionOutcomes && !options.historical) captureWorkoutRoster(inTx, session.id, rows);
     return session;
   });
 }
@@ -383,6 +387,7 @@ export function replaceWorkoutExercise(
       planned_sets: Math.max(1, plannedSets - sets.length),
     });
     tx.insert(session_exercises).values(replacement).run();
+    recordWorkoutSplit(inTx, row.session_id, row.id, replacement.id);
     return replacement.id;
   });
 }
@@ -762,6 +767,7 @@ export function finishSession(
       .where(eq(sessions.id, sessionId))
       .run();
 
+    if (session.program_id !== null) persistWorkoutOutcomes(inTx, session.id);
     if (options.updateProgram === false) return;
 
     for (const { exercise, item, plan, sets } of view.exercises) {
@@ -821,11 +827,13 @@ function savePlan(
 
 /** Stops a workout without finishing it: its sets stay in history, plans do not change. */
 export function abandonSession(ctx: DataContext, sessionId: string): void {
-  ctx.db
-    .update(sessions)
-    .set({ status: 'abandoned', finished_at: ctx.now(), updated_at: ctx.now() })
-    .where(and(eq(sessions.id, sessionId), eq(sessions.status, 'active')))
-    .run();
+  ctx.db.transaction((tx) => {
+    tx.update(sessions)
+      .set({ status: 'abandoned', finished_at: ctx.now(), updated_at: ctx.now() })
+      .where(and(eq(sessions.id, sessionId), eq(sessions.status, 'active')))
+      .run();
+    discardWorkoutRoster({ ...ctx, db: tx }, sessionId);
+  });
 }
 
 /** The user's answer to an offer to take 10% off: the weight drops only on "yes". */
