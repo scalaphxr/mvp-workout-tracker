@@ -1,4 +1,4 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
+import { AppIcon as Ionicons } from '@/components/app-icon';
 import { parseNumber } from '@mvp/domain';
 import type { Exercise, SetLogRow } from '@mvp/schemas';
 import { useRouter } from 'expo-router';
@@ -6,7 +6,6 @@ import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { AppIcon } from '@/components/app-icon';
 import { CardioSet } from '@/components/cardio-set';
 import { ThemedText } from '@/components/themed-text';
 import { TextField } from '@/components/ui';
@@ -383,7 +382,7 @@ function SetRow({
             },
             pressed && styles.pressed,
           ]}>
-          {marked && <AppIcon name="check" size={20} color={theme.onAccent} strokeWidth={3} />}
+          {marked && <Ionicons name="check" size={20} color={theme.onAccent} strokeWidth={3} />}
         </Pressable>
       </View>
     </View>

@@ -24,8 +24,7 @@ import { GraffitiIcon } from './graffiti-icon';
 import { ScreenGlow } from './gradients';
 import { ScreenHeader } from './screen-header';
 import { ThemedText } from './themed-text';
-import { IconPlate } from './ui';
-import { CardLabel } from './ui';
+import { CardLabel, IconPlate } from './ui';
 
 const rowLineHeight = Typography.small.lineHeight;
 const nameLines = 2;

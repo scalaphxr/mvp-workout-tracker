@@ -1,12 +1,11 @@
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import Ionicons from '@expo/vector-icons/Ionicons';
+import { AppIcon as Ionicons } from '@/components/app-icon';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/button';
 import { ThemedText } from '@/components/themed-text';
 import { Card, CardLabel, LinkRow, PictureNote, ProgressTrack, Screen, Section, Tile, TileGrid } from '@/components/ui';
-import { Pictures } from '@/constants/pictures';
 import { ContentLayout, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { createProgram, listProgramCards } from '@/data/programs';
@@ -60,7 +59,7 @@ export default function ProgramsScreen() {
         </View>
       </View>
       {programs.length === 0 && (
-        <PictureNote picture={Pictures.calendar} title={t('programs.emptyTitle')} text={t('programs.emptyText')} />
+        <PictureNote icon="calendar-outline" title={t('programs.emptyTitle')} text={t('programs.emptyText')} />
       )}
 
       {/* The program trained by, large: the one the Today tab takes its next workout from. */}
@@ -115,14 +114,12 @@ export default function ProgramsScreen() {
           <Tile
             icon="sparkles"
             color={theme.accent}
-            picture={Pictures.clipboard}
             title={t('questionnaire.open')}
             onPress={() => router.push('/questionnaire')}
           />
           <Tile
             icon="body"
             color={theme.accent}
-            picture={Pictures.arm}
             title={t('focus.open')}
             onPress={() => router.push('/focus')}
           />
