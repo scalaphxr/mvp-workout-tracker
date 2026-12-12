@@ -6,6 +6,7 @@ import { expect, it } from 'vitest';
 import type { DataContext } from './context';
 import { addItem, createProgram, getProgramTree } from './programs';
 import { finishSession, getSession, logSet, removeWorkoutExercise, replaceWorkoutExercise, startSession } from './sessions';
+import { getSyncState, markPushed, pendingChanges, runSync, setSyncState, wipeLocalData } from './sync';
 
 async function setup() {
   let tick = Date.UTC(2026, 0, 1);
@@ -60,6 +61,56 @@ it('persists explicit outcomes at finish, preserving split sets and progression 
   expect(ctx.db.select().from(progression_state).all()).toEqual([]);
   finish();
   expect(ctx.db.select().from(session_position_outcomes).all()).toEqual(snapshots);
+
+  const { sent } = pendingChanges(ctx);
+  expect(sent.findIndex((entry) => entry.table === 'sessions')).toBeLessThan(
+    sent.findIndex((entry) => entry.table === 'session_position_outcomes'),
+  );
+  const id = snapshots[0]!.id;
+  markPushed(ctx, sent, { accepted: sent.filter((entry) => entry.id !== id).map((entry) => entry.id),
+    rejected: [{ id, code: 'unknown_table' }], cursor: '0' });
+  expect(pendingChanges(ctx).sent.map((entry) => entry.id)).toEqual([id]);
+});
+
+it('separates capable and legacy cursors, does not requeue pulls, and explicitly wipes outcomes', async () => {
+  const { ctx } = await setup();
+  ctx.db.run(sql`pragma foreign_keys = on`);
+  setSyncState(ctx, 'pull_cursor', '42');
+  const sessionId = ctx.newId();
+  const itemId = ctx.newId();
+  const stamp = ctx.now();
+  const stamps = { created_at: stamp, updated_at: stamp, deleted_at: null };
+  const outcome = {
+    ...stamps, id: ctx.newId(), session_id: sessionId, program_item_id: itemId,
+    outcome: 'skipped', replacement_exercise_id: null,
+  };
+  const push = async () => ({ accepted: pendingChanges(ctx).sent.map(({ id }) => id), rejected: [], cursor: '0' });
+  await runSync(ctx, {
+    push,
+    pull: async (cursor, outcomeCursor) => {
+      expect([cursor, outcomeCursor]).toEqual(['42', null]);
+      return { changes: [], cursor: '43', has_more: false };
+    },
+  });
+  await runSync(ctx, {
+    push,
+    pull: async (cursor, outcomeCursor) => {
+      expect([cursor, outcomeCursor]).toEqual(['43', null]);
+      return { session_position_outcomes: '1', cursor: '4', has_more: false, changes: [
+        { table: 'sessions', row: { ...stamps, id: sessionId, status: 'finished', started_at: stamp, finished_at: stamp,
+          program_id: ctx.newId(), program_day_id: ctx.newId(), cycle_number: 1, notes: '', wellbeing: null } },
+        { table: 'session_position_outcomes', row: outcome },
+      ] };
+    },
+  });
+  expect(getSyncState(ctx, 'pull_cursor')).toBe('43');
+  expect(getSyncState(ctx, 'pull_cursor_with_position_outcomes')).toBe('4');
+  expect(ctx.db.select().from(session_position_outcomes).all()).toEqual([outcome]);
+  expect(pendingChanges(ctx).sent).toEqual([]);
+  ctx.db.run(sql`pragma foreign_keys = off`);
+  wipeLocalData(ctx);
+  expect(ctx.db.select().from(session_position_outcomes).all()).toEqual([]);
+  expect(getSyncState(ctx, 'pull_cursor_with_position_outcomes')).toBeNull();
 });
 
 it('does not infer outcomes for workouts without a captured roster', async () => {

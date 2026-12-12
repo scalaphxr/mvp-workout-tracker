@@ -130,6 +130,17 @@ export const CustomExerciseRowSchema = z.object({
 });
 export type CustomExerciseRow = z.infer<typeof CustomExerciseRowSchema>;
 
+export const SessionPositionOutcomeRowSchema = z.object({
+  ...syncFields,
+  session_id: z.uuid(),
+  program_item_id: z.uuid(),
+  outcome: z.enum(['performed', 'removed', 'skipped', 'unknown', 'replaced']),
+  replacement_exercise_id: z.uuid().nullable(),
+}).refine((row) => (row.outcome === 'replaced') === (row.replacement_exercise_id !== null), {
+  path: ['replacement_exercise_id'],
+});
+export type SessionPositionOutcomeRow = z.infer<typeof SessionPositionOutcomeRowSchema>;
+
 /** Tables the server accepts through sync, parents before children. */
 export const SYNC_TABLES = [
   'custom_exercises',
@@ -143,6 +154,7 @@ export const SYNC_TABLES = [
   'sessions',
   'session_exercises',
   'set_logs',
+  'session_position_outcomes',
   'body_logs',
   'interval_presets',
   'activity_logs',
@@ -161,6 +173,7 @@ export interface SyncRows {
   sessions: SessionRow;
   session_exercises: SessionExerciseRow;
   set_logs: SetLogRow;
+  session_position_outcomes: SessionPositionOutcomeRow;
   body_logs: BodyLogRow;
   interval_presets: IntervalPresetRow;
   activity_logs: ActivityLogRow;
@@ -178,6 +191,7 @@ export const SYNC_ROW_SCHEMAS = {
   sessions: SessionRowSchema,
   session_exercises: SessionExerciseRowSchema,
   set_logs: SetLogRowSchema,
+  session_position_outcomes: SessionPositionOutcomeRowSchema,
   body_logs: BodyLogRowSchema,
   interval_presets: IntervalPresetRowSchema,
   activity_logs: ActivityLogRowSchema,
@@ -205,6 +219,7 @@ export type SyncChange = z.infer<typeof SyncChangeSchema>;
 // POST /v1/sync/push
 export const SyncPushRequestSchema = z.object({
   device_id: z.uuid(),
+  session_position_outcomes: z.literal('1').optional(),
   changes: z.array(SyncChangeSchema).max(1000),
 });
 export type SyncPushRequest = z.infer<typeof SyncPushRequestSchema>;
@@ -230,15 +245,19 @@ export const SyncPullQuerySchema = z.object({
   /** The cursor of the previous pull; absent on the first one. */
   cursor: z.string().regex(/^\d+$/).optional(),
   custom_exercises: z.literal('1').optional(),
+  session_position_outcomes: z.literal('1').optional(),
+  /** Separate stream: a legacy cursor may have skipped outcome rows. */
+  outcome_cursor: z.string().regex(/^\d+$/).optional(),
 });
 
 export const SyncPullResponseSchema = z.object({
-  /** Rows that changed on the server since the cursor, oldest change first. */
+  /** Changes since the cursor, oldest first; capable pulls may include a parent before its child. */
   changes: z.array(
     z.object({ table: z.enum(SYNC_TABLES), row: z.looseObject({ id: z.uuid() }) }),
   ),
   cursor: z.string(),
   has_more: z.boolean(),
+  session_position_outcomes: z.literal('1').optional(),
 });
 export type SyncPullResponse = z.infer<typeof SyncPullResponseSchema>;
 

@@ -87,7 +87,7 @@ async function sync(): Promise<void> {
   try {
     const { pulled } = await runSync(ctx, {
       push: (changes) => api.syncPush(deviceId(), changes),
-      pull: (cursor) => api.syncPull(cursor),
+      pull: (cursor, outcomeCursor) => api.syncPull(cursor, outcomeCursor),
     });
     if (account) setSyncState(ctx, ACCOUNT_KEY, account);
     const syncedAt = ctx.now();

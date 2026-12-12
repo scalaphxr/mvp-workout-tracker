@@ -186,12 +186,12 @@ export const api = {
   syncPush: (deviceId: string, changes: SyncChange[]) =>
     authedRequest('/v1/sync/push', {
       method: 'POST',
-      body: { device_id: deviceId, changes },
+      body: { device_id: deviceId, session_position_outcomes: '1', changes },
       schema: SyncPushResponseSchema,
     }),
 
-  syncPull: (cursor: string | null) =>
-    authedRequest(`/v1/sync/pull?custom_exercises=1${cursor ? `&cursor=${cursor}` : ''}`, {
+  syncPull: (cursor: string | null, outcomeCursor: string | null) =>
+    authedRequest(`/v1/sync/pull?custom_exercises=1&session_position_outcomes=1${cursor ? `&cursor=${cursor}` : ''}${outcomeCursor ? `&outcome_cursor=${outcomeCursor}` : ''}`, {
       schema: SyncPullResponseSchema,
     }),
 

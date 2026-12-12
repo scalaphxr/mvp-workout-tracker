@@ -147,14 +147,18 @@ export function createApp(deps: AppDeps) {
 
   app.post('/v1/sync/push', async (c) => {
     const body = await parseBody(c, SyncPushRequestSchema);
-    return c.json<SyncPushResponse>(await pushChanges(deps, c.get('userId'), body.changes));
+    return c.json<SyncPushResponse>(await pushChanges(
+      deps, c.get('userId'), body.changes, body.session_position_outcomes === '1',
+    ));
   });
 
   app.get('/v1/sync/pull', async (c) => {
-    const { cursor, custom_exercises } = parseQuery(c, SyncPullQuerySchema);
-    return c.json<SyncPullResponse>(
-      await pullChanges(deps, c.get('userId'), Number(cursor ?? 0), PULL_PAGE, custom_exercises === '1'),
-    );
+    const { cursor, custom_exercises, session_position_outcomes, outcome_cursor } = parseQuery(c, SyncPullQuerySchema);
+    const withOutcomes = session_position_outcomes === '1';
+    const streamCursor = withOutcomes ? outcome_cursor : cursor;
+    return c.json<SyncPullResponse>(await pullChanges(
+      deps, c.get('userId'), Number(streamCursor ?? 0), PULL_PAGE, custom_exercises === '1', withOutcomes,
+    ));
   });
 
   // The same generation the phone runs offline, for clients that would rather ask.

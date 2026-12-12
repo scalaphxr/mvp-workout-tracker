@@ -729,6 +729,60 @@ describe('workouts in sync, and pull', () => {
     return (await response.json()) as Pull;
   };
 
+  it('gates position outcomes, validates the parent, and replays them independently of a legacy cursor', async () => {
+    const { root, first, row } = await pushedProgram(anna);
+    const { session } = workout(root, first, row);
+    const snapshot = {
+      ...stamps(), id: uuidv7(), session_id: session.id, program_item_id: row.id,
+      outcome: 'performed', replacement_exercise_id: null,
+    };
+    const send = async (user: User, changes: SyncChange[]) => {
+      const response = await request(user, 'POST', '/v1/sync/push', {
+        device_id: uuidv7(), session_position_outcomes: '1', changes,
+      });
+      expect(response.status).toBe(200);
+      return (await response.json()) as SyncPushResponse;
+    };
+    const outcome = upsert('session_position_outcomes', snapshot);
+    expect((await push(anna, [outcome])).rejected).toEqual([{ id: snapshot.id, code: 'unknown_table' }]);
+    expect((await push(anna, [upsert('sessions', { ...session, status: 'active', finished_at: null })])).rejected).toEqual([]);
+    expect((await send(anna, [outcome])).rejected).toEqual([{ id: snapshot.id, code: 'missing_parent' }]);
+    expect((await send(boris, [outcome])).rejected).toEqual([{ id: snapshot.id, code: 'forbidden' }]);
+
+    const finish = { ...session, updated_at: new Date(Date.parse(session.updated_at) + 1000).toISOString() };
+    const saved = await send(anna, [upsert('sessions', finish), outcome]);
+    expect(saved.accepted).toEqual([session.id, snapshot.id]);
+    expect((await send(anna, [outcome])).cursor).toBe(saved.cursor);
+    const duplicate = { ...snapshot, id: uuidv7() };
+    expect((await send(anna, [upsert('session_position_outcomes', duplicate)])).rejected).toEqual([
+      { id: duplicate.id, code: 'validation_error' },
+    ]);
+    const update = { ...snapshot, outcome: 'removed', updated_at: new Date(Date.parse(snapshot.updated_at) + 2000).toISOString() };
+    const updated = await send(anna, [upsert('session_position_outcomes', update)]);
+    expect(updated.accepted).toEqual([snapshot.id]);
+    expect(Number(updated.cursor)).toBeGreaterThan(Number(saved.cursor));
+    expect((await send(anna, [outcome])).cursor).toBe(updated.cursor);
+    await push(anna, [upsert('sessions', { ...finish, notes: 'updated',
+      updated_at: new Date(Date.parse(finish.updated_at) + 2000).toISOString() })]);
+
+    const legacy = await pull(anna);
+    expect(legacy.changes.some(({ table }) => table === 'session_position_outcomes')).toBe(false);
+    expect(Number(legacy.cursor)).toBeGreaterThan(Number(updated.cursor));
+    const replay = await request(anna, 'GET', `/v1/sync/pull?cursor=${legacy.cursor}&session_position_outcomes=1`);
+    expect(await replay.json()).toMatchObject({ session_position_outcomes: '1', changes: expect.arrayContaining([
+      { table: 'session_position_outcomes', row: update },
+    ]) });
+    const page = await pullChanges({ db: database.db }, anna.id, Number(saved.cursor), 1, true, true);
+    expect(page).toMatchObject({ cursor: updated.cursor, has_more: true, changes: [
+      { table: 'sessions', row: { id: session.id, notes: 'updated' } },
+      { table: 'session_position_outcomes', row: update },
+    ] });
+    const resumed = await request(anna, 'GET', `/v1/sync/pull?session_position_outcomes=1&outcome_cursor=${legacy.cursor}`);
+    expect(await resumed.json()).toMatchObject({ session_position_outcomes: '1', changes: [] });
+    expect((await pullChanges({ db: database.db }, boris.id, 0, 500, true, true)).changes)
+      .not.toContainEqual(expect.objectContaining({ table: 'session_position_outcomes' }));
+  });
+
   /** A finished workout of the pushed program: one exercise, two sets, the plan for next time. */
   function workout(root: ProgramRow, first: ProgramDayRow, row: ProgramItemRow) {
     const session = {

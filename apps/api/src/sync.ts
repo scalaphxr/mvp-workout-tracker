@@ -10,6 +10,7 @@ import {
   gt,
   gymEquipment,
   gymProfiles,
+  inArray,
   intervalPresets,
   isNull,
   lt,
@@ -22,6 +23,7 @@ import {
   programState,
   progressionState,
   sessionExercises,
+  sessionPositionOutcomes,
   sessions,
   setLogs,
   sql,
@@ -265,6 +267,22 @@ const HANDLERS: { [T in SyncTable]: Handler<T> } = {
       planned_sets: as(row.plannedSets),
     }),
   },
+  session_position_outcomes: {
+    table: sessionPositionOutcomes,
+    parent: { table: 'sessions', id: (row) => row.session_id },
+    toDb: (row) => ({
+      sessionId: row.session_id,
+      programItemId: row.program_item_id,
+      outcome: row.outcome,
+      replacementExerciseId: row.replacement_exercise_id,
+    }),
+    fromDb: (row) => ({
+      session_id: as(row.sessionId),
+      program_item_id: as(row.programItemId),
+      outcome: as(row.outcome),
+      replacement_exercise_id: as(row.replacementExerciseId),
+    }),
+  },
   set_logs: {
     table: setLogs,
     parent: { table: 'session_exercises', id: (row) => row.session_exercise_id },
@@ -449,6 +467,47 @@ async function upsert<T extends SyncTable>(
   return null;
 }
 
+// A capable pull must not pass a sequence allocated by an uncommitted outcome write.
+const lockOutcomeStream = (db: Db, userId: string) =>
+  db.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`position-outcomes:${userId}`}, 0))`);
+
+/** Final snapshots are owner-only and may not move to a different position. */
+async function upsertOutcome(db: Db, userId: string, input: unknown): Promise<RejectCode | null> {
+  const parsed = SYNC_ROW_SCHEMAS.session_position_outcomes.safeParse(input);
+  if (!parsed.success) return 'validation_error';
+  const row = parsed.data;
+  return db.transaction(async (tx) => {
+    await lockOutcomeStream(tx, userId);
+    const [parent] = await tx.select().from(sessions).where(eq(sessions.id, row.session_id)).for('update');
+    if (!parent || parent.deletedAt) return 'missing_parent';
+    if (parent.ownerId !== userId) return 'forbidden';
+    if (parent.status !== 'finished' || !parent.finishedAt) return 'missing_parent';
+    if (!parent.programId || !parent.programDayId) return 'validation_error';
+
+    const table = sessionPositionOutcomes;
+    const position = and(eq(table.sessionId, row.session_id), eq(table.programItemId, row.program_item_id));
+    const existing = await tx.select().from(table).where(or(eq(table.id, row.id), position));
+    if (existing.some((entry) => entry.ownerId !== userId)) return 'forbidden';
+    if (existing.some((entry) => entry.id !== row.id || entry.sessionId !== row.session_id ||
+      entry.programItemId !== row.program_item_id)) return 'validation_error';
+
+    if (existing.length) {
+      const updatedAt = new Date(row.updated_at);
+      await tx.update(table).set({
+        outcome: row.outcome, replacementExerciseId: row.replacement_exercise_id,
+        deletedAt: date(row.deleted_at), updatedAt, syncSeq: sql`nextval('sync_seq')`,
+      }).where(and(eq(table.id, row.id), lt(table.updatedAt, updatedAt)));
+      return null;
+    }
+    const inserted = await tx.insert(table).values({
+      id: row.id, ownerId: userId, sessionId: row.session_id, programItemId: row.program_item_id,
+      outcome: row.outcome, replacementExerciseId: row.replacement_exercise_id,
+      createdAt: new Date(row.created_at), updatedAt: new Date(row.updated_at), deletedAt: date(row.deleted_at),
+    }).onConflictDoNothing().returning({ id: table.id });
+    return inserted.length ? null : 'validation_error';
+  });
+}
+
 async function softDelete(
   db: Db,
   userId: string,
@@ -480,17 +539,19 @@ export async function pushChanges(
   deps: { db: Db },
   userId: string,
   changes: readonly SyncChange[],
+  includePositionOutcomes = false,
 ): Promise<SyncPushResponse> {
   const accepted: string[] = [];
   const rejected: SyncPushResponse['rejected'] = [];
 
   for (const change of changes) {
     const id = change.op === 'upsert' ? change.row.id : change.id;
-    const code = !isSyncTable(change.table)
-      ? 'unknown_table'
-      : change.op === 'upsert'
-        ? await upsert(deps.db, userId, change.table, change.row)
-        : await softDelete(deps.db, userId, change.table, change.id, change.updated_at);
+    const code = change.table === 'session_position_outcomes'
+      ? !includePositionOutcomes ? 'unknown_table'
+        : change.op === 'upsert' ? await upsertOutcome(deps.db, userId, change.row) : 'validation_error'
+      : !isSyncTable(change.table) ? 'unknown_table'
+        : change.op === 'upsert' ? await upsert(deps.db, userId, change.table, change.row)
+          : await softDelete(deps.db, userId, change.table, change.id, change.updated_at);
 
     if (code) rejected.push({ id, code });
     else accepted.push(id);
@@ -517,12 +578,24 @@ export async function pullChanges(
   cursor: number,
   limit = PULL_PAGE,
   includeCustomExercises = true,
+  includePositionOutcomes = false,
+): Promise<SyncPullResponse> {
+  if (!includePositionOutcomes) return readChanges(deps.db, userId, cursor, limit, includeCustomExercises, false);
+  return deps.db.transaction(async (tx) => {
+    await lockOutcomeStream(tx, userId);
+    return readChanges(tx, userId, cursor, limit, includeCustomExercises, true);
+  });
+}
+
+async function readChanges(
+  db: Db, userId: string, cursor: number, limit: number, includeCustomExercises: boolean, includePositionOutcomes: boolean,
 ): Promise<SyncPullResponse> {
   const found: { seq: number; table: SyncTable; row: DbRow }[] = [];
   for (const table of SYNC_TABLES) {
     if (table === 'custom_exercises' && !includeCustomExercises) continue;
+    if (table === 'session_position_outcomes' && !includePositionOutcomes) continue;
     const { table: source } = HANDLERS[table];
-    const rows = await deps.db
+    const rows = await db
       .select()
       .from(source)
       .where(and(eq(source.ownerId, userId), gt(source.syncSeq, cursor)))
@@ -531,13 +604,34 @@ export async function pullChanges(
     for (const row of rows as DbRow[]) found.push({ seq: Number(row.syncSeq), table, row });
   }
 
-  // Parents come before children when written in one request, but not across requests:
-  // the phone applies a page as a whole, so the order inside it does not matter to it.
   found.sort((a, b) => a.seq - b.seq);
   const page = found.slice(0, limit);
+  // An outcome's parent may have been updated after it, possibly beyond this page.
+  // Include each dependency before its child, without advancing the cursor to its sequence.
+  const parentIds = [...new Set(page.flatMap(({ table, row }) =>
+    table === 'session_position_outcomes' ? [as<string>(row.sessionId)] : []))];
+  const parents = parentIds.length ? await db.select().from(sessions)
+    .where(and(eq(sessions.ownerId, userId), inArray(sessions.id, parentIds))) : [];
+  const changes: SyncPullResponse['changes'] = [];
+  const parentsById = new Map(parents.map((row) => [row.id, row]));
+  const added = new Set<string>();
+  for (const { table, row } of page) {
+    if (table === 'sessions') {
+      if (added.has(as(row.id))) continue;
+      added.add(as(row.id));
+    }
+    if (table === 'session_position_outcomes' && !added.has(as(row.sessionId))) {
+      const parent = parentsById.get(as(row.sessionId));
+      if (!parent) continue;
+      changes.push({ table: 'sessions', row: toWire('sessions', parent) });
+      added.add(parent.id);
+    }
+    changes.push({ table, row: toWire(table, row) });
+  }
   return {
-    changes: page.map(({ table, row }) => ({ table, row: toWire(table, row) })),
+    changes,
     cursor: String(page.at(-1)?.seq ?? cursor),
     has_more: found.length > limit,
+    ...(includePositionOutcomes && { session_position_outcomes: '1' as const }),
   };
 }

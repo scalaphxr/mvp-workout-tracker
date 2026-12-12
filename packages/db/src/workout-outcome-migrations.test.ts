@@ -19,7 +19,7 @@ const itemId = 'e9292d48-2633-4ba8-b935-25baa3f188a9';
 const stamp = '2026-10-04T10:00:00.000Z';
 const ownerId = '81c09c15-1336-41ac-afd1-ad2c834fd16f';
 
-it('upgrades SQLite without backfill or outcome outbox writes', async () => {
+it('upgrades SQLite without backfill and queues only locally written outcomes', async () => {
   const engine = new Database(':memory:');
   engine.pragma('foreign_keys = ON');
   const db = sqliteDrizzle(engine);
@@ -47,7 +47,9 @@ it('upgrades SQLite without backfill or outcome outbox writes', async () => {
       ...outcome, id: 'invalid', program_item_id: 'other', outcome: 'replaced',
     }).run()).toThrow(/check/i);
     expect(db.select().from(session_position_outcomes).all()).toMatchObject([{ program_item_id: itemId, outcome: 'removed' }]);
-    expect(db.select().from(outbox).all()).toEqual(queued);
+    expect(db.select().from(outbox).all()).toEqual([
+      ...queued, { row_id: 'outcome', table_name: 'session_position_outcomes' },
+    ]);
   } finally {
     engine.close();
   }

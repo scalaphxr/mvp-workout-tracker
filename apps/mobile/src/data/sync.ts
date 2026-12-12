@@ -80,7 +80,7 @@ export function markPushed(ctx: DataContext, sent: readonly Sent[], response: Sy
   const waiting = new Set(
     response.rejected.filter((entry) =>
       entry.code === 'missing_parent' || (entry.code === 'unknown_table' &&
-        sent.some((row) => row.table === 'custom_exercises' && row.id === entry.id)),
+        sent.some((row) => (row.table === 'custom_exercises' || row.table === 'session_position_outcomes') && row.id === entry.id)),
     ).map((entry) => entry.id),
   );
   ctx.db.transaction((tx) => {
@@ -145,10 +145,11 @@ export function pendingCount(ctx: DataContext): number {
 /** How the phone reaches the server; the app passes its API client, tests a server in memory. */
 export interface SyncTransport {
   push(changes: SyncChange[]): Promise<SyncPushResponse>;
-  pull(cursor: string | null): Promise<SyncPullResponse>;
+  pull(cursor: string | null, outcomeCursor: string | null): Promise<SyncPullResponse>;
 }
 
 const PULL_CURSOR = 'pull_cursor';
+const OUTCOME_PULL_CURSOR = 'pull_cursor_with_position_outcomes';
 
 /**
  * Sends everything waiting in the queue, then takes what changed on the server. Safe to run
@@ -172,9 +173,9 @@ export async function runSync(
 
   let pulled = 0;
   for (;;) {
-    const page = await transport.pull(getSyncState(ctx, PULL_CURSOR));
+    const page = await transport.pull(getSyncState(ctx, PULL_CURSOR), getSyncState(ctx, OUTCOME_PULL_CURSOR));
     pulled += applyPulled(ctx, page.changes);
-    setSyncState(ctx, PULL_CURSOR, page.cursor);
+    setSyncState(ctx, page.session_position_outcomes === '1' ? OUTCOME_PULL_CURSOR : PULL_CURSOR, page.cursor);
     if (!page.has_more) break;
   }
   return { pushed, pulled };
@@ -185,7 +186,8 @@ export async function runSync(
  */
 export function wipeLocalData(ctx: DataContext): void {
   ctx.db.transaction((tx) => {
-    // Children before parents: rows reference the rows they hang on.
+    // Children before parents, including session_position_outcomes explicitly via SYNC_TABLES.
+    // Do not rely on SQLite foreign-key enforcement to wipe workout outcomes.
     for (const table of [...SYNC_TABLES].reverse()) tx.delete(tableOf(table)).run();
     tx.delete(outbox).run();
     tx.delete(sync_state).run();

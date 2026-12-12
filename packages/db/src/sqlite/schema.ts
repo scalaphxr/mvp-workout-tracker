@@ -11,6 +11,7 @@ import type {
   ProgramStateRow,
   ProgressionStateRow,
   SessionExerciseRow,
+  SessionPositionOutcomeRow,
   SessionRow,
   SetLogRow,
 } from '@mvp/schemas';
@@ -158,7 +159,6 @@ export const session_exercises = sqliteTable(
   ],
 );
 
-// Storage only: no outbox triggers or syncedTables entry until end-to-end sync is supported.
 export const session_position_outcomes = sqliteTable(
   'session_position_outcomes',
   {
@@ -276,6 +276,7 @@ export const syncedTables = {
   sessions,
   session_exercises,
   set_logs,
+  session_position_outcomes,
   body_logs,
   interval_presets,
   activity_logs,
@@ -295,7 +296,8 @@ export const rowShapesMatch: [
   Same<typeof sessions.$inferSelect, SessionRow>,
   Same<typeof session_exercises.$inferSelect, SessionExerciseRow>,
   Same<typeof set_logs.$inferSelect, SetLogRow>,
+  Same<typeof session_position_outcomes.$inferSelect, SessionPositionOutcomeRow>,
   Same<typeof body_logs.$inferSelect, BodyLogRow>,
   Same<typeof interval_presets.$inferSelect, IntervalPresetRow>,
   Same<typeof activity_logs.$inferSelect, ActivityLogRow>,
-] = [true, true, true, true, true, true, true, true, true, true, true, true, true, true];
+] = [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true];
