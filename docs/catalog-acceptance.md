@@ -61,6 +61,21 @@ The CLI does not create, migrate, or seed the snapshot. It uses the real API han
 - **Dishes:** **100%** of queries must return all declared variants on that page, with a different result ID for each expected label. Matching a label on two name fields of one card does not count as two variants.
 - `pass` requires all of the above; a full-size run below a threshold or with a label failure returns `fail`. `fail` and `diagnostic` exit with code 1. Invalid fixtures, HTTP errors or response validation errors abort instead of counting as misses.
 
+## Inventory coverage and reviewed labels
+
+Use a current, exclusive disposable copy of the catalog, especially for PGlite. From the repository root:
+
+```sh
+pnpm --filter @mvp/api exec tsx scripts/audit-food-database.ts
+pnpm --filter @mvp/api exec tsx scripts/backfill-food-nutrition.ts --reviewed-labels
+```
+
+The first command reports the denominator for public inventory that passes the search row filter, each of the four macros, each of the ten E3 micronutrients, and label identity indicators. A numeric zero counts as data; a missing field does not. A non-placeholder title or a populated brand field does not in itself verify that the text matches the package. Generic dishes need no brand. Record the snapshot and the scope: these totals do not measure market-level availability.
+
+A diagnostic run on a **Dec 6, 2026 local backup**, not the current release catalog: 38,707 visible packaged-product rows, 10,117 with all four macros, 389 with all ten E3 micronutrients, and 23,387 with a distinct brand field. These are stored-value counts, not independent package verification.
+
+The second command is preview-only. For a reviewed correction, the exact GTIN, package quantity, cited label and panel basis must all match; printed values must not conflict. Explicit `--apply` is allowed only on a disposable local PGlite copy. Rerun the preview and verify nutrition history and the shown fields after applying. The current reviewed manifest covers two packages; both were already populated in the copy. A controlled test restored masked values and produced no updates on the next preview. It did not increase market coverage.
+
 ## What still needs acceptance testing
 
 An offline evaluator pass is not device or market acceptance. The script cannot verify evidence, dates, source permissions, retailer coverage, packaging freshness, or whether the fixture was actually independent. It does not audit dish nutrition, missing micronutrients versus known zero, displayed units/labels, other spellings, ranking beyond the first page, or unrelated results that do not match the sampled GTINs. Review those separately against E4, including that variant cards are distinct dishes with the right nutrition and that missing micronutrients are never displayed as zero.
