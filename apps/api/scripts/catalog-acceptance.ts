@@ -7,12 +7,18 @@ const macros = ['kcal', 'protein', 'fat', 'carbs'] as const;
 const amount = z.number().nonnegative();
 const panel = z.object({ kcal: amount, protein: amount, fat: amount, carbs: amount });
 
+const productIdentity = z.object({
+  barcode: label.refine((value) => gtinKey(value) !== null, 'Expected a checksummed GTIN'),
+  query, name: label, brand: label, retailer: label, evidence: label, auditedOn: z.iso.date(),
+});
+const productLabel = z.union([
+  productIdentity.extend({ per100g: panel, per100ml: z.never().optional() }),
+  productIdentity.extend({ per100ml: panel, per100g: z.never().optional() }),
+]).refine((product) => Object.hasOwn(product, 'per100g') !== Object.hasOwn(product, 'per100ml'),
+  'Provide exactly one of per100g or per100ml');
+
 export const CatalogAcceptanceFixture = z.object({
-  products: z.array(z.object({
-    barcode: label.refine((value) => gtinKey(value) !== null, 'Expected a checksummed GTIN'),
-    query, name: label, brand: label, retailer: label, evidence: label, auditedOn: z.iso.date(),
-    per100g: panel,
-  })),
+  products: z.array(productLabel),
   dishes: z.array(z.object({ query, evidence: label, variants: z.array(label).min(1) })),
 });
 
@@ -53,11 +59,14 @@ function audit(product: Product, food: AcceptanceFood) {
   if (food.brand === null || fold(food.brand) !== fold(product.brand)) {
     issues.push(`brand: expected ${product.brand}; got ${food.brand}`);
   }
-  if (food.serving_unit !== 'g') issues.push(`basis: expected per 100 g; got unit ${food.serving_unit}`);
+  const expected = product.per100g ?? product.per100ml;
+  const unit = product.per100g ? 'g' : 'ml';
+  const sameBasis = food.serving_unit === unit;
+  if (!sameBasis) issues.push(`basis: expected per 100 ${unit}; got unit ${food.serving_unit}`);
   for (const key of macros) {
     if (food.unknown_macros.includes(key) || !Number.isFinite(food[key])) issues.push(`${key}: unknown`);
-    else if (Math.abs(food[key] - product.per100g[key]) > 1e-6) {
-      issues.push(`${key}: expected ${product.per100g[key]}; got ${food[key]}`);
+    else if (sameBasis && Math.abs(food[key] - expected[key]) > 1e-6) {
+      issues.push(`${key}: expected ${expected[key]}; got ${food[key]}`);
     }
   }
   return issues;

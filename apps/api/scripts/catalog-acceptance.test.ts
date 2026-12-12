@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { type AcceptanceFood, evaluateCatalogAcceptance } from './catalog-acceptance';
+import { type AcceptanceFood, CatalogAcceptanceFixture, evaluateCatalogAcceptance } from './catalog-acceptance';
 
 const panel = { kcal: 100, protein: 10, fat: 4, carbs: 6 };
 const barcode = (i: number) => {
@@ -9,11 +9,12 @@ const barcode = (i: number) => {
   return digits + (10 - sum % 10) % 10;
 };
 
-function sample(productCount = 100, dishCount = 30) {
-  const products = Array.from({ length: productCount }, (_, i) => ({
+function sample(productCount = 100, dishCount = 30, mixedBasis = false) {
+  const products = Array.from({ length: productCount }, (_, i):
+    ReturnType<typeof CatalogAcceptanceFixture.parse>['products'][number] => ({
     barcode: barcode(i), query: `Тестовый товар ${i}`, name: `Тестовый товар ${i}`,
     brand: 'Тестовый бренд', retailer: `Тестовая сеть ${i % 2}`, evidence: `mock-label-${i}`,
-    auditedOn: '2026-01-01', per100g: panel,
+    auditedOn: '2026-01-01', ...(mixedBasis && i % 2 === 1 ? { per100ml: panel } : { per100g: panel }),
   }));
   const dishes = Array.from({ length: dishCount }, (_, i) => ({
     query: `Тестовое блюдо ${i}`, variants: [`Вариант А ${i}`, `Вариант Б ${i}`], evidence: `mock-dish-${i}`,
@@ -21,7 +22,8 @@ function sample(productCount = 100, dishCount = 30) {
   const food = (id: string, name: string, code: string | null, brand: string | null): AcceptanceFood => ({
     id, name, barcode: code, brand, serving_unit: 'g', unknown_macros: [], ...panel,
   });
-  const cards = products.map((p, i) => food(String(i), p.name, p.barcode, p.brand));
+  const cards = products.map((p, i): AcceptanceFood => ({ ...food(String(i), p.name, p.barcode, p.brand),
+    serving_unit: p.per100ml ? 'ml' : 'g' }));
   const searches = new Map<string, readonly AcceptanceFood[]>([
     ...products.map((p, i) => [p.query, [cards[i]!]] as const),
     ...dishes.map((d, i) => [d.query, d.variants.map((v, j) => food(`dish-${i}-${j}`, v, null, null))] as const),
@@ -45,13 +47,49 @@ describe('independent catalog acceptance', () => {
     const fixture = sample();
     const product = fixture.products[0]!;
     fixture.scans.set(product.barcode, { ...fixture.scans.get(product.barcode)!, id: 'other', name: 'Wrong name', brand: 'Wrong',
-      serving_unit: 'ml', unknown_macros: ['fat'], kcal: 120 });
+      unknown_macros: ['fat'], kcal: 120 });
     expect(await fixture.run()).toMatchObject({ status: 'fail', productLookup: { hits: 99 }, productLabels: { failed: 1 } });
     const { products } = await fixture.run();
     expect(products[0]?.labelIssues).toEqual(expect.arrayContaining([
-      expect.stringContaining('name:'), expect.stringContaining('brand:'), expect.stringContaining('basis:'),
+      expect.stringContaining('name:'), expect.stringContaining('brand:'),
       expect.stringContaining('fat: unknown'), expect.stringContaining('kcal: expected'),
     ]));
+  });
+
+  it('applies unchanged acceptance thresholds to a full mixed-basis synthetic sample', async () => {
+    const fixture = sample(100, 30, true);
+    for (const product of fixture.products.slice(0, 5)) fixture.searches.delete(product.query);
+    expect(await fixture.run()).toMatchObject({ status: 'pass', productLookup: { hits: 95 }, productLabels: { failed: 0 },
+      dishSearch: { hits: 30 } });
+    const mass = fixture.products[6]!;
+    const volume = fixture.products[7]!;
+    fixture.searches.set(mass.query, [{ ...fixture.scans.get(mass.barcode)!, serving_unit: 'ml' }]);
+    fixture.scans.set(volume.barcode, { ...fixture.scans.get(volume.barcode)!, serving_unit: 'g' });
+    const report = await fixture.run();
+    expect(report).toMatchObject({ status: 'fail', productLookup: { hits: 95 }, productLabels: { failed: 2 } });
+    expect(report.products[6]?.labelIssues).toEqual(['search 6: basis: expected per 100 g; got unit ml']);
+    expect(report.products[7]?.labelIssues).toEqual(['barcode 7: basis: expected per 100 ml; got unit g']);
+  });
+
+  it('checks volume macros at the existing tolerance and rejects a portion with identical numbers', async () => {
+    const fixture = sample(2, 1, true);
+    const product = fixture.products[1]!;
+    const card = fixture.scans.get(product.barcode)!;
+    fixture.searches.set(product.query, [{ ...card, protein: panel.protein + 1e-7 }]);
+    fixture.scans.set(product.barcode, { ...card, protein: panel.protein + 1e-5 });
+    expect((await fixture.run()).products[1]?.labelIssues).toEqual(['barcode 1: protein: expected 10; got 10.00001']);
+    fixture.scans.set(product.barcode, { ...card, serving_unit: 'portion' });
+    expect((await fixture.run()).products[1]?.labelIssues).toEqual(['barcode 1: basis: expected per 100 ml; got unit portion']);
+  });
+
+  it('rejects missing, dual, invalid and unsupported label panels', () => {
+    const { per100g: _mass, per100ml: _volume, ...identity } = sample(1, 0).products[0]!;
+    for (const fields of [{}, { per100g: panel, per100ml: panel }, { per100g: panel, per100ml: null },
+      { per100g: panel, per100ml: undefined },
+      { per100ml: { ...panel, fat: -1 } }, { per100g: { ...panel, carbs: '6' } },
+      { per100ml: { kcal: 100, protein: 10, fat: 4 } }, { perServing: panel }]) {
+      expect(CatalogAcceptanceFixture.safeParse({ products: [{ ...identity, ...fields }], dishes: [] }).success).toBe(false);
+    }
   });
 
   it('requires separate result cards for all variants in the same dish search', async () => {
