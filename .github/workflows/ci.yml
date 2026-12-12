@@ -23,6 +23,9 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm test
+        env:
+          # Avoid CPU contention between workspace test suites on the hosted runner.
+          TURBO_CONCURRENCY: '1'
       - run: node --test scripts/pi-continue.test.cjs
 
   # The image of the server (deploy/api.Dockerfile) builds and starts against a real PostgreSQL,
