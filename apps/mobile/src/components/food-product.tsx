@@ -14,6 +14,7 @@ import { normalizeBarcode } from '@/lib/barcode';
 import { foodApi, foodSearchDebounceMs, foodSearchStaleMs } from '@/lib/food-api';
 import { initialProductQuantity } from '@/lib/food-capture';
 import { dailyReference, diaryAmount, type FoodCopy, nutrientName, nutrientUnit, nutritionNumber } from '@/lib/food-copy';
+import { foodIdentity } from '@/lib/food-identity';
 
 import { Button } from './button';
 import { Chip } from './chip';
@@ -37,7 +38,16 @@ export function FoodIconButton({ icon, label, onPress, disabled }: Readonly<{
   );
 }
 
-const displayName = (food: Food, locale: string) => (locale.startsWith('ru') ? food.names?.ru : food.names?.en) || food.name;
+function FoodIdentityLabel({ name, brand, heading = false }: ReturnType<typeof foodIdentity> & { heading?: boolean }) {
+  return (
+    <View style={styles.identity}>
+      {brand && <ThemedText type="small" themeColor="textSecondary">{brand}</ThemedText>}
+      <ThemedText type={heading ? 'heading' : 'smallBold'} accessibilityRole={heading ? 'header' : undefined}>
+        {name}
+      </ThemedText>
+    </View>
+  );
+}
 
 export function FoodSearch({ labels, locale, account, mealPicker, otherMethods, onSelect, onScan, onCreate, onOfflineSearch }: Readonly<{
   labels: FoodCopy; locale: string; account: string; onSelect(food: Food): void; onScan(): void; onCreate(): void;
@@ -109,15 +119,16 @@ export function FoodResult({ food, labels, locale, disabled = false, onPress }: 
     ? { amount: food.package_quantity, unit: food.serving_unit } : null);
   const packageSize = netContent
     ? `${nutritionNumber(netContent.amount, locale, 2)} ${netContent.unit === 'ml' ? labels.ml : labels.grams}` : null;
-  const subtitle = [food.brand, packageSize, source].filter(Boolean).join(' · ');
+  const identity = foodIdentity(food, locale);
+  const subtitle = [packageSize, source].filter(Boolean).join(' · ');
   const basis = food.serving_unit === 'portion' ? `1 ${labels.serving.toLowerCase()}`
     : `100 ${food.serving_unit === 'ml' ? labels.ml : labels.grams}`;
   return (
-    <MotionPressable accessibilityRole="button" accessibilityLabel={displayName(food, locale)} onPress={onPress}
-      disabled={disabled} accessibilityState={{ disabled }}
+    <MotionPressable accessibilityRole="button" accessibilityLabel={[identity.brand, identity.name].filter(Boolean).join(', ')}
+      onPress={onPress} disabled={disabled} accessibilityState={{ disabled }}
       style={[styles.result, { backgroundColor: theme.backgroundElement }]}>
       <View style={styles.resultTitle}>
-        <ThemedText style={styles.grow}>{displayName(food, locale)}</ThemedText>
+        <FoodIdentityLabel {...identity} />
         <Ionicons name="chevron-forward" size={20} color={theme.accent} />
       </View>
       {!!subtitle && <ThemedText type="small" themeColor="textSecondary">{subtitle}</ThemedText>}
@@ -222,9 +233,8 @@ export function FoodProduct({ food, labels, locale, goals, busy, addLabel, onAdd
     ?? labels.unknownAllergens;
   return (
     <>
-      <Panel title={displayName(food, locale)}>
-        {displayName(food, locale) !== food.name && <ThemedText themeColor="textSecondary">{food.name}</ThemedText>}
-        {!!food.brand && <ThemedText themeColor="textSecondary">{food.brand}</ThemedText>}
+      <Panel>
+        <FoodIdentityLabel {...foodIdentity(food, locale)} heading />
         {food.nutrition?.profiles.as_prepared && <View style={styles.chips}>
           {(['as_sold', 'as_prepared'] as const).map((next) => <Chip key={next} onCard
             label={next === 'as_sold' ? labels.asSold : labels.asPrepared} selected={next === selected} disabled={busy}
@@ -371,6 +381,7 @@ const styles = StyleSheet.create({
   searchRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
   results: { gap: Spacing.sm, minWidth: 0 },
   result: { ...ContentLayout.card, gap: Spacing.xs, minHeight: Layout.touchTarget },
+  identity: { flex: 1, minWidth: 0, gap: Spacing.xs },
   resultTitle: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
   numeric: { fontVariant: ['tabular-nums'], flexShrink: 1 },
   nutrientValue: { fontVariant: ['tabular-nums'], flex: 1, textAlign: 'right' },
