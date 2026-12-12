@@ -1,18 +1,18 @@
 import Slider from '@react-native-community/slider';
 import { hasFeature, setsByMuscleGroup } from '@mvp/domain';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Image, Modal, ScrollView, StyleSheet, View } from 'react-native';
+import { I18nManager, Modal, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AppIcon } from '@/components/app-icon';
 import { Button } from '@/components/button';
 import { EmptyState } from '@/components/empty-state';
 import { ScreenHeader } from '@/components/screen-header';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Card, CardLabel, ConfirmButton, Group, LinkRow, Panel, Screen, ScreenActions, TextField } from '@/components/ui';
-import { Pictures } from '@/constants/pictures';
+import { ConfirmButton, Group, LinkRow, Panel, Screen, ScreenActions, TextField } from '@/components/ui';
 import { ContentLayout, Layout, Radius, safeBottomPadding, Spacing, Typography } from '@/constants/theme';
 import { deleteWorkout, updateWorkoutDetails } from '@/data/history';
 import { getProgramTree } from '@/data/programs';
@@ -32,7 +32,7 @@ import { mutate, useActiveProgram, useLocal } from '@/lib/local';
 import { syncNow } from '@/lib/sync';
 import { useUnits, useWeightFormat } from '@/lib/units';
 import { explainPlan } from '@/lib/workout';
-import { formatJournalDuration, formatLoggedSet, workoutDetailMode, workoutJournalTitle } from '@/lib/workout-journal';
+import { formatJournalDuration, loggedSetMeasurements, workoutDetailMode, workoutJournalTitle } from '@/lib/workout-journal';
 
 /** What a workout came to: volume, records, and the plan for next time with its reasons. */
 export default function WorkoutSummaryScreen() {
@@ -66,9 +66,9 @@ export default function WorkoutSummaryScreen() {
   const { title, program } = workoutJournalTitle(titles.day, titles.program,
     t(programId ? 'workoutHistoryJournal.workoutTitle' : 'workout.freeTitle'));
   const date = new Intl.DateTimeFormat(locale, { dateStyle: 'full', timeStyle: 'short' }).format(new Date(session.started_at));
-  const leave = () => {
-    if (mode === 'celebration') router.dismissTo('/');
-    else if (router.canGoBack()) router.back();
+  const exerciseNumber = new Intl.NumberFormat(locale, { minimumIntegerDigits: 2 });
+  const back = () => {
+    if (router.canGoBack()) router.back();
     else router.replace('/');
   };
   const canSaveProgram = summary.exercises.some(({ exercise, sets }) => exerciseById.has(exercise.exercise_id) && sets.length > 0);
@@ -110,113 +110,129 @@ export default function WorkoutSummaryScreen() {
       return known ? [{ exercise: known, sets: work }] : [];
     }),
   );
-  const footer = (
-    <View
-      pointerEvents="box-none"
-      style={[
-        styles.footer,
-        {
-          paddingLeft: insets.left + Layout.gutter,
-          paddingRight: insets.right + Layout.gutter,
-          paddingBottom: safeBottomPadding(insets.bottom, Spacing.lg),
-        },
-      ]}>
-      <View pointerEvents="box-none" style={styles.footerContent}>
-        {actionsOpen && (
-          <ScrollView style={styles.actions} keyboardShouldPersistTaps="handled">
-            <Card>
-              <LinkRow
-                icon="share-social-outline"
-                title={t('report.share')}
-                onPress={() => {
-                  setActionsOpen(false);
-                  router.push({ pathname: '/report', params: { kind: 'session', id: session.id } });
-                }}
-              />
-              {session.status === 'finished' && (
-                <>
-                  <LinkRow icon="create-outline" title={t(session.notes ? 'stitch.editWorkoutNote' : 'stitch.addWorkoutNote')}
-                    onPress={() => { setActionsOpen(false); setEditor('note'); }} />
-                  {canSaveProgram && <LinkRow icon="list-outline" title={t('summary.saveTitle')}
-                    onPress={() => { setActionsOpen(false); setEditor('program'); }} />}
-                  <ConfirmButton
-                    title={t('summary.deleteWorkout')}
-                    confirmIcon="trash-outline"
-                    onConfirm={() => {
-                      change((ctx) => deleteWorkout(ctx, session.id));
-                      if (router.canGoBack()) router.back();
-                      else router.replace('/');
-                    }}
-                  />
-                </>
-              )}
-            </Card>
-          </ScrollView>
-        )}
-        <View pointerEvents="box-none" style={styles.controls}>
-          <View style={styles.footerAction}>
-            <Button variant="secondary" title={t('summary.actions')} aria-expanded={actionsOpen}
-              onPress={() => setActionsOpen((open) => !open)} />
-          </View>
-          <View style={styles.footerAction}>
-            <Button title={t(mode === 'celebration' ? 'stitch.done' : 'workoutHistoryJournal.back')} onPress={leave} />
-          </View>
-        </View>
+  const footer = mode === 'celebration' ? (
+    <View style={{ paddingLeft: insets.left + Layout.gutter, paddingRight: insets.right + Layout.gutter,
+      paddingBottom: safeBottomPadding(insets.bottom, Spacing.lg) }}>
+      <View style={ContentLayout.frame}>
+        <Button title={t('stitch.done')} onPress={() => router.dismissTo('/')} />
       </View>
     </View>
-  );
+  ) : undefined;
+  const forward = I18nManager.isRTL ? 'chevron-back' : 'chevron-forward';
 
   return (
-    <Screen footer={footer}>
-      <Panel>
-        <ThemedText type="largeTitle" accessibilityRole="header">{title}</ThemedText>
-        <ThemedText type="small" themeColor="textSecondary">{date}</ThemedText>
+    <SafeAreaView edges={['top']} style={[styles.screen, { backgroundColor: theme.background }]}>
+      <Stack.Screen options={{ headerShown: false }} />
+      <Screen footer={footer}>
+      <View style={[styles.toolbar, { borderColor: theme.separator }]}>
+        <Pressable accessibilityRole="button" onPress={back}
+          style={({ pressed }) => [styles.tool, pressed && styles.pressed]}>
+          <AppIcon aria-hidden name={I18nManager.isRTL ? 'arrow-forward' : 'arrow-back'} size={19} color={theme.accent} />
+          <ThemedText type="smallBold" themeColor="accent" style={styles.toolText}>{t('workoutHistoryJournal.back')}</ThemedText>
+        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded: actionsOpen }}
+          onPress={() => setActionsOpen((open) => !open)} style={({ pressed }) => [styles.tool, pressed && styles.pressed]}>
+          <ThemedText type="smallBold" themeColor="accent" style={styles.toolText}>{t('summary.actions')}</ThemedText>
+          <AppIcon aria-hidden name={actionsOpen ? 'chevron-up' : 'chevron-down'} size={16} color={theme.accent} />
+        </Pressable>
+      </View>
+      {actionsOpen && (
+        <Panel>
+          <LinkRow icon="share-social-outline" title={t('report.share')} onPress={() => {
+            setActionsOpen(false);
+            router.push({ pathname: '/report', params: { kind: 'session', id: session.id } });
+          }} />
+          {finished && <>
+            <LinkRow icon="create-outline" title={t(session.notes ? 'stitch.editWorkoutNote' : 'stitch.addWorkoutNote')}
+              onPress={() => { setActionsOpen(false); setEditor('note'); }} />
+            {canSaveProgram && <LinkRow icon="list-outline" title={t('summary.saveTitle')}
+              onPress={() => { setActionsOpen(false); setEditor('program'); }} />}
+            <ConfirmButton title={t('summary.deleteWorkout')} confirmIcon="trash-outline" onConfirm={() => {
+              change((ctx) => deleteWorkout(ctx, session.id));
+              back();
+            }} />
+          </>}
+        </Panel>
+      )}
+
+      <View style={styles.masthead}>
+        <ThemedText type="smallBold" themeColor="textSecondary">{date}</ThemedText>
+        <ThemedText type="heading" accessibilityRole="header" style={styles.reportTitle}>{title}</ThemedText>
         {!!program && <ThemedText themeColor="textSecondary">{program}</ThemedText>}
         {mode !== 'recorded' && (
-          <CardLabel icon={mode === 'celebration' ? 'checkmark-circle-outline' : 'time-outline'}
-            title={t(mode === 'celebration' ? 'stitch.sessionCompleted' : `workoutHistoryJournal.${mode}`)}
-            color={mode === 'celebration' ? theme.accent : theme.textSecondary} />
+          <ThemedText type="smallBold" themeColor={mode === 'celebration' ? 'accent' : 'textSecondary'}>
+            {t(mode === 'celebration' ? 'stitch.sessionCompleted' : `workoutHistoryJournal.${mode}`)}
+          </ThemedText>
         )}
-        <View style={[styles.totals, { borderColor: theme.separator }]}>
+      </View>
+      <View style={styles.performance}>
+        <View style={[styles.totals, { backgroundColor: theme.actionEnd }]}>
           <Total label={t('summary.duration')} value={session.finished_at ? formatJournalDuration(t, summary.durationSec) : '—'} />
           <Total label={t('tabs.exercises')} value={formatNumber(summary.exerciseCount, locale)} />
           {summary.volumeKg > 0 && <Total label={t('summary.volume')} value={kg(summary.volumeKg)} />}
-          {finished && <Total label={t('summary.kcal')}
-            value={summary.kcal !== null ? t('summary.kcalValue', { kcal: formatNumber(summary.kcal, locale) }) : '—'} />}
         </View>
-        {finished && summary.kcal === null && (
-          <ThemedText type="small" themeColor="textSecondary">{t('summary.kcalNoWeight')}</ThemedText>
-        )}
-      </Panel>
+        {finished && <ThemedText type="small" themeColor="textSecondary">
+          {summary.kcal === null ? t('summary.kcalNoWeight')
+            : `${t('summary.kcal')} · ${t('summary.kcalValue', { kcal: formatNumber(summary.kcal, locale) })}`}
+        </ThemedText>}
+      </View>
 
       <Group title={t('workoutHistoryJournal.loggedSets')}>
-        {logged.length === 0 && <Panel><ThemedText themeColor="textSecondary">{t('workoutHistoryJournal.noLoggedSets')}</ThemedText></Panel>}
-        {logged.map(({ exercise, sets }) => (
-          <Card key={exercise.id}>
-            <LinkRow icon="barbell-outline" title={name(exercise.exercise_id)}
-              subtitle={t('summary.sets', { count: sets.length })}
-              onPress={() => router.push({ pathname: '/exercise/[id]', params: { id: exercise.exercise_id } })} />
-            {sets.map((set) => (
-              <View key={set.id} style={[styles.loggedSet, { borderColor: theme.separator }]}>
-                <ThemedText type="small" themeColor={set.is_warmup ? 'accent' : 'textSecondary'} style={styles.setLabel}>
-                  {t(set.is_warmup ? 'workoutHistoryJournal.warmupSet' : 'workoutHistoryJournal.set', {
-                    number: formatNumber(set.set_number, locale),
-                  })}
-                </ThemedText>
-                <ThemedText style={styles.setValue}>
-                  {formatLoggedSet(t, locale, kg, set, exerciseById.get(exercise.exercise_id)?.tracking)}
-                </ThemedText>
-              </View>
-            ))}
-          </Card>
-        ))}
+        {logged.length === 0 && <ThemedText themeColor="textSecondary">{t('workoutHistoryJournal.noLoggedSets')}</ThemedText>}
+        {logged.map(({ exercise, sets }, index) => {
+          const exerciseName = name(exercise.exercise_id);
+          const sequence = exerciseNumber.format(index + 1);
+          const tracking = exerciseById.get(exercise.exercise_id)?.tracking;
+          return (
+            <View key={exercise.id} style={[styles.exercise, { borderColor: theme.separator }]}>
+              <Pressable accessibilityRole="button" accessibilityLabel={`${sequence}. ${exerciseName}`}
+                onPress={() => router.push({ pathname: '/exercise/[id]', params: { id: exercise.exercise_id } })}
+                style={({ pressed }) => [styles.exerciseHeading, pressed && styles.pressed]}>
+                <ThemedText type="heading" themeColor="accent" style={styles.exerciseNumber}>{sequence}.</ThemedText>
+                <ThemedText type="heading" style={styles.exerciseTitle}>{exerciseName}</ThemedText>
+                <AppIcon aria-hidden name={forward} size={16} color={theme.textSecondary} />
+              </Pressable>
+              {sets.map((set) => {
+                const { fields, extra } = loggedSetMeasurements(t, locale, kg, set, tracking);
+                return (
+                  <View key={set.id} style={[styles.loggedSet, { borderColor: theme.separator },
+                    set.is_warmup && { backgroundColor: theme.accentSoft }]}>
+                    <ThemedText type="smallBold" themeColor={set.is_warmup ? 'text' : 'textSecondary'} style={styles.setLabel}>
+                      {t(set.is_warmup ? 'workoutHistoryJournal.warmupSet' : 'workoutHistoryJournal.set', {
+                        number: formatNumber(set.set_number, locale),
+                      })}
+                    </ThemedText>
+                    <View style={styles.setData}>
+                      {fields.length > 0 && <View style={styles.measurements}>
+                        {fields.map(({ key, label, value }) => <View key={key} style={styles.measurement}
+                          accessible accessibilityLabel={`${label}: ${value}`}>
+                          <ThemedText style={styles.setValue}>{value}</ThemedText>
+                          <ThemedText type="small" themeColor="textSecondary">{label}</ThemedText>
+                        </View>)}
+                      </View>}
+                      {!!extra && <ThemedText type="small" themeColor="textSecondary">{extra}</ThemedText>}
+                      {fields.length === 0 && !extra && <ThemedText type="small" themeColor="textSecondary">
+                        {t('workoutHistoryJournal.noSetMeasurements')}
+                      </ThemedText>}
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
+          );
+        })}
       </Group>
 
-      {!!session.notes && <Panel title={t('stitch.workoutNote')}><ThemedText>{session.notes}</ThemedText></Panel>}
+      {!!session.notes && (
+        <View style={[styles.reportNote, { borderColor: theme.separator }]}>
+          <ThemedText type="smallBold" accessibilityRole="header">{t('stitch.workoutNote')}</ThemedText>
+          <ThemedText>{session.notes}</ThemedText>
+        </View>
+      )}
       {finished && (
-        <View style={[styles.wellbeing, { backgroundColor: theme.backgroundElement }]}>
+        <View style={[styles.reportNote, { borderColor: theme.separator }]}>
           <View style={styles.wellbeingTitle}>
-            <ThemedText type="small" style={styles.wellbeingLabel}>{t('stitch.wellbeing')}</ThemedText>
+            <ThemedText type="smallBold" style={styles.wellbeingLabel}>{t('stitch.wellbeing')}</ThemedText>
             <ThemedText type="smallBold" themeColor="accent">{session.wellbeing ?? '—'}</ThemedText>
           </View>
           <Slider accessibilityLabel={t('stitch.wellbeing')} minimumValue={1} maximumValue={5} step={1}
@@ -261,9 +277,9 @@ export default function WorkoutSummaryScreen() {
       )}
 
       {finished && records.length > 0 && (
-        <View style={[styles.records, { backgroundColor: theme.highlightSoft }]}>
+        <View style={[styles.reportNote, { borderColor: theme.separator }]}>
           <View style={styles.recordsHeader}>
-            <Image source={Pictures.trophy} style={styles.trophy} accessibilityIgnoresInvertColors />
+            <AppIcon aria-hidden name="trophy-outline" size={28} color={theme.highlight} />
             <View style={styles.recordsHeading}>
               <ThemedText type="section">{t('summary.records')}</ThemedText>
               <ThemedText type="small" themeColor="textSecondary">
@@ -361,7 +377,8 @@ export default function WorkoutSummaryScreen() {
           </SafeAreaView>
         </Modal>
       )}
-    </Screen>
+      </Screen>
+    </SafeAreaView>
   );
 }
 
@@ -436,10 +453,10 @@ function SaveAsProgram({ sessionId, startedAt, onOpen }: { sessionId: string; st
 function Total({ label, value }: { label: string; value: string }) {
   return (
     <View style={styles.total}>
-      <ThemedText type="small" themeColor="textSecondary">
+      <ThemedText type="small" themeColor="onAction">
         {label}
       </ThemedText>
-      <ThemedText type="metric" themeColor="highlight" style={styles.totalValue}>
+      <ThemedText type="metric" themeColor="onAction" style={styles.totalValue}>
         {value}
       </ThemedText>
     </View>
@@ -447,55 +464,42 @@ function Total({ label, value }: { label: string; value: string }) {
 }
 
 const styles = StyleSheet.create({
-  footer: {
-    maxHeight: '60%',
-    paddingTop: Spacing.sm,
-  },
-  footerContent: {
-    ...ContentLayout.frame,
-    flexShrink: 1,
-    gap: Spacing.sm,
-  },
-  actions: { flexGrow: 0, flexShrink: 1 },
-  controls: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: Spacing.sm },
-  footerAction: { flexBasis: 132, flexGrow: 1, flexShrink: 1 },
-  wellbeing: ContentLayout.card,
+  screen: { flex: 1 },
+  toolbar: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: Spacing.md,
+    borderBottomWidth: StyleSheet.hairlineWidth },
+  tool: { minHeight: Layout.touchTarget, minWidth: Layout.touchTarget, flexDirection: 'row', alignItems: 'center',
+    flexShrink: 1, gap: Spacing.xs, paddingVertical: Spacing.xs },
+  toolText: { flexShrink: 1 },
+  pressed: { opacity: 0.65 },
+  masthead: { gap: Spacing.xs },
+  reportTitle: { fontSize: 32, lineHeight: 39 },
+  reportNote: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: Spacing.sm, gap: Spacing.sm },
   wellbeingTitle: { flexDirection: 'row', justifyContent: 'space-between', gap: Spacing.sm },
   wellbeingLabel: { flex: 1 },
   slider: { minHeight: 44, width: '100%' },
   editorScreen: { flex: 1 },
   noteInput: { minHeight: 120, paddingVertical: Spacing.sm, textAlignVertical: 'top' },
-  totals: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: Spacing.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    paddingTop: Spacing.sm,
-  },
-  total: { flexGrow: 1, flexBasis: 100 },
-  totalValue: {
-    ...Typography.heading,
-  },
-  loggedSet: {
-    flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline',
-    columnGap: Spacing.md, rowGap: Spacing.xs, paddingVertical: Spacing.sm,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  setLabel: { flexBasis: 88, flexGrow: 1 },
-  setValue: { flexBasis: 140, flexGrow: 2, fontWeight: '600', fontVariant: ['tabular-nums'] },
-  records: {
-    gap: Spacing.sm,
-    ...ContentLayout.card,
-  },
+  performance: { gap: Spacing.xs },
+  totals: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.md, padding: Spacing.lg, borderRadius: Radius.control },
+  total: { flexGrow: 1, flexBasis: 96, gap: Spacing.xs },
+  totalValue: { ...Typography.heading, fontVariant: ['tabular-nums'] },
+  exercise: { borderTopWidth: StyleSheet.hairlineWidth },
+  exerciseHeading: { minHeight: Layout.controlHeight, flexDirection: 'row', alignItems: 'baseline', gap: Spacing.sm,
+    paddingVertical: Spacing.sm },
+  exerciseNumber: { fontVariant: ['tabular-nums'] },
+  exerciseTitle: { flex: 1, minWidth: 0 },
+  loggedSet: { flexDirection: 'row', flexWrap: 'wrap', columnGap: Spacing.sm, rowGap: Spacing.xs,
+    paddingVertical: Spacing.sm, paddingHorizontal: Spacing.xs, borderTopWidth: StyleSheet.hairlineWidth },
+  setLabel: { flexBasis: 80, flexGrow: 0 },
+  setData: { flexBasis: 145, flexGrow: 1, minWidth: 0, gap: Spacing.xs },
+  measurements: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
+  measurement: { flexBasis: 60, flexGrow: 1 },
+  setValue: { fontWeight: '600', fontVariant: ['tabular-nums'] },
   recordsHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.sm,
     marginBottom: Spacing.xs,
-  },
-  trophy: {
-    width: 72,
-    height: 72,
   },
   recordsHeading: {
     flex: 1,

@@ -525,6 +525,10 @@
     "channel": "Таймер отдыха"
   },
   "workoutHistoryJournal": {
+    "latestWorkout": "Последняя тренировка",
+    "weight": "Вес",
+    "reps": "Повторы",
+    "distance": "Дистанция",
     "workoutTitle": "Тренировка",
     "workoutCount": "Тренировок: {{total}}",
     "activity": "Активность",

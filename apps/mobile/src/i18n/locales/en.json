@@ -521,6 +521,10 @@
     "channel": "Rest timer"
   },
   "workoutHistoryJournal": {
+    "latestWorkout": "Latest workout",
+    "weight": "Weight",
+    "reps": "Reps",
+    "distance": "Distance",
     "workoutTitle": "Workout",
     "workoutCount": "Workouts: {{total}}",
     "activity": "Activity",

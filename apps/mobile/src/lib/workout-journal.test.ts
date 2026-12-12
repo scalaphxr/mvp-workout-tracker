@@ -5,7 +5,7 @@ import en from '../i18n/locales/en.json';
 import ru from '../i18n/locales/ru.json';
 import { formatWeight } from './format';
 import {
-  formatJournalDuration, formatLoggedSet, workoutDetailMode, workoutJournalMonths, workoutJournalTitle,
+  formatJournalDuration, loggedSetMeasurements, workoutDetailMode, workoutJournalMonths, workoutJournalTitle, workoutLedger,
 } from './workout-journal';
 
 async function translator(lng: 'ru' | 'en') {
@@ -30,6 +30,16 @@ it('merges activity and workout dates before limiting the preview and groups by 
   expect(order(10)).toEqual([['2026-10', ['october', 'walk']], ['2026-09', ['september']]]);
   expect(order(2)).toEqual([['2026-10', ['october', 'walk']]]);
   expect(workoutJournalMonths([], [activity], 3)[0]?.[1][0]?.kind).toBe('activity');
+
+  const preview = workoutLedger(workouts, [activity], 2, true);
+  expect(preview.feature?.workout.session.id).toBe('october');
+  expect(preview.months.map(([month, entries]) => [month, entries.map((entry) => entry.kind)]))
+    .toEqual([['2026-10', ['activity']]]);
+  expect(workoutLedger(workouts, [activity], 1, true).months).toEqual([]);
+  expect(workoutLedger(workouts, [activity], 2, false)).toMatchObject({ feature: null, months: [['2026-10', [
+    { kind: 'workout' }, { kind: 'activity' },
+  ]]] });
+  expect(workoutLedger(workouts.slice(0, 1), [activity], 2, true)).toMatchObject({ feature: null });
 });
 
 it('uses the day title first, with program and free-workout fallbacks', () => {
@@ -50,14 +60,18 @@ it('shows actual strength, bodyweight, hold and cardio measurements with existin
   const empty = { weight_kg: null, reps: null, duration_sec: null, distance_m: null, speed_kmh: null,
     incline_pct: null, resistance_level: null, avg_hr: null, calories: null };
   const display = (fields: Partial<Record<keyof typeof empty, number>>, tracking?: 'weight_reps' | 'reps' | 'time' | 'distance_time') =>
-    formatLoggedSet(t, 'en', (kg) => formatWeight(t, 'en', kg, 'lb'), { ...empty, ...fields }, tracking);
-  expect(display({ weight_kg: 80, reps: 8 }, 'weight_reps')).toBe('176.4 lb × 8');
-  expect(display({ weight_kg: 0, reps: 8 }, 'weight_reps')).toBe('0 lb × 8');
-  expect(display({ reps: 1 }, 'weight_reps')).toBe('1 rep');
-  expect(display({ reps: 8 }, 'reps')).toBe('Body weight × 8');
-  expect(display({ duration_sec: 45 }, 'time')).toBe('45 s');
-  expect(display({ duration_sec: 1500, distance_m: 3200, speed_kmh: 8 }, 'distance_time')).toBe('25 min · 3.2 km, 8 km/h');
-  expect(display({})).toBe('No measurements recorded');
+    loggedSetMeasurements(t, 'en', (kg) => formatWeight(t, 'en', kg, 'lb'), { ...empty, ...fields }, tracking);
+  const values = (logged: ReturnType<typeof display>) => logged.fields.map(({ key, value }) => [key, value]);
+  expect(values(display({ weight_kg: 80, reps: 8 }, 'weight_reps'))).toEqual([['weight', '176.4 lb'], ['reps', '8']]);
+  expect(values(display({ weight_kg: 0, reps: 8 }, 'weight_reps'))).toEqual([['weight', '0 lb'], ['reps', '8']]);
+  expect(values(display({ reps: 1 }, 'weight_reps'))).toEqual([['reps', '1']]);
+  expect(values(display({ reps: 8 }, 'reps'))).toEqual([['weight', 'Body weight'], ['reps', '8']]);
+  expect(values(display({ duration_sec: 45 }, 'time'))).toEqual([['time', '45 s']]);
+  const cardio = display({ duration_sec: 1500, distance_m: 3200, speed_kmh: 8 }, 'distance_time');
+  expect(values(cardio)).toEqual([['time', '25 min'], ['distance', '3.2 km']]);
+  expect(cardio.extra).toBe('8 km/h');
+  expect(values(display({ duration_sec: 0, distance_m: 0 }, 'distance_time'))).toEqual([['time', '0 s'], ['distance', '0 km']]);
+  expect(display({})).toEqual({ fields: [], extra: '' });
 });
 
 it('preserves actual duration and localizes values without rounding a short session up to a minute', async () => {

@@ -2,7 +2,7 @@ import type { ActivityLogRow, Exercise, SessionRow, SetLogRow } from '@mvp/schem
 import type { TFunction } from 'i18next';
 
 import type { WorkoutTotals } from '../data/history';
-import { formatCardio, formatDuration, formatNumber, toLocalDate } from './format';
+import { formatCardio, formatDistance, formatDuration, formatNumber, toLocalDate } from './format';
 
 export type JournalWorkout = Pick<WorkoutTotals, 'dayTitle' | 'programTitle' | 'exerciseCount' | 'durationSec'> & {
   session: Pick<SessionRow, 'id' | 'started_at' | 'program_id'>;
@@ -31,6 +31,15 @@ export function workoutJournalMonths(workouts: readonly JournalWorkout[], activi
   return [...months.entries()];
 }
 
+/** Feature the leading workout only if it is the newest entry; it occupies one preview slot. */
+export function workoutLedger(workouts: readonly JournalWorkout[], activities: readonly JournalActivity[], limit: number, preview: boolean) {
+  const months = workoutJournalMonths(workouts, activities, limit);
+  const leading = months[0]?.[1][0];
+  if (!preview || leading?.kind !== 'workout') return { feature: null, months };
+  const [month, entries] = months[0]!;
+  return { feature: leading, months: entries.length > 1 ? [[month, entries.slice(1)] as const, ...months.slice(1)] : months.slice(1) };
+}
+
 export function workoutJournalTitle(day: string, program: string, fallback: string) {
   const title = day.trim() || program.trim() || fallback;
   return { title, program: program.trim() !== title ? program.trim() : '' };
@@ -51,23 +60,21 @@ export function formatJournalDuration(t: TFunction, seconds: number) {
   return sec ? `${hoursAndMinutes} ${t('units.sec', { value: sec })}` : hoursAndMinutes;
 }
 
-/** Display only actual measurements; a missing weight is not a recorded zero. */
-export function formatLoggedSet(
+/** Separate recorded measurements for the ledger; missing values never become zero or a plan. */
+export function loggedSetMeasurements(
   t: TFunction, locale: string, weight: (kg: number) => string,
   set: Pick<SetLogRow, 'weight_kg' | 'reps' | 'duration_sec' | 'distance_m' | 'speed_kmh' | 'incline_pct' |
     'resistance_level' | 'avg_hr' | 'calories'>,
   tracking?: Exercise['tracking'],
-): string {
-  const { reps: count, weight_kg: kg } = set;
-  const bodyweight = tracking === 'reps' && (kg === null || kg === 0);
-  let strength = kg !== null && !bodyweight ? weight(kg) : null;
-  if (count !== null) {
-    const reps = formatNumber(count, locale);
-    strength = bodyweight ? t('workoutHistoryJournal.bodyweightReps', { reps })
-      : strength !== null ? t('summary.nextWeight', { weight: strength, reps })
-        : t('workoutHistoryJournal.loggedReps', { count, reps });
-  }
-  const duration = set.duration_sec === null ? null : formatJournalDuration(t, set.duration_sec);
-  const cardio = formatCardio(t, locale, { ...set, duration_sec: null });
-  return [strength, duration, cardio].filter(Boolean).join(' · ') || t('workoutHistoryJournal.noSetMeasurements');
+) {
+  const { reps, weight_kg: kg, duration_sec: seconds, distance_m: meters } = set;
+  const bodyweight = tracking === 'reps' && reps !== null && (kg === null || kg === 0);
+  const fields: { key: string; label: string; value: string }[] = [];
+  const load = bodyweight ? t('kind.bodyweight') : kg === null ? null : weight(kg);
+  if (load !== null) fields.push({ key: 'weight', label: t('workoutHistoryJournal.weight'), value: load });
+  if (reps !== null) fields.push({ key: 'reps', label: t('workoutHistoryJournal.reps'), value: formatNumber(reps, locale) });
+  if (seconds !== null) fields.push({ key: 'time', label: t('summary.duration'), value: formatJournalDuration(t, seconds) });
+  if (meters !== null) fields.push({ key: 'distance', label: t('workoutHistoryJournal.distance'), value: formatDistance(t, locale, meters) });
+  const extra = formatCardio(t, locale, { ...set, duration_sec: null, distance_m: null });
+  return { fields, extra };
 }
