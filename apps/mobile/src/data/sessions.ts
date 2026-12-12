@@ -55,6 +55,7 @@ import {
 import { listWeights, localDate, weightAmong, weightOn } from './body';
 import { type DataContext, fresh } from './context';
 import { addItem, createProgram, getProgramTree, replaceExercise } from './programs';
+import { programSlotRevision } from './program-position-outcome';
 import { captureWorkoutRoster, discardWorkoutRoster, persistWorkoutOutcomes, recordWorkoutSplit } from './workout-outcomes';
 
 // --- Where the user is in a program ---
@@ -168,7 +169,7 @@ export function startSession(
   ctx: DataContext,
   programId: string,
   dayId: string,
-  options?: { historical?: boolean; capturePositionOutcomes?: boolean },
+  options?: { historical?: boolean },
 ): SessionRow {
   const running = options?.historical ? null : activeSession(ctx);
   if (running) return running;
@@ -213,8 +214,15 @@ export function startSession(
     for (let offset = 0; offset < rows.length; offset += 100) {
       tx.insert(session_exercises).values(rows.slice(offset, offset + 100)).run();
     }
-    // Keep production callers off until sync and account wipe explicitly cover outcome rows.
-    if (options?.capturePositionOutcomes && !options.historical) captureWorkoutRoster(inTx, session.id, rows);
+    // Capture the starting roster, never a reconstructed roster for historical or resumed workouts.
+    if (!options?.historical) {
+      const day = tx.select().from(program_days).where(and(eq(program_days.id, dayId),
+        eq(program_days.program_id, programId), eq(program_days.kind, 'regular'), isNull(program_days.deleted_at))).get();
+      if (day) captureWorkoutRoster(inTx, session.id, rows.map((row, i) => {
+        const item = items[i]!;
+        return { ...row, slotRevision: programSlotRevision(item, item.program_day_id === day.id ? day : block!) };
+      }));
+    }
     return session;
   });
 }

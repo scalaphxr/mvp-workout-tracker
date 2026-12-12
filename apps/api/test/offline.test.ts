@@ -10,19 +10,22 @@ import {
   emailCodes,
   programs,
   sessionExercises,
+  sessionPositionOutcomes,
   sessions,
   setLogs,
   users,
 } from '@mvp/db';
+import { session_position_outcomes } from '@mvp/db/sqlite';
 import { createTestDb } from '@mvp/db/sqlite/testing';
 import { uuidv7 } from '@mvp/domain';
-import type { SyncPullResponse, SyncPushResponse } from '@mvp/schemas';
+import type { SessionPositionOutcomeRow, SyncPullResponse, SyncPushResponse } from '@mvp/schemas';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { DataContext } from '../../mobile/src/data/context';
 import { createCustomExercise, listCustomExercises } from '../../mobile/src/data/custom-exercises';
 import { createGymProfile } from '../../mobile/src/data/gym';
 import { updateWorkoutDetails } from '../../mobile/src/data/history';
+import { getProgramPositionSuggestion } from '../../mobile/src/data/program-position-suggestion';
 import { addItem, createProgram, getProgramTree, updateProgram } from '../../mobile/src/data/programs';
 import {
   addFreeExercise,
@@ -37,7 +40,7 @@ import {
   startFreeSession,
   startSession,
 } from '../../mobile/src/data/sessions';
-import { pendingCount, runSync, type SyncTransport } from '../../mobile/src/data/sync';
+import { pendingChanges, pendingCount, runSync, type SyncTransport } from '../../mobile/src/data/sync';
 import { createApp } from '../src/app';
 
 const ADMIN_TOKEN = 'test-admin-token-123';
@@ -81,15 +84,16 @@ function online(token: string): SyncTransport {
       const response = await app.request('/v1/sync/push', {
         method: 'POST',
         headers,
-        body: JSON.stringify({ device_id: uuidv7(1, new Uint8Array(10)), changes }),
+        body: JSON.stringify({ device_id: uuidv7(1, new Uint8Array(10)), session_position_outcomes: '1', changes }),
       });
       expect(response.status).toBe(200);
       return (await response.json()) as SyncPushResponse;
     },
-    async pull(cursor) {
-      const response = await app.request(`/v1/sync/pull?custom_exercises=1${cursor ? `&cursor=${cursor}` : ''}`, {
-        headers,
-      });
+    async pull(cursor, outcomeCursor) {
+      const query = new URLSearchParams({ custom_exercises: '1', session_position_outcomes: '1' });
+      if (cursor) query.set('cursor', cursor);
+      if (outcomeCursor) query.set('outcome_cursor', outcomeCursor);
+      const response = await app.request(`/v1/sync/pull?${query}`, { headers });
       expect(response.status).toBe(200);
       return (await response.json()) as SyncPullResponse;
     },
@@ -170,6 +174,11 @@ describe('a workout done without a network', () => {
     expect(await runSync(ctx, network)).toEqual({ pushed: 0, pulled: 0 });
     expect(await runSync(ctx, network)).toEqual({ pushed: 0, pulled: 0 });
     expect(await serverCounts()).toEqual({ programs: 1, sessions: 1, exercises: 1, sets: 3 });
+    const [snapshot] = ctx.db.select().from(session_position_outcomes).all();
+    expect(snapshot?.slot_revision).toEqual(expect.any(String));
+    expect(await database.db.select().from(sessionPositionOutcomes)).toMatchObject([
+      { sessionId, outcome: 'performed', slotRevision: snapshot?.slot_revision },
+    ]);
   });
 
   it('survives a request that fails half-way: the queue is sent again', async () => {
@@ -205,6 +214,8 @@ describe('a workout done without a network', () => {
     expect(pulled.pulled).toBeGreaterThan(0);
 
     expect(getSession(second, sessionId)).toEqual(getSession(first, sessionId));
+    expect(second.db.select().from(session_position_outcomes).all())
+      .toEqual(first.db.select().from(session_position_outcomes).all());
     expect(lastFinishedSession(second)!.id).toBe(sessionId);
     expect(nextWorkout(second, programId)).toMatchObject({ cycle: 2 });
     expect(sessionSummary(second, sessionId)!.exercises[0]!.plan).toMatchObject({
@@ -214,6 +225,49 @@ describe('a workout done without a network', () => {
     // What came from the server is not sent back to it.
     expect(pendingCount(second)).toBe(0);
     expect(await runSync(second, online(token))).toEqual({ pushed: 0, pulled: 0 });
+  });
+
+  it('accepts a legacy outcome JSON without a revision and never backfills it on replay', async () => {
+    const first = await phone(1);
+    trainOffline(first);
+    const network = online(await signIn('anna@example.com'));
+    const [snapshot] = first.db.select().from(session_position_outcomes).all();
+    const { slot_revision, ...legacy } = snapshot!;
+    const { changes } = pendingChanges(first);
+    const outcome = (row: SessionPositionOutcomeRow) => ({
+      table: 'session_position_outcomes', op: 'upsert', row,
+    } as const);
+    const response = await network.push([...changes.filter(({ table }) => table !== 'session_position_outcomes'), outcome(legacy)]);
+    expect(response.rejected).toEqual([]);
+    expect(response.accepted).toContain(legacy.id);
+    expect(await database.db.select().from(sessionPositionOutcomes)).toMatchObject([{ slotRevision: null }]);
+    expect((await network.push([outcome({ ...legacy, slot_revision })])).rejected)
+      .toEqual([{ id: legacy.id, code: 'validation_error' }]);
+
+    const second = await phone(2);
+    await runSync(second, network);
+    expect(second.db.select().from(session_position_outcomes).all()).toEqual([{ ...legacy, slot_revision: null }]);
+  });
+
+  it('matches synced revisions even when the workout device is behind the plan device', async () => {
+    const fast = await phone(2);
+    const program = createProgram(fast, { title: 'Bench', firstDayTitle: 'Day 1' });
+    const [day] = getProgramTree(fast, program.id)!.days;
+    const item = addItem(fast, day!.id, BENCH, { sets: 3, rep_min: 8, rep_max: 10, rest_sec: 60, target_rir: null });
+    const network = online(await signIn('anna@example.com'));
+    await runSync(fast, network);
+
+    const slow = await phone(1);
+    await runSync(slow, network);
+    for (let count = 0; count < 3; count++) {
+      const session = startSession(slow, program.id, day!.id);
+      expect(session.started_at < item.updated_at).toBe(true);
+      finishSession(slow, session.id, facts, { smart: false });
+    }
+    expect(getProgramPositionSuggestion(slow, item.id)).toEqual({ kind: 'review' });
+    await runSync(slow, network);
+    await runSync(fast, network);
+    expect(getProgramPositionSuggestion(fast, item.id)).toEqual({ kind: 'review' });
   });
 
   it('carries changes both ways between two phones', async () => {

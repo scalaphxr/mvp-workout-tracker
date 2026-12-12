@@ -7,7 +7,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { ScreenGlow } from '@/components/gradients';
 import { ScreenHeader } from '@/components/screen-header';
-import { ContentLayout, Layout, Spacing } from '@/constants/theme';
+import { ContentLayout, Spacing } from '@/constants/theme';
 import { useLocale } from '@/hooks/use-locale';
 import { useTheme } from '@/hooks/use-theme';
 
@@ -49,12 +49,7 @@ export function ProgressExercisePicker({
       onRequestClose={close}>
       <SafeAreaView edges={['top', 'bottom']} style={[styles.fill, { backgroundColor: theme.background }]}>
         <ScreenGlow />
-        <ScreenHeader title={t('progress.chooseExercise')} safeTop={false} trailing={(
-          <Pressable accessibilityRole="button" accessibilityLabel={t('summary.close')} onPress={close}
-            style={({ pressed }) => [styles.close, pressed && styles.pressed]}>
-            <Ionicons name="close" size={24} color={theme.text} />
-          </Pressable>
-        )} />
+        <ScreenHeader title={t('progress.chooseExercise')} safeTop={false} topSpacing={Spacing.lg} backInTitle onBack={close} />
         <View style={[styles.fill, { marginLeft: insets.left, marginRight: insets.right }]}>
           <View style={styles.content}>
             <TextField label={t('progress.searchExercise')} placeholder={t('progress.searchExercise')} value={query}
@@ -93,7 +88,6 @@ const styles = StyleSheet.create({
     flex: 1,
     ...ContentLayout.screen,
   },
-  close: { width: Layout.touchTarget, height: Layout.touchTarget, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.65 },
   row: {
     borderBottomWidth: StyleSheet.hairlineWidth,

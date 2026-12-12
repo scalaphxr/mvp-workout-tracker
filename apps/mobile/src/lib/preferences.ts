@@ -36,6 +36,8 @@ export interface Preferences {
   aiEnabled: boolean;
   /** The last answers to the questionnaire: the next one starts from them. */
   lastAnswers: Answers | null;
+  weightCheckInSkippedOn: string | null;
+  weightReminderOffered: boolean;
   reminders: {
     /** Days of the week, 1 – Monday … 7 – Sunday. */
     workout: TimedReminder & { days: number[] };
@@ -60,6 +62,8 @@ export const DEFAULT_PREFERENCES: Preferences = {
   intervalFeedback: { sound: true, vibration: true, prepareSec: 3 },
   aiEnabled: false,
   lastAnswers: null,
+  weightCheckInSkippedOn: null,
+  weightReminderOffered: false,
   reminders: {
     workout: { enabled: false, time: '18:00', days: [1, 3, 5] },
     weight: { enabled: false, time: '08:00' },
@@ -84,13 +88,33 @@ function read(): Preferences {
   }
 }
 
-export const usePreferences = create<Preferences & { set(patch: Partial<Preferences>): void }>(
-  (set, get) => ({
+export const usePreferences = create<Preferences & {
+  set(patch: Partial<Preferences>): void;
+  setTheme(theme: Preferences['theme']): void;
+}>((set, get) => {
+  let themeWritePending = false;
+
+  function persist() {
+    themeWritePending = false;
+    const { set: _set, setTheme: _setTheme, ...preferences } = get();
+    settingsStorage.set(STORAGE_KEY, JSON.stringify(preferences));
+  }
+
+  return {
     ...read(),
     set(patch) {
       set(patch);
-      const { set: _set, ...preferences } = { ...get(), ...patch };
-      settingsStorage.set(STORAGE_KEY, JSON.stringify(preferences));
+      persist();
     },
-  }),
-);
+    setTheme(theme) {
+      if (get().theme === theme) return;
+      set({ theme });
+      if (themeWritePending) return;
+      themeWritePending = true;
+      // Let the theme repaint before doing a synchronous settings write.
+      const flush = () => { if (themeWritePending) persist(); };
+      if (typeof requestIdleCallback === 'function') requestIdleCallback(flush, { timeout: 250 });
+      else setTimeout(flush, 0);
+    },
+  };
+});

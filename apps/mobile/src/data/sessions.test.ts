@@ -11,7 +11,7 @@ import {
   listActivities,
   saveActivity,
 } from './activities';
-import { deleteWeight, listWeights, setWeight, weightOn } from './body';
+import { deleteWeight, latestWeightBefore, listWeights, setWeight, weightOn } from './body';
 import type { DataContext } from './context';
 import {
   deleteIntervalPreset,
@@ -645,13 +645,14 @@ describe('the queue of unsent rows', () => {
 
     const { changes } = pendingChanges(ctx, 1000);
     const tables = changes.map((change) => change.table);
-    // Parents first: the server needs a workout before its exercises, those before sets.
+    // Parents first: the server needs the workout before its exercises and outcomes.
     expect([...new Set(tables)]).toEqual([
       'program_state',
       'progression_state',
       'sessions',
       'session_exercises',
       'set_logs',
+      'session_position_outcomes',
     ]);
     expect(tables.filter((table) => table === 'set_logs')).toHaveLength(3);
     expect(tables.filter((table) => table === 'sessions')).toHaveLength(1);
@@ -952,6 +953,16 @@ describe('stage 4 data', () => {
     deleteWeight(ctx, '2026-10-03');
     expect(listWeights(ctx)).toEqual([{ date: '2026-10-04', weight_kg: 84.4 }]);
     expect(() => setWeight(ctx, '2026-10-05', 5)).toThrow();
+  });
+
+  it('uses the last non-deleted earlier measurement as the check-in hint', () => {
+    setWeight(ctx, '2026-10-03', 85);
+    setWeight(ctx, '2026-10-04', 84.6);
+    setWeight(ctx, '2026-10-05', 84);
+    expect(latestWeightBefore(ctx, '2026-10-05')).toEqual({ date: '2026-10-04', weight_kg: 84.6 });
+    deleteWeight(ctx, '2026-10-04');
+    expect(latestWeightBefore(ctx, '2026-10-05')).toEqual({ date: '2026-10-03', weight_kg: 85 });
+    expect(latestWeightBefore(ctx, '2026-10-03')).toBeUndefined();
   });
 
   it('takes the entry written last when two devices logged the same day', () => {

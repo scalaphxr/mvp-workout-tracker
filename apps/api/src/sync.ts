@@ -275,12 +275,15 @@ const HANDLERS: { [T in SyncTable]: Handler<T> } = {
       programItemId: row.program_item_id,
       outcome: row.outcome,
       replacementExerciseId: row.replacement_exercise_id,
+      slotRevision: row.slot_revision ?? null,
     }),
     fromDb: (row) => ({
       session_id: as(row.sessionId),
       program_item_id: as(row.programItemId),
       outcome: as(row.outcome),
       replacement_exercise_id: as(row.replacementExerciseId),
+      // Preserve the wire shape of legacy rows; missing revisions stay unknown.
+      ...(typeof row.slotRevision === 'string' ? { slot_revision: row.slotRevision } : {}),
     }),
   },
   set_logs: {
@@ -492,6 +495,8 @@ async function upsertOutcome(db: Db, userId: string, input: unknown): Promise<Re
       entry.programItemId !== row.program_item_id)) return 'validation_error';
 
     if (existing.length) {
+      // Revision is write-once, including null for legacy snapshots. Never rebind on a retry.
+      if (row.slot_revision != null && existing[0]!.slotRevision !== row.slot_revision) return 'validation_error';
       const updatedAt = new Date(row.updated_at);
       await tx.update(table).set({
         outcome: row.outcome, replacementExerciseId: row.replacement_exercise_id,
@@ -501,7 +506,7 @@ async function upsertOutcome(db: Db, userId: string, input: unknown): Promise<Re
     }
     const inserted = await tx.insert(table).values({
       id: row.id, ownerId: userId, sessionId: row.session_id, programItemId: row.program_item_id,
-      outcome: row.outcome, replacementExerciseId: row.replacement_exercise_id,
+      outcome: row.outcome, replacementExerciseId: row.replacement_exercise_id, slotRevision: row.slot_revision ?? null,
       createdAt: new Date(row.created_at), updatedAt: new Date(row.updated_at), deletedAt: date(row.deleted_at),
     }).onConflictDoNothing().returning({ id: table.id });
     return inserted.length ? null : 'validation_error';

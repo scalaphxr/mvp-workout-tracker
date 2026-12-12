@@ -253,7 +253,8 @@ function DayPlan({ date, isToday }: { date: string; isToday: boolean }) {
         ) : (
           <>
             <ThemedText themeColor="textSecondary">{t('week.noPrograms')}</ThemedText>
-            <Button variant="secondary" title={t('today.toPrograms')} onPress={() => router.dismissTo('/programs')} />
+            <Button variant="secondary" title={t('today.toPrograms')}
+              onPress={() => router.dismissTo({ pathname: '/exercises', params: { section: 'programs' } })} />
           </>
         )}
       </View>

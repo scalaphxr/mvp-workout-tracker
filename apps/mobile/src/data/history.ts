@@ -390,7 +390,3 @@ export function workoutCalendarDays(ctx: DataContext) {
   const activities = activityStartTimes(ctx).map((time) => toLocalDate(new Date(time)));
   return { workouts, recorded: new Set([...workouts, ...activities]) };
 }
-
-export function recordedWorkoutDays(ctx: DataContext): Set<string> {
-  return workoutCalendarDays(ctx).recorded;
-}

@@ -167,6 +167,7 @@ export const session_position_outcomes = sqliteTable(
     program_item_id: text('program_item_id').notNull(),
     outcome: text('outcome', { enum: ['performed', 'removed', 'skipped', 'unknown', 'replaced'] }).notNull(),
     replacement_exercise_id: text('replacement_exercise_id'),
+    slot_revision: text('slot_revision'),
   },
   (t) => [
     uniqueIndex('session_position_outcomes_position_idx').on(t.session_id, t.program_item_id),
@@ -296,7 +297,7 @@ export const rowShapesMatch: [
   Same<typeof sessions.$inferSelect, SessionRow>,
   Same<typeof session_exercises.$inferSelect, SessionExerciseRow>,
   Same<typeof set_logs.$inferSelect, SetLogRow>,
-  Same<typeof session_position_outcomes.$inferSelect, SessionPositionOutcomeRow>,
+  Same<typeof session_position_outcomes.$inferSelect, Omit<SessionPositionOutcomeRow, 'slot_revision'> & { slot_revision: string | null }>,
   Same<typeof body_logs.$inferSelect, BodyLogRow>,
   Same<typeof interval_presets.$inferSelect, IntervalPresetRow>,
   Same<typeof activity_logs.$inferSelect, ActivityLogRow>,

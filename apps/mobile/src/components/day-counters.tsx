@@ -11,7 +11,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { useAppleHealthSteps } from '@/lib/apple-health';
 import { foodSummary, readFoodEntries } from '@/lib/food-log';
 import { hasUnclaimedGuestGoals } from '@/lib/food-goals';
-import { formatNumber } from '@/lib/format';
+import { formatNumber, toLocalDate } from '@/lib/format';
 import { useLocal } from '@/lib/local';
 import { circleProgressPath } from '@/lib/motion';
 import { usePreferences } from '@/lib/preferences';
@@ -19,11 +19,12 @@ import { parseWeekDate } from '@/lib/week';
 
 import { GraffitiIcon } from './graffiti-icon';
 import { AnimatedNumber, AnimatedProgressPath } from './motion';
+import { ThemedText } from './themed-text';
 
 const STEP_SCALE = 10_000;
 const RING_MAX_SIZE = 64;
 const RING_RADIUS = 43;
-const RING_WIDTH = 10;
+const RING_WIDTH = 6;
 const CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 const ACTIVITY_SCALE = 35;
 
@@ -48,22 +49,25 @@ export function DayCounters({ date }: { date: string }) {
       activityMinutes: Math.round(activitySeconds / 60),
     };
   }, [date, account]);
+  // Preview the four rings without writing sample activity or food to the diary.
+  const preview = __DEV__ && date === toLocalDate(new Date());
   const counters = [
     {
-      icon: 'steps', amount: steps, label: t('appleHealth.metrics.steps'),
+      icon: 'steps', amount: preview ? 7350 : steps, label: t('appleHealth.metrics.steps'),
       color: theme.accent, track: theme.accentSoft, scale: STEP_SCALE,
     },
     {
-      icon: 'calories', amount: data?.totals.kcal ?? calories, label: t('today.counterCalories'),
+      icon: 'calories', amount: preview ? 980 : data?.totals.kcal ?? calories, label: t('today.counterCalories'),
       color: theme.highlight, track: theme.highlightSoft,
-      scale: account ? goals?.kcal_target : hasUnclaimedGuestGoals() ? kcalGoal : undefined,
+      scale: preview ? 2200 : account ? goals?.kcal_target : hasUnclaimedGuestGoals() ? kcalGoal : undefined,
     },
     {
-      icon: 'activity', amount: activityMinutes, label: t('stitch.activityMinutes'),
+      icon: 'activity', amount: preview ? 29 : activityMinutes, label: t('stitch.activityMinutes'),
       color: theme.activityInk, track: theme.activitySoft, scale: ACTIVITY_SCALE,
     },
     {
-      icon: 'food', amount: data ? Object.values(data.meals).reduce((total, meal) => total + meal.length, 0) : mealCount, label: t('today.counterFood'),
+      icon: 'food', amount: preview ? 1 : data ? Object.values(data.meals).reduce((total, meal) => total + meal.length, 0) : mealCount,
+      label: t('today.counterFood'),
       color: theme.nutritionInk, track: theme.nutritionSoft, scale: 3,
     },
   ] as const;
@@ -71,7 +75,7 @@ export function DayCounters({ date }: { date: string }) {
   const ringSpace = contentWidth - 2 * Spacing.sm - (counters.length - 1) * Spacing.xs;
   const ringSize = Math.min(RING_MAX_SIZE, ringSpace / counters.length);
 
-  return (
+  const rings = (
     <View style={styles.row}>
       {counters.map(({ icon, amount: total, label, color, track, scale }) => {
         const value = total === null ? '—' : formatNumber(Math.round(total), locale);
@@ -84,7 +88,7 @@ export function DayCounters({ date }: { date: string }) {
             key={icon}
             accessible
             accessibilityRole={progress === null ? undefined : 'progressbar'}
-            accessibilityLabel={`${label}, ${spokenValue}`}
+            accessibilityLabel={[label, spokenValue, preview && t('today.counterPreview')].filter(Boolean).join(', ')}
             aria-valuemin={progress === null ? undefined : 0}
             aria-valuemax={progress === null ? undefined : 100}
             aria-valuenow={progress === null ? undefined : Math.round(progress * 100)}
@@ -114,6 +118,10 @@ export function DayCounters({ date }: { date: string }) {
       })}
     </View>
   );
+  return preview ? <View>
+    {rings}
+    <ThemedText type="small" themeColor="textSecondary" style={styles.previewLabel}>{t('today.counterPreview')}</ThemedText>
+  </View> : rings;
 }
 
 const styles = StyleSheet.create({
@@ -122,6 +130,7 @@ const styles = StyleSheet.create({
     gap: Spacing.xs,
     paddingHorizontal: Spacing.sm,
   },
+  previewLabel: { ...Typography.caption, textAlign: 'center', marginTop: Spacing.xs },
   counter: {
     flex: 1,
     minWidth: 0,

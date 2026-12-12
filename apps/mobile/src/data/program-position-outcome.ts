@@ -23,6 +23,15 @@ export function classifyCompletedPosition(evidence: CompletedPositionEvidence): 
   return { kind: terminal.kind };
 }
 
+/** Equality over existing sync row versions, not a comparison to workout timestamps.
+ * Include the owning day ID (including for shared slots), so a move cannot alias another day.
+ * Like sync, this cannot distinguish concurrent or legacy writes reusing the same row version. */
+export function programSlotRevision(
+  item: { updated_at: string }, day: { id: string; updated_at: string },
+): string {
+  return JSON.stringify([item.updated_at, day.id, day.updated_at]);
+}
+
 export interface ProgramPositionSnapshot {
   readonly sessionId: string;
   /** Stable position identity, independent of exercise ID and session display order. */

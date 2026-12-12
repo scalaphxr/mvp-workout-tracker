@@ -15,7 +15,7 @@ import { dateFromCalendarDay } from '@/lib/week';
 import { HeaderStrip, HeaderUnderline } from './header-strip';
 import { ThemedText } from './themed-text';
 
-export function DateHeaderStrip({ onOpenCalendar, calendarTestID, ...week }: {
+export function DateHeaderStrip({ onOpenCalendar, calendarTestID, kind = 'workout', ...week }: {
   today: number;
   selected: number;
   position: SharedValue<number>;
@@ -23,16 +23,17 @@ export function DateHeaderStrip({ onOpenCalendar, calendarTestID, ...week }: {
   onSelect: (day: number) => void;
   onOpenCalendar: () => void;
   calendarTestID?: string;
+  kind?: 'workout' | 'food';
 }) {
   const { t } = useTranslation();
   const theme = useTheme();
 
   return (
     <HeaderStrip>
-      <WeekStrip {...week} />
+      <WeekStrip {...week} kind={kind} />
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={t('week.openTodayCalendar')}
+        accessibilityLabel={t(kind === 'food' ? 'food.openCalendar' : 'week.openTodayCalendar')}
         testID={calendarTestID}
         onPress={onOpenCalendar}
         style={({ pressed }) => [styles.calendarButton, pressed && styles.pressed]}>
@@ -43,19 +44,20 @@ export function DateHeaderStrip({ onOpenCalendar, calendarTestID, ...week }: {
 }
 
 function WeekStrip({
-  today, selected, position, recorded, onSelect,
+  today, selected, position, recorded, onSelect, kind,
 }: {
   today: number;
   selected: number;
   position: SharedValue<number>;
   recorded: ReadonlySet<string>;
   onSelect: (day: number) => void;
+  kind: 'workout' | 'food';
 }) {
   const { t } = useTranslation();
   const locale = useLocale();
   const theme = useTheme();
   const router = useRouter();
-  const plans = usePlannedWorkouts((state) => state.plans);
+  const plans = usePlannedWorkouts((state) => kind === 'workout' ? state.plans : undefined);
   const { fontScale } = useWindowDimensions();
   const [width, setWidth] = useState(0);
   const trackStart = selected - 2;
@@ -77,7 +79,7 @@ function WeekStrip({
         const visible = Math.abs(index - selected) <= 1;
         const nearbyLabel = nearbyLabels[index - today + 1];
         const done = recorded.has(date);
-        const plan = plans[date];
+        const plan = plans?.[date];
         return (
           <DateCell key={date} index={index} cell={cell} position={position}>
             <Pressable
@@ -90,7 +92,7 @@ function WeekStrip({
               accessibilityLabel={[
                 full.format(day),
                 nearbyLabel,
-                done && t('week.trained'),
+                done && t(kind === 'food' ? 'food.loggedDay' : 'week.trained'),
                 plan && t('week.plannedAt', { time: plan.time }),
               ].filter(Boolean).join(', ')}
               accessibilityActions={focused ? [
@@ -102,8 +104,8 @@ function WeekStrip({
                 if (actionName === 'nextDay') onSelect(selected + 1);
               }}
               onPress={() => {
-                if (focused) router.push({ pathname: '/week/[date]', params: { date } });
-                else onSelect(index);
+                if (!focused) onSelect(index);
+                else if (kind === 'workout') router.push({ pathname: '/week/[date]', params: { date } });
               }}
               style={({ pressed }) => [
                 styles.day,
@@ -114,10 +116,10 @@ function WeekStrip({
                 {nearbyLabel ?? weekday.format(day)}
               </ThemedText>
               <View style={styles.dateRow}>
-                <ThemedText type="smallBold" numberOfLines={1} style={styles.label}>
+                <ThemedText type="smallBold" numberOfLines={1} adjustsFontSizeToFit={kind === 'food'} style={styles.label}>
                   {short.format(day)}
                 </ThemedText>
-                {done && <View style={[styles.dot, { backgroundColor: theme.accent }]} />}
+                {done && <View style={[styles.dot, { backgroundColor: kind === 'food' ? theme.nutritionInk : theme.accent }]} />}
                 {plan && <Ionicons name="time" size={10} color={theme.highlight} />}
               </View>
             </Pressable>
@@ -145,7 +147,12 @@ function DateCell({ index, cell, position, children }: PropsWithChildren<{
 }
 
 const styles = StyleSheet.create({
-  calendarButton: { width: Layout.touchTarget, minHeight: Layout.touchTarget, alignItems: 'center', justifyContent: 'center' },
+  calendarButton: {
+    width: Layout.touchTarget + Spacing.md,
+    minHeight: Layout.touchTarget + Spacing.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   viewport: { flex: 1, minWidth: 0, ...horizontalClip },
   cell: { position: 'absolute', top: 0, bottom: 0 },
   day: {

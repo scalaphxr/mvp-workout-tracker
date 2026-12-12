@@ -136,6 +136,8 @@ export const SessionPositionOutcomeRowSchema = z.object({
   program_item_id: z.uuid(),
   outcome: z.enum(['performed', 'removed', 'skipped', 'unknown', 'replaced']),
   replacement_exercise_id: z.uuid().nullable(),
+  /** Opaque identity captured from the slot's row versions at workout start. */
+  slot_revision: z.string().min(1).max(256).nullish(),
 }).refine((row) => (row.outcome === 'replaced') === (row.replacement_exercise_id !== null), {
   path: ['replacement_exercise_id'],
 });

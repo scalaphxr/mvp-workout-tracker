@@ -16,6 +16,7 @@ export default function RemindersScreen() {
   const { t } = useTranslation();
   const locale = useLocale();
   const reminders = usePreferences((state) => state.reminders);
+  const weightCheckInSkippedOn = usePreferences((state) => state.weightCheckInSkippedOn);
   const weeklyGoal = useWeeklyGoal();
   const starts = useLocal(finishedWorkoutTimes);
   const weights = useLocal(listWeights);
@@ -23,6 +24,7 @@ export default function RemindersScreen() {
   const next = planReminders(reminders, {
     now,
     weeklyGoal,
+    weightCheckInSkippedOn,
     workouts: starts.map((start) => new Date(start)),
     weightToday: weights.some(({ date }) => date === toLocalDate(now)),
   }).slice(0, 3);

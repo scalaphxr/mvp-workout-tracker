@@ -1,125 +1,86 @@
 import { AppIcon as Ionicons } from '@/components/app-icon';
-import { parseNumber } from '@mvp/domain';
-import { BODY_WEIGHT_LIMITS } from '@mvp/schemas';
-import { useState } from 'react';
+import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { Keyboard, Pressable, StyleSheet, View } from 'react-native';
-import Animated, { FadeOutUp } from 'react-native-reanimated';
+import { Pressable, StyleSheet, View } from 'react-native';
 
-import { ContentLayout, Radius, Spacing, Typography } from '@/constants/theme';
-import { motionTokens, nativeTiming, transitionMs } from '@/lib/motion';
-import { loggedWeightOn, setWeight } from '@/data/body';
+import { ContentLayout, Layout, Radius, Spacing } from '@/constants/theme';
+import { latestWeightBefore, loggedWeightOn } from '@/data/body';
+import { useLocale } from '@/hooks/use-locale';
 import { useTheme } from '@/hooks/use-theme';
-import { haptic } from '@/lib/feedback';
-import { mutate, useLocal } from '@/lib/local';
-import { syncNow } from '@/lib/sync';
-import { fromUnits, type Units, useUnits, useWeightFormat } from '@/lib/units';
+import { useLocal } from '@/lib/local';
+import { usePreferences } from '@/lib/preferences';
+import { useWeightFormat } from '@/lib/units';
+import { weightCheckInState } from '@/lib/weight-check-in';
+import { calendarDayIndex, parseWeekDate } from '@/lib/week';
 
+import { Button } from './button';
 import { ThemedText } from './themed-text';
-import { TextField } from './ui';
+import { LinkRow } from './ui';
 
-const { min, max } = BODY_WEIGHT_LIMITS;
-const weightExit = FadeOutUp.duration(transitionMs).easing(nativeTiming.easing)
-  .withTargetValues({ translateY: -motionTokens.distance }).reduceMotion(nativeTiming.reduceMotion);
-
-export function MorningWeightRow({ date }: { date: string }) {
+export function MorningWeightRow({ date, now, time, receiptUntil }: {
+  date: string; now: Date; time: string; receiptUntil?: number;
+}) {
   const { t } = useTranslation();
+  const router = useRouter();
+  const locale = useLocale();
   const theme = useTheme();
-  const units = useUnits();
   const formatWeight = useWeightFormat();
+  const skippedOn = usePreferences((state) => state.weightCheckInSkippedOn);
   const saved = useLocal((ctx) => loggedWeightOn(ctx, date), [date]);
-  const [draft, setDraft] = useState<{ units: Units; text: string } | null>(null);
-  const [saveFailed, setSaveFailed] = useState(false);
-  if (saved !== null) return null;
+  const state = weightCheckInState({ date, now, time, logged: saved !== null, skippedOn, receiptUntil });
+  const last = useLocal((ctx) => state === 'due' ? latestWeightBefore(ctx, date) : undefined, [date, state]);
+  if (state === 'hidden') return null;
 
-  const text = draft?.units === units ? draft.text : '';
-  const parsed = parseNumber(text);
-  const value = parsed === null ? null : Math.round(parsed * 10) / 10;
-  const kg = value === null ? null : Math.round(fromUnits(value, units) * 1000) / 1000;
-  const valid = kg !== null && kg >= min && kg <= max;
-  const invalid = draft?.units === units && text.trim() !== '' && !valid;
-  const unit = t(units === 'lb' ? 'units.lb' : 'units.kg', { value: '' }).trim();
-
-  function save() {
-    if (!valid || kg === null) return;
-    try {
-      mutate((ctx) => setWeight(ctx, date, kg));
-    } catch {
-      setSaveFailed(true);
-      return;
-    }
-    setDraft(null);
-    setSaveFailed(false);
-    Keyboard.dismiss();
-    haptic('tap');
-    void syncNow();
-  }
+  const lastDate = last && parseWeekDate(last.date);
+  const lastWhen = lastDate && (calendarDayIndex(now) - calendarDayIndex(lastDate) === 1
+    ? new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(-1, 'day')
+    : new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(lastDate));
+  const subtitle = last && lastWhen
+    ? t('weight.checkIn.last', { weight: formatWeight(last.weight_kg), date: lastWhen })
+    : t('weight.checkIn.hint');
+  const confirmed = state === 'saved' && saved !== null;
 
   return (
-    <Animated.View
-      exiting={weightExit}
-      collapsable={false}
-      style={[styles.card, { backgroundColor: theme.backgroundElement, borderColor: theme.separator }]}>
-      <View style={styles.row}>
-        <Ionicons name="scale-outline" size={20} color={theme.accent} aria-hidden />
-        <ThemedText type="smallBold" style={styles.label}>{t('today.morningWeight')}</ThemedText>
-        <View style={styles.inputFrame}>
-          <View pointerEvents="none" style={[styles.inputOutline, { borderColor: theme.separator }]} />
-          <TextField
-            label={t(units === 'lb' ? 'weight.labelLb' : 'weight.label')}
-            value={text}
-            onChangeText={(next) => {
-              setDraft({ units, text: next });
-              setSaveFailed(false);
-            }}
-            placeholder="—"
-            inputMode="decimal"
-            returnKeyType="done"
-            onSubmitEditing={save}
-            style={styles.input}
-          />
+    <View testID="home-weight-check-in" style={[styles.card, { backgroundColor: theme.backgroundElement }]}>
+      <View style={styles.heading}>
+        <View style={[styles.icon, { backgroundColor: theme.accentSoft }]}>
+          <Ionicons name={confirmed ? 'checkmark' : 'scale-outline'} size={20} color={theme.accent} aria-hidden />
         </View>
-        <ThemedText type="small" themeColor="textSecondary">{unit}</ThemedText>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('weight.save')}
-          disabled={!valid}
-          onPress={save}
-          style={({ pressed }) => [
-            styles.save,
-            { backgroundColor: valid ? theme.accentSoft : theme.background },
-            pressed && styles.pressed,
-          ]}>
-          <Ionicons name="checkmark" size={20} color={valid ? theme.accent : theme.textSecondary} aria-hidden />
-        </Pressable>
+        <View style={styles.text}>
+          <ThemedText type="smallBold" accessibilityLiveRegion="polite" themeColor={confirmed ? 'accent' : undefined}>
+            {confirmed ? t('weight.checkIn.saved', { weight: formatWeight(saved) }) : t('today.morningWeight')}
+          </ThemedText>
+          {!confirmed && <ThemedText type="small" themeColor="textSecondary">{subtitle}</ThemedText>}
+        </View>
       </View>
-      {(saveFailed || invalid) && (
-        <ThemedText type="small" themeColor="danger" accessibilityRole="alert" style={styles.error}>
-          {saveFailed
-            ? t('weight.saveError')
-            : t('weight.invalid', { min: formatWeight(min), max: formatWeight(max) })}
-        </ThemedText>
-      )}
-    </Animated.View>
+      {!confirmed && <View style={styles.actions}>
+        <Button compact title={t('weight.checkIn.log')} testID="home-log-weight"
+          onPress={() => router.navigate({ pathname: '/log-weight', params: { date, source: 'home' } })} />
+        <Pressable accessibilityRole="button" testID="home-skip-weight"
+          onPress={() => usePreferences.getState().set({ weightCheckInSkippedOn: date })}
+          style={({ pressed }) => [styles.skip, pressed && styles.pressed]}>
+          <ThemedText type="smallBold" themeColor="textSecondary">{t('weight.checkIn.skip')}</ThemedText>
+        </Pressable>
+      </View>}
+    </View>
   );
 }
 
+/** Backfilling a day is still possible, but is not a reminder. */
+export function PastWeightAction({ date }: { date: string }) {
+  const { t } = useTranslation();
+  const router = useRouter();
+  const saved = useLocal((ctx) => loggedWeightOn(ctx, date), [date]);
+  return saved === null ? <LinkRow icon="scale-outline" title={t('weight.checkIn.log')}
+    onPress={() => router.navigate({ pathname: '/log-weight', params: { date } })} /> : null;
+}
+
 const styles = StyleSheet.create({
-  card: { ...ContentLayout.card, borderWidth: 1 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
-  label: { flex: 1, minWidth: 0, ...Typography.body },
-  inputFrame: { width: 64, flexShrink: 1, justifyContent: 'center' },
-  inputOutline: { position: 'absolute', left: 0, right: 0, height: 32, borderWidth: 1, borderRadius: Radius.control },
-  input: {
-    height: 44,
-    minHeight: 44,
-    paddingHorizontal: Spacing.xs,
-    borderWidth: 0,
-    backgroundColor: 'transparent',
-    fontSize: Typography.body.fontSize,
-    textAlign: 'center',
-  },
-  save: { width: 44, height: 44, borderRadius: Radius.control, alignItems: 'center', justifyContent: 'center' },
-  pressed: { opacity: 0.68 },
-  error: { marginTop: Spacing.xs },
+  card: { ...ContentLayout.card, paddingVertical: Spacing.md, gap: Spacing.sm },
+  heading: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
+  icon: { width: 36, height: 36, borderRadius: Radius.control, alignItems: 'center', justifyContent: 'center' },
+  text: { flex: 1, minWidth: 0 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: Spacing.sm },
+  skip: { minHeight: Layout.touchTarget, justifyContent: 'center', paddingHorizontal: Spacing.sm },
+  pressed: { opacity: 0.65 },
 });

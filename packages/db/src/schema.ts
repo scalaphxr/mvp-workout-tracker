@@ -595,7 +595,7 @@ export const sessionExercises = pgTable(
   (t) => [index('session_exercises_sync_idx').on(t.ownerId, t.syncSeq)],
 );
 
-/** Storage only until the workout outcome sync contract and completion writer are deployed. */
+/** Historical evidence captured by the workout completion writer. */
 export const sessionPositionOutcomes = pgTable(
   'session_position_outcomes',
   {
@@ -605,6 +605,7 @@ export const sessionPositionOutcomes = pgTable(
     programItemId: uuid('program_item_id').notNull(),
     outcome: text('outcome', { enum: ['performed', 'removed', 'skipped', 'unknown', 'replaced'] }).notNull(),
     replacementExerciseId: uuid('replacement_exercise_id'),
+    slotRevision: text('slot_revision'),
   },
   (t) => [
     uniqueIndex('session_position_outcomes_position_idx').on(t.sessionId, t.programItemId),

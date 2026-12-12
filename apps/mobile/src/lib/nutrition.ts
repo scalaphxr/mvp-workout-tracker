@@ -92,3 +92,23 @@ export function summarizeNutrition(items: readonly Nutrients[]) {
   }
   return { amounts, coverage, count: items.length };
 }
+
+/** A missing nutrient is unknown; a known partial total is a lower bound. */
+export function nutritionProgressValue(summary: ReturnType<typeof summarizeNutrition>, key: Macro, target?: number, percentDigits = 0) {
+  const amount = summary.count === 0 ? 0 : summary.amounts[key];
+  const partial = amount !== undefined && (summary.coverage[key] ?? 0) < summary.count;
+  const ratio = target !== undefined && Number.isFinite(target) && target > 0 && amount !== undefined ? amount / target : null;
+  const round = partial ? Math.floor : Math.round;
+  const scale = 10 ** percentDigits;
+  return { amount, partial, percent: ratio === null ? null : round(ratio * 100 * scale) / scale,
+    ratio: ratio === null ? 0 : Math.min(1, Math.max(0, ratio)) };
+}
+
+export function homeCalorieHeadline(summary: ReturnType<typeof summarizeNutrition>, target: number | undefined, isToday: boolean) {
+  const { amount, partial, ratio } = nutritionProgressValue(summary, 'kcal', target);
+  if (isToday && amount !== undefined && target !== undefined && Number.isFinite(target) && target > 0) {
+    if (amount > target) return { kind: 'over', amount: amount - target, partial, ratio } as const;
+    if (!partial) return { kind: 'remaining', amount: target - amount, partial, ratio } as const;
+  }
+  return { kind: 'eaten', amount, partial, ratio } as const;
+}

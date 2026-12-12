@@ -58,7 +58,7 @@ export function Screen({
   return (
     <EntranceView screen instant={isTab} style={[styles.fill, { backgroundColor: theme.background }]}>
       <ScreenGlow />
-      {isTab && <ScreenHeader title={title} />}
+      {isTab && <ScreenHeader title={title} tab />}
       <KeyboardAvoidingView
         style={styles.fill}
         enabled={avoidKeyboard ?? (footer !== undefined && !isTab)}
@@ -77,7 +77,7 @@ function useTabBottom(enabled: boolean, bottomInset: number) {
   return bottomInset + FloatingTabBarSpace + (resting ? FloatingTabBarAddonSpace : 0);
 }
 
-function TabFooter({ children }: { children: ReactNode }) {
+export function TabFooter({ children }: { children: ReactNode }) {
   const { bottom } = useSafeAreaInsets();
   const paddingBottom = useTabBottom(true, bottom);
   return <View style={{ paddingBottom }}>{children}</View>;

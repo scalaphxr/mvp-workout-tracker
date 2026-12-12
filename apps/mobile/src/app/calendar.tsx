@@ -16,7 +16,8 @@ import { ScreenHeader } from '@/components/screen-header';
 import { Button } from '@/components/button';
 import { LinkRow, Panel, ScreenActions } from '@/components/ui';
 import { ContentLayout, Layout, Radius, Spacing, Typography } from '@/constants/theme';
-import { recordedWorkoutDays, workoutsBetween } from '@/data/history';
+import { workoutCalendarDays, workoutsBetween } from '@/data/history';
+import { useFoodCalendarDays } from '@/hooks/use-food-calendar-days';
 import { useLocale } from '@/hooks/use-locale';
 import { useTheme } from '@/hooks/use-theme';
 import { useAppleHealthMonth } from '@/lib/apple-health';
@@ -31,6 +32,7 @@ export default function CalendarScreen() {
     pickActivity?: string; id?: string; date?: string; source?: string;
   }>();
   const picking = pickActivity === '1';
+  const food = !picking && source === 'food';
   const locale = useLocale();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
@@ -39,11 +41,14 @@ export default function CalendarScreen() {
   const compactGrid = width - insets.left - insets.right <
     2 * (Layout.gutter + Layout.cardPadding) + 7 * Layout.touchTarget;
   const today = toLocalDate(new Date());
-  const recorded = useLocal(recordedWorkoutDays);
-  const initialDate = () => picking && date ? parseWeekDate(date) ?? new Date() : new Date();
+  const trainingDays = useLocal((ctx) => food ? undefined : workoutCalendarDays(ctx), [food]);
+  const initialDate = () => (date && parseWeekDate(date)) || new Date();
   const [month, setMonth] = useState(initialDate);
   const [selected, setSelected] = useState(initialDate);
-  const health = useAppleHealthMonth(month);
+  const health = useAppleHealthMonth(month, !food);
+  const foodCalendar = useFoodCalendarDays(toLocalDate(month), 'month', food);
+  const markerColor = food ? theme.nutritionInk : theme.accent;
+  const markerBackground = food ? theme.nutritionSoft : theme.accentSoft;
   const weeks = monthWeeks(month);
   const monthLabel = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' }).format(month);
   const weekday = new Intl.DateTimeFormat(locale, { weekday: 'short' });
@@ -51,7 +56,9 @@ export default function CalendarScreen() {
   const selectedDay = toLocalDate(selected);
   const dayStart = new Date(selected.getFullYear(), selected.getMonth(), selected.getDate()).toISOString();
   const dayEnd = new Date(selected.getFullYear(), selected.getMonth(), selected.getDate() + 1).toISOString();
-  const selectedWorkouts = useLocal((ctx) => workoutsBetween(ctx, dayStart, dayEnd), [dayStart, dayEnd]);
+  const selectedWorkouts = useLocal((ctx) => food || picking ? [] : workoutsBetween(ctx, dayStart, dayEnd),
+    [food, picking, dayStart, dayEnd]);
+  const openSelectedDay = () => router.dismissTo({ pathname: food ? '/food' : '/', params: { calendarDate: selectedDay } });
   const shiftMonth = (step: number) => setMonth(
     (current) => new Date(current.getFullYear(), current.getMonth() + step, 1),
   );
@@ -61,11 +68,8 @@ export default function CalendarScreen() {
       <SafeAreaView edges={picking ? ['top'] : ['top', 'bottom']}
         style={[styles.fill, { backgroundColor: theme.background }]}>
         <ScreenGlow />
-        <ScreenHeader title={t(picking ? 'stitch.chooseActivityDate' : 'week.calendarTitle')} safeTop={false}
-          onBack={() => {
-            if (picking) router.back();
-            else router.dismissTo({ pathname: source === 'food' ? '/food' : '/', params: { calendarDate: selectedDay } });
-          }} />
+        <ScreenHeader title={t(picking ? 'stitch.chooseActivityDate' : food ? 'food.calendarTitle' : 'week.calendarTitle')}
+          safeTop={false} topSpacing={Spacing.lg} backInTitle onBack={picking ? () => router.back() : openSelectedDay} />
         <ScrollEdge>
           <Animated.ScrollView
             onScroll={trackScroll}
@@ -94,7 +98,8 @@ export default function CalendarScreen() {
                     if (date.getMonth() !== month.getMonth()) return <View key={key} style={styles.day} />;
                     const isToday = key === today;
                     const isSelected = key === selectedDay;
-                    const hasRecord = recorded.has(key) || health.data?.has(key);
+                    const hasRecord = food ? foodCalendar.days.has(key)
+                      : (picking ? trainingDays?.recorded : trainingDays?.workouts)?.has(key) || health.data?.has(key);
 
                     return (
                       <Pressable
@@ -103,21 +108,19 @@ export default function CalendarScreen() {
                         disabled={picking && key > today}
                         accessibilityState={{ selected: isSelected, disabled: picking && key > today }}
                         accessibilityLabel={[
-                          full.format(date), isToday && t('tabs.today'), hasRecord && t('week.trained'),
+                          full.format(date), isToday && t('tabs.today'), hasRecord && t(food ? 'food.loggedDay' : 'week.trained'),
                         ].filter(Boolean).join(', ')}
                         onPress={() => setSelected(date)}
                         style={({ pressed }) => [
                           styles.day,
-                          (isSelected || hasRecord) && { backgroundColor: theme.accentSoft },
-                          isSelected && { borderColor: theme.accent },
+                          (isSelected || hasRecord) && { backgroundColor: markerBackground },
+                          isSelected && { borderColor: markerColor },
                           picking && key > today && styles.disabled,
                           pressed && styles.pressed,
                         ]}>
                         <ThemedText type="smallBold" themeColor={isToday ? 'accent' : 'text'}>{date.getDate()}</ThemedText>
                         {hasRecord && (
-                          <View style={[styles.dot, styles.marker, {
-                            backgroundColor: theme.accent,
-                          }]} />
+                          <View style={[styles.dot, styles.marker, { backgroundColor: markerColor }]} />
                         )}
                       </Pressable>
                     );
@@ -125,7 +128,15 @@ export default function CalendarScreen() {
                 </EntranceView>
               ))}
             </View>
-            {!picking && <Panel title={full.format(selected)}>
+            {food && <Panel title={full.format(selected)}>
+              {foodCalendar.isLoading && <ThemedText type="small" themeColor="textSecondary">{t('food.calendarLoading')}</ThemedText>}
+              {foodCalendar.isError && <>
+                <ThemedText type="small" themeColor="danger" accessibilityRole="alert">{t('food.calendarError')}</ThemedText>
+                <Button compact variant="secondary" title={t('food.retry')} onPress={() => void foodCalendar.refetch()} />
+              </>}
+              <LinkRow icon="restaurant-outline" title={t('food.openDiaryDay')} onPress={openSelectedDay} />
+            </Panel>}
+            {!food && !picking && <Panel title={full.format(selected)}>
               {selectedWorkouts.map((workout) => (
                 <LinkRow key={workout.session.id} icon="barbell-outline"
                   title={workout.dayTitle || t('workout.freeTitle')} subtitle={workout.programTitle ?? undefined}
@@ -135,8 +146,8 @@ export default function CalendarScreen() {
                 onPress={() => router.push({ pathname: '/week/[date]', params: { date: selectedDay } })} />
             </Panel>}
             {!picking && <View style={[styles.row, styles.legend]}>
-              <View style={[styles.dot, { backgroundColor: theme.accent }]} />
-              <ThemedText type="small" themeColor="textSecondary">{t('week.recordedDays')}</ThemedText>
+              <View style={[styles.dot, { backgroundColor: markerColor }]} />
+              <ThemedText type="small" themeColor="textSecondary">{t(food ? 'food.loggedDays' : 'week.recordedDays')}</ThemedText>
             </View>}
           </Animated.ScrollView>
         </ScrollEdge>

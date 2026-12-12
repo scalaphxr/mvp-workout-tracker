@@ -1,12 +1,12 @@
 import { create } from 'zustand';
 
-import { getSyncState, pendingCount, runSync, setSyncState, wipeLocalData } from '@/data/sync';
+import { getSyncState, pendingCount, runSync, setSyncState, wipeLocalData, WORKOUT_OWNER_KEY } from '@/data/sync';
 import { listCustomExercises } from '@/data/custom-exercises';
 import type { DataContext } from '@/data/context';
 import i18n from '@/i18n';
 
-import { api } from './api';
-import { useAuthStore } from './auth-store';
+import { api, ApiRequestError } from './api';
+import { nutritionAccount, useAuthStore } from './auth-store';
 import { setCustomExercises, useCatalog } from './catalog';
 import { data } from './db';
 import { ensureDefaultGym } from './gym';
@@ -15,11 +15,10 @@ import { usePreferences } from './preferences';
 import { settingsStorage } from './storage';
 
 const DEVICE_ID_KEY = 'device.id';
-const ACCOUNT_KEY = 'account_id';
 const SYNCED_AT_KEY = 'synced_at';
 
 export function localWorkoutOwner(ctx: DataContext) {
-  return getSyncState(ctx, ACCOUNT_KEY);
+  return getSyncState(ctx, WORKOUT_OWNER_KEY);
 }
 
 function deviceId(): string {
@@ -31,16 +30,26 @@ function deviceId(): string {
   return id;
 }
 
-/** The user id inside an access token (its `sub`), without checking the signature. */
-function accountOf(accessToken: string): string | null {
-  try {
-    const payload = accessToken.split('.')[1] ?? '';
-    const json = atob(payload.replace(/-/g, '+').replace(/_/g, '/'));
-    return (JSON.parse(json) as { sub?: string }).sub ?? null;
-  } catch {
-    return null;
-  }
+function watchAccount(account: string, onChange?: () => void) {
+  let current = true;
+  const dispose = useAuthStore.subscribe(({ session }) => {
+    if (nutritionAccount(session) === account) return;
+    // Invalidate permanently, even if the original account comes back before the response.
+    current = false;
+    dispose();
+    onChange?.();
+  });
+  return {
+    account,
+    dispose,
+    isCurrent: () => current,
+    assertCurrent() {
+      if (!current) throw new ApiRequestError('unauthorized', 'Session changed');
+    },
+  };
 }
+
+type AccountScope = ReturnType<typeof watchAccount>;
 
 type SyncStatus =
   | 'idle'
@@ -54,31 +63,47 @@ export const useSync = create<{ status: SyncStatus; syncedAt: string | null }>((
   syncedAt: null,
 }));
 
-let running: Promise<void> | null = null;
+let running: { scope: AccountScope; attempt: Promise<void> } | null = null;
 
 /**
  * Sends what is waiting and takes what is new, in the background. Does nothing for a guest.
- * Calls made while a sync is running share it. Resolves either way; rejects only when
- * `strict` and the server could not be reached – for actions that need the server to be up
- * to date (sharing a program).
+ * Concurrent calls share a live attempt for the same account. Strict callers see failures,
+ * including a session change; background callers do not.
  */
 export function syncNow(strict = false): Promise<void> {
-  const attempt = (running ??= sync().finally(() => {
-    running = null;
-  }));
-  return strict ? attempt : attempt.catch(() => {});
+  const { session } = useAuthStore.getState();
+  if (!session) return Promise.resolve();
+  const account = nutritionAccount(session);
+  if (!account) {
+    useSync.setState({ status: 'failed' });
+    return strict
+      ? Promise.reject(new ApiRequestError('unauthorized', 'Cannot identify sync account'))
+      : Promise.resolve();
+  }
+
+  if (!running?.scope.isCurrent() || running.scope.account !== account) {
+    const scope = watchAccount(account, () => {
+      if (running?.scope === scope && useSync.getState().status === 'syncing') {
+        useSync.setState({ status: 'idle' });
+      }
+    });
+    const attempt = Promise.resolve().then(() => sync(scope)).finally(() => {
+      scope.dispose();
+      if (running?.scope === scope) running = null;
+    });
+    running = { scope, attempt };
+  }
+  return strict ? running.attempt : running.attempt.catch(() => {});
 }
 
-async function sync(): Promise<void> {
-  const session = useAuthStore.getState().session;
-  if (!session) return;
+async function sync(scope: AccountScope): Promise<void> {
+  scope.assertCurrent();
   const ctx = data();
 
-  // The first account to sync on a phone owns its data. Another account signing in on the
-  // same phone must not upload that data as its own.
-  const account = accountOf(session.accessToken);
-  const owner = getSyncState(ctx, ACCOUNT_KEY);
-  if (owner && account && owner !== account) {
+  // The first account to send local data or apply a server page owns the synced store.
+  // Another account must not send or pull into that store.
+  const owner = localWorkoutOwner(ctx);
+  if (owner !== null && owner !== scope.account) {
     useSync.setState({ status: 'other_account' });
     return;
   }
@@ -88,17 +113,18 @@ async function sync(): Promise<void> {
     const { pulled } = await runSync(ctx, {
       push: (changes) => api.syncPush(deviceId(), changes),
       pull: (cursor, outcomeCursor) => api.syncPull(cursor, outcomeCursor),
-    });
-    if (account) setSyncState(ctx, ACCOUNT_KEY, account);
+    }, scope);
+    scope.assertCurrent();
     const syncedAt = ctx.now();
     setSyncState(ctx, SYNCED_AT_KEY, syncedAt);
     useSync.setState({ status: 'idle', syncedAt });
     // Rows from the server changed the database behind the screens: let them read again.
-    if (pulled > 0) {
+    if (pulled > 0 && scope.isCurrent()) {
       setCustomExercises(listCustomExercises(ctx));
       mutate(() => {});
     }
   } catch (error) {
+    scope.assertCurrent();
     useSync.setState({ status: 'failed' });
     throw error;
   }
@@ -110,28 +136,38 @@ async function sync(): Promise<void> {
  * and data on the phone that belongs to another account stays.
  */
 export async function deleteAccount(): Promise<void> {
-  const session = useAuthStore.getState().session;
+  const { session } = useAuthStore.getState();
   if (!session) return;
-  // A sync on its way would push rows after the account is gone or pull them back in.
-  await running?.catch(() => {});
-  await api.deleteAccount();
+  const account = nutritionAccount(session);
+  if (!account) throw new ApiRequestError('unauthorized', 'Cannot identify sync account');
+  const scope = watchAccount(account);
+  try {
+    // A sync on its way would push rows after the account is gone or pull them back in.
+    await running?.attempt.catch(() => {});
+    scope.assertCurrent();
+    await api.deleteAccount();
+    scope.assertCurrent();
 
-  // Data of another account on this phone (see `other_account`) is not this account's to delete.
-  const owner = getSyncState(data(), ACCOUNT_KEY);
-  if (owner === null || owner === accountOf(session.accessToken)) {
-    mutate((ctx) => {
-      wipeLocalData(ctx);
-      ensureDefaultGym(ctx, useCatalog.getState().catalog, i18n.t('gym.defaultName'));
-    });
-    useActiveProgram.getState().set(null);
-    setCustomExercises([]);
-    usePreferences.getState().set({
-      heightCm: null, nutritionProfile: null, nutritionGoals: {}, nutritionTargetMode: 'manual',
-    });
-    useSync.setState({ syncedAt: null });
+    // Data of another account on this phone (see `other_account`) is not this account's to delete.
+    const owner = localWorkoutOwner(data());
+    if (owner === null || owner === account) {
+      mutate((ctx) => {
+        wipeLocalData(ctx);
+        ensureDefaultGym(ctx, useCatalog.getState().catalog, i18n.t('gym.defaultName'));
+      });
+      useActiveProgram.getState().set(null);
+      setCustomExercises([]);
+      usePreferences.getState().set({
+        heightCm: null, nutritionProfile: null, nutritionGoals: {}, nutritionTargetMode: 'manual',
+      });
+      useSync.setState({ syncedAt: null });
+    }
+    useSync.setState({ status: 'idle' });
+    scope.assertCurrent();
+    useAuthStore.getState().clearSession();
+  } finally {
+    scope.dispose();
   }
-  useSync.setState({ status: 'idle' });
-  useAuthStore.getState().clearSession();
 }
 
 /** What the profile shows about sync, read once the database is open. */

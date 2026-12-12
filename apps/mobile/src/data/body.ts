@@ -1,4 +1,4 @@
-import { and, asc, body_logs, desc, eq, isNull } from '@mvp/db/sqlite';
+import { and, asc, body_logs, desc, eq, isNull, lt } from '@mvp/db/sqlite';
 import type { WeightEntry } from '@mvp/domain';
 import { BodyLogRowSchema } from '@mvp/schemas';
 
@@ -47,6 +47,12 @@ export function weightAmong(
 ): number | null {
   const before = weights.filter((entry) => entry.date <= date).at(-1);
   return (before ?? weights[0])?.weight_kg ?? null;
+}
+
+export function latestWeightBefore(ctx: DataContext, date: string): WeightEntry | undefined {
+  return ctx.db.select({ date: body_logs.date, weight_kg: body_logs.weight_kg }).from(body_logs)
+    .where(and(lt(body_logs.date, date), isNull(body_logs.deleted_at)))
+    .orderBy(desc(body_logs.date), desc(body_logs.updated_at), desc(body_logs.id)).get();
 }
 
 function latestWeightEntry(ctx: DataContext, date: string) {

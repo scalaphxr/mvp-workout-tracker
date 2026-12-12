@@ -78,6 +78,13 @@
       "when": 1797048576226,
       "tag": "0010_session_position_outcomes_outbox",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1797096274458,
+      "tag": "0011_slot_revision",
+      "breakpoints": true
     }
   ]
 }

@@ -79,6 +79,13 @@ export const journal = {
       "when": 1797048576226,
       "tag": "0010_session_position_outcomes_outbox",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1797096274458,
+      "tag": "0011_slot_revision",
+      "breakpoints": true
     }
   ]
 };
@@ -94,5 +101,6 @@ export const migrations: Record<string, string> = {
   "m0007": "-- Rebuilding `sessions` in 0006 took its outbox triggers with it.\nCREATE TRIGGER `outbox_sessions_insert` AFTER INSERT ON `sessions`\nWHEN NOT EXISTS (SELECT 1 FROM `sync_state` WHERE `key` = 'applying')\nBEGIN\n  -- Not INSERT OR IGNORE: inside a trigger the conflict rule of the statement that fired it wins.\n  INSERT INTO `outbox` (`table_name`, `row_id`)\n  SELECT 'sessions', NEW.`id`\n  WHERE NOT EXISTS (SELECT 1 FROM `outbox` WHERE `table_name` = 'sessions' AND `row_id` = NEW.`id`);\nEND;\n--> statement-breakpoint\nCREATE TRIGGER `outbox_sessions_update` AFTER UPDATE ON `sessions`\nWHEN NOT EXISTS (SELECT 1 FROM `sync_state` WHERE `key` = 'applying')\nBEGIN\n  -- Not INSERT OR IGNORE: inside a trigger the conflict rule of the statement that fired it wins.\n  INSERT INTO `outbox` (`table_name`, `row_id`)\n  SELECT 'sessions', NEW.`id`\n  WHERE NOT EXISTS (SELECT 1 FROM `outbox` WHERE `table_name` = 'sessions' AND `row_id` = NEW.`id`);\nEND;\n",
   "m0008": "CREATE TABLE `custom_exercises` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`created_at` text NOT NULL,\n\t`updated_at` text NOT NULL,\n\t`deleted_at` text,\n\t`definition` text NOT NULL\n);\n--> statement-breakpoint\nCREATE TRIGGER `outbox_custom_exercises_insert` AFTER INSERT ON `custom_exercises`\nWHEN NOT EXISTS (SELECT 1 FROM `sync_state` WHERE `key` = 'applying')\nBEGIN\n  INSERT OR IGNORE INTO `outbox` (`table_name`, `row_id`) VALUES ('custom_exercises', NEW.`id`);\nEND;\n--> statement-breakpoint\nCREATE TRIGGER `outbox_custom_exercises_update` AFTER UPDATE ON `custom_exercises`\nWHEN NOT EXISTS (SELECT 1 FROM `sync_state` WHERE `key` = 'applying')\nBEGIN\n  INSERT OR IGNORE INTO `outbox` (`table_name`, `row_id`) VALUES ('custom_exercises', NEW.`id`);\nEND;\n",
   "m0009": "CREATE TABLE `session_position_outcomes` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`created_at` text NOT NULL,\n\t`updated_at` text NOT NULL,\n\t`deleted_at` text,\n\t`session_id` text NOT NULL,\n\t`program_item_id` text NOT NULL,\n\t`outcome` text NOT NULL,\n\t`replacement_exercise_id` text,\n\tFOREIGN KEY (`session_id`) REFERENCES `sessions`(`id`) ON UPDATE no action ON DELETE cascade,\n\tCONSTRAINT \"session_position_outcomes_kind_check\" CHECK(\"session_position_outcomes\".\"outcome\" in ('performed', 'removed', 'skipped', 'unknown', 'replaced')\n      and (\"session_position_outcomes\".\"outcome\" = 'replaced') = (\"session_position_outcomes\".\"replacement_exercise_id\" is not null))\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `session_position_outcomes_position_idx` ON `session_position_outcomes` (`session_id`,`program_item_id`);",
-  "m0010": "CREATE TRIGGER `outbox_session_position_outcomes_insert` AFTER INSERT ON `session_position_outcomes`\nWHEN NOT EXISTS (SELECT 1 FROM `sync_state` WHERE `key` = 'applying')\nBEGIN\n  INSERT OR IGNORE INTO `outbox` (`table_name`, `row_id`) VALUES ('session_position_outcomes', NEW.`id`);\nEND;\n--> statement-breakpoint\nCREATE TRIGGER `outbox_session_position_outcomes_update` AFTER UPDATE ON `session_position_outcomes`\nWHEN NOT EXISTS (SELECT 1 FROM `sync_state` WHERE `key` = 'applying')\nBEGIN\n  INSERT OR IGNORE INTO `outbox` (`table_name`, `row_id`) VALUES ('session_position_outcomes', NEW.`id`);\nEND;\n"
+  "m0010": "CREATE TRIGGER `outbox_session_position_outcomes_insert` AFTER INSERT ON `session_position_outcomes`\nWHEN NOT EXISTS (SELECT 1 FROM `sync_state` WHERE `key` = 'applying')\nBEGIN\n  INSERT OR IGNORE INTO `outbox` (`table_name`, `row_id`) VALUES ('session_position_outcomes', NEW.`id`);\nEND;\n--> statement-breakpoint\nCREATE TRIGGER `outbox_session_position_outcomes_update` AFTER UPDATE ON `session_position_outcomes`\nWHEN NOT EXISTS (SELECT 1 FROM `sync_state` WHERE `key` = 'applying')\nBEGIN\n  INSERT OR IGNORE INTO `outbox` (`table_name`, `row_id`) VALUES ('session_position_outcomes', NEW.`id`);\nEND;\n",
+  "m0011": "ALTER TABLE `session_position_outcomes` ADD `slot_revision` text;"
 };

@@ -86,6 +86,13 @@ export const foodApi = {
   }, account),
 };
 
+export function foodHistoryQuery(start: string, end: string, account: string | null) {
+  return {
+    queryKey: ['food-diary', account, 'history', start, end],
+    queryFn: ({ signal }: { signal: AbortSignal }) => foodApi.history(start, end, account!, signal),
+  };
+}
+
 export function foodProductQuery(id: string, account: string | null) {
   return {
     queryKey: ['food-card', account, id],

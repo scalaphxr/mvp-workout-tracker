@@ -4,6 +4,10 @@ import * as Notifications from 'expo-notifications';
 import { AndroidImportance } from 'expo-notifications';
 import { Platform } from 'react-native';
 
+import { toLocalDate } from './format';
+import type { ReminderKind } from './reminder-plan';
+import { REMINDER_NOTIFICATION_KIND, weightReminderDate } from './weight-check-in';
+
 // A browser has neither a vibration motor worth the name nor local notifications.
 const native = Platform.OS !== 'web';
 
@@ -56,6 +60,8 @@ export function beep(): void {
 type AlertChannel = 'rest' | 'interval' | 'interval-sound' | 'interval-vibration' | 'reminders';
 
 let permitted: Promise<boolean> | null = null;
+let permissionRequest: Promise<boolean> | null = null;
+let foregroundHandlerReady = false;
 const channels = new Map<AlertChannel, Promise<unknown>>();
 
 /** Notifications are allowed already: reminders planned in the background never ask. */
@@ -64,10 +70,9 @@ async function allowed(): Promise<boolean> {
   return (await Notifications.getPermissionsAsync().catch(() => null))?.granted ?? false;
 }
 
-/** Asks for permission to notify once, and sets up the Android channel of the alert. */
-function prepare(channel: AlertChannel, channelName: string): Promise<boolean> {
-  permitted ??= (async () => {
-    // While the app is open the timer on the screen does the job; no banner on top of it.
+function prepareChannel(channel: AlertChannel, channelName: string) {
+  // In the foreground the timer or the check-in card does the job instead of a banner.
+  if (!foregroundHandlerReady) {
     Notifications.setNotificationHandler({
       handleNotification: async () => ({
         shouldShowBanner: false,
@@ -76,11 +81,8 @@ function prepare(channel: AlertChannel, channelName: string): Promise<boolean> {
         shouldSetBadge: false,
       }),
     });
-    const current = await Notifications.getPermissionsAsync();
-    if (current.granted) return true;
-    return (await Notifications.requestPermissionsAsync()).granted;
-  })().catch(() => false);
-
+    foregroundHandlerReady = true;
+  }
   if (Platform.OS === 'android' && !channels.has(channel)) {
     channels.set(
       channel,
@@ -93,7 +95,20 @@ function prepare(channel: AlertChannel, channelName: string): Promise<boolean> {
       }).catch(() => {}),
     );
   }
-  return Promise.all([permitted, channels.get(channel)]).then(([granted]) => granted);
+  return channels.get(channel);
+}
+
+function askPermission(): Promise<boolean> {
+  permissionRequest ??= (async () => {
+    const current = await Notifications.getPermissionsAsync();
+    return current.granted || (await Notifications.requestPermissionsAsync()).granted;
+  })().catch(() => false).finally(() => { permissionRequest = null; });
+  return permissionRequest;
+}
+
+async function prepare(channel: AlertChannel, channelName: string): Promise<boolean> {
+  await prepareChannel(channel, channelName);
+  return permitted ??= askPermission();
 }
 
 export interface AlertText {
@@ -154,28 +169,33 @@ export async function scheduleIntervalAlerts(
   return ids.filter((id): id is string => id !== null);
 }
 
-const REMINDER = 'reminder';
-
 /**
  * Puts the planned reminders on the phone in place of the ones there were. Never asks for
  * permission: that happens when the user turns a reminder on (`allowReminders`).
  */
 export async function replaceReminders(
-  reminders: readonly ({ at: Date } & Omit<AlertText, 'channel'>)[],
+  reminders: readonly ({ at: Date; kind: ReminderKind } & Omit<AlertText, 'channel'>)[],
   channelName: string,
+  settledWeightDay?: Date,
 ): Promise<void> {
   if (!(await allowed())) return;
+  if (settledWeightDay) {
+    const presented = await Notifications.getPresentedNotificationsAsync().catch(() => []);
+    await Promise.all(presented
+      .filter(({ request }) => weightReminderDate(request.content.data, settledWeightDay) !== null)
+      .map(({ request }) => Notifications.dismissNotificationAsync(request.identifier).catch(() => {})));
+  }
   const scheduled = await Notifications.getAllScheduledNotificationsAsync().catch(() => []);
   await Promise.all(
     scheduled
-      .filter((request) => request.content.data?.kind === REMINDER)
+      .filter((request) => request.content.data?.kind === REMINDER_NOTIFICATION_KIND)
       .map((request) => Notifications.cancelScheduledNotificationAsync(request.identifier).catch(() => {})),
   );
-  await prepare('reminders', channelName);
-  for (const { at, title, body } of reminders) {
+  await prepareChannel('reminders', channelName);
+  for (const { at, kind, title, body } of reminders) {
     if (at.getTime() <= Date.now()) continue;
     await Notifications.scheduleNotificationAsync({
-      content: { title, body, sound: true, data: { kind: REMINDER } },
+      content: { title, body, sound: true, data: { kind: REMINDER_NOTIFICATION_KIND, reminder: kind, date: toLocalDate(at) } },
       trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at, channelId: 'reminders' },
     }).catch(() => null);
   }
@@ -183,7 +203,12 @@ export async function replaceReminders(
 
 /** Asks for permission to notify, when the user turns a reminder on. */
 export async function allowReminders(channelName: string): Promise<boolean> {
-  return native ? prepare('reminders', channelName) : false;
+  if (!native) return false;
+  await prepareChannel('reminders', channelName);
+  // An explicit switch can retry after changing permissions in system settings.
+  const granted = await askPermission();
+  if (granted) permitted = Promise.resolve(true);
+  return granted;
 }
 
 export function cancelAlert(id: string | null): void {

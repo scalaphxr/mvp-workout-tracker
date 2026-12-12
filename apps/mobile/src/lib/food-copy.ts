@@ -1,4 +1,7 @@
-import { type DailyNutrientKey, type DiaryResponse, type FoodCompleteness, foodMacroKeys, type Meal } from '@mvp/schemas';
+import { type DailyNutrientKey, type DiaryEntry, type DiaryResponse, type FoodCompleteness, foodMacroKeys, type Meal } from '@mvp/schemas';
+
+import { formatNumber } from './format';
+import { nutritionProgressValue, type summarizeNutrition } from './nutrition';
 
 export const diaryNutrients = ['vit_d_mcg', 'vit_c_mg', 'vit_b12_mcg', 'iron_mg', 'magnesium_mg',
   'potassium_mg', 'calcium_mg', 'fiber', 'sodium_mg'] as const;
@@ -121,7 +124,7 @@ export const nutrientUnit = (key: DailyNutrientKey, labels: FoodCopy) =>
   key.endsWith('_mcg') ? labels.mcg : key.endsWith('_mg') ? labels.mg : labels.grams;
 
 export function nutritionNumber(value: number, locale: string, places = 1): string {
-  return new Intl.NumberFormat(locale, { maximumFractionDigits: places }).format(value);
+  return formatNumber(value, locale, places);
 }
 
 export function diaryAmount(value: number | null | undefined, status: FoodCompleteness[keyof FoodCompleteness],
@@ -130,10 +133,27 @@ export function diaryAmount(value: number | null | undefined, status: FoodComple
   return `${nutritionNumber(value, locale, places)} ${unit}${status === 'partial' ? ' · ' + labels.partialValue : ''}`;
 }
 
+export function diaryGoalShare(summary: ReturnType<typeof summarizeNutrition>, target: number | null | undefined, locale: string) {
+  const { percent, partial } = nutritionProgressValue(summary, 'kcal', target ?? undefined, 1);
+  return summary.count > 0 && percent !== null ? `${partial ? '≥' : ''}${nutritionNumber(percent, locale)}%` : null;
+}
+
 export function diaryMacroProgress(data: DiaryResponse) {
   const count = Object.values(data.meals).reduce((sum, meal) => sum + meal.length, 0);
-  const amounts = Object.fromEntries(foodMacroKeys.filter((key) => data.completeness[key] !== 'missing')
-    .map((key) => [key, data.totals[key]]));
-  const coverage = Object.fromEntries(foodMacroKeys.map((key) => [key, data.completeness[key] === 'complete' ? count : 0]));
+  return diaryMacroTotals({ count, totals: data.totals, completeness: data.completeness });
+}
+
+export function diaryEntryMacroTotals(entry: DiaryEntry) {
+  const completeness = Object.fromEntries(foodMacroKeys.map((key) => [key,
+    entry.unknown_macros.includes(key) ? 'missing' : entry.partial_macros.includes(key) ? 'partial' : 'complete'] as const));
+  return diaryMacroTotals({ count: 1, totals: entry, completeness });
+}
+
+export function diaryMacroTotals({ count, totals, completeness }: {
+  count: number; totals: Pick<DiaryResponse['totals'], typeof foodMacroKeys[number]>; completeness: FoodCompleteness;
+}) {
+  const amounts = Object.fromEntries(foodMacroKeys.filter((key) => completeness[key] !== 'missing')
+    .map((key) => [key, totals[key]]));
+  const coverage = Object.fromEntries(foodMacroKeys.map((key) => [key, completeness[key] === 'complete' ? count : 0]));
   return { count, amounts, coverage };
 }

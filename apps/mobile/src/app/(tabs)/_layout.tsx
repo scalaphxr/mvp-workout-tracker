@@ -3,16 +3,16 @@ import { useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { type ColorValue } from 'react-native';
 
-import { GraffitiIcon, type GraffitiIconName } from '@/components/graffiti-icon';
 import { FloatingTabBar } from '@/components/tab-bar';
+import { TabIcon, type TabIconName } from '@/components/tab-icon';
 
-function icon(name: GraffitiIconName) {
-  return function TabIcon({ color, focused, size }: { color: ColorValue; focused: boolean; size: number }) {
-    return <GraffitiIcon name={name} color={String(color)} size={size} emphasized={focused} />;
+function icon(name: TabIconName) {
+  return function RenderTabIcon({ color, focused, size }: { color: ColorValue; focused: boolean; size: number }) {
+    return <TabIcon name={name} color={String(color)} size={size} focused={focused} />;
   };
 }
 
-const PREFETCH_TABS = ['/(tabs)/programs', '/(tabs)/exercises', '/(tabs)/progress', '/(tabs)/profile'] as const satisfies readonly Href[];
+const PREFETCH_TABS = ['/(tabs)/food', '/(tabs)/exercises', '/(tabs)/progress', '/(tabs)/profile'] as const satisfies readonly Href[];
 
 export default function TabsLayout() {
   const { t } = useTranslation();
@@ -41,8 +41,8 @@ export default function TabsLayout() {
         options={{ title: t('tabs.home'), tabBarIcon: icon('home') }}
       />
       <Tabs.Screen
-        name="programs"
-        options={{ title: t('tabs.programs'), tabBarIcon: icon('programs') }}
+        name="food"
+        options={{ title: t('tabs.nutrition'), tabBarIcon: icon('food') }}
       />
       <Tabs.Screen
         name="exercises"

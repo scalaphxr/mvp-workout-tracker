@@ -114,7 +114,9 @@ export function applyPulled(ctx: DataContext, changes: SyncPullResponse['changes
     for (const change of changes) {
       const parsed = SYNC_ROW_SCHEMAS[change.table].safeParse(change.row);
       if (!parsed.success) continue;
-      const row = parsed.data as AnyRow;
+      const row = (change.table === 'session_position_outcomes'
+        ? { ...parsed.data, slot_revision: 'slot_revision' in parsed.data ? parsed.data.slot_revision ?? null : null }
+        : parsed.data) as AnyRow;
 
       const source = tableOf(change.table);
       const local = tx
@@ -148,23 +150,36 @@ export interface SyncTransport {
   pull(cursor: string | null, outcomeCursor: string | null): Promise<SyncPullResponse>;
 }
 
+export const WORKOUT_OWNER_KEY = 'account_id';
 const PULL_CURSOR = 'pull_cursor';
 const OUTCOME_PULL_CURSOR = 'pull_cursor_with_position_outcomes';
 
 /**
  * Sends everything waiting in the queue, then takes what changed on the server. Safe to run
- * at any time and to repeat: a failed request leaves the queue and the cursor as they were.
+ * at any time and to repeat: a failed request leaves its batch or page unapplied.
  */
 export async function runSync(
   ctx: DataContext,
   transport: SyncTransport,
+  scope?: { account: string; assertCurrent: () => void },
 ): Promise<{ pushed: number; pulled: number }> {
+  function claimLocalData() {
+    if (scope && getSyncState(ctx, WORKOUT_OWNER_KEY) === null) {
+      setSyncState(ctx, WORKOUT_OWNER_KEY, scope.account);
+    }
+  }
+
   let pushed = 0;
   for (;;) {
+    scope?.assertCurrent();
     const { changes, sent } = pendingChanges(ctx);
     if (changes.length === 0) break;
     const waiting = pendingCount(ctx);
+    // The server can commit a batch whose acknowledgment is lost. Bind the outbox before
+    // sending it so a different account cannot retry the same rows after a switch.
+    claimLocalData();
     const response = await transport.push(changes);
+    scope?.assertCurrent();
     markPushed(ctx, sent, response);
     pushed += response.accepted.length;
     // Rows the server cannot take yet stay queued; do not spin on them.
@@ -173,7 +188,10 @@ export async function runSync(
 
   let pulled = 0;
   for (;;) {
+    scope?.assertCurrent();
     const page = await transport.pull(getSyncState(ctx, PULL_CURSOR), getSyncState(ctx, OUTCOME_PULL_CURSOR));
+    scope?.assertCurrent();
+    claimLocalData();
     pulled += applyPulled(ctx, page.changes);
     setSyncState(ctx, page.session_position_outcomes === '1' ? OUTCOME_PULL_CURSOR : PULL_CURSOR, page.cursor);
     if (!page.has_more) break;

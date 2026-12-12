@@ -25,9 +25,20 @@ export function formatTotalTime(t: TFunction, seconds: number): string {
   return min === 0 ? t('units.hour', { hours }) : t('units.hourMin', { hours, min });
 }
 
+// Reuse formatters across rows and renders, without retaining an unbounded set of locales.
+const numberFormatters = new Map<string, Intl.NumberFormat>();
+
 /** Numbers print in the user's language: `1,25` in Russian, `1.25` in English. */
-export const formatNumber = (value: number, locale: string) =>
-  new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(value);
+export function formatNumber(value: number, locale: string, maximumFractionDigits = 2): string {
+  const key = `${locale}:${maximumFractionDigits}`;
+  let formatter = numberFormatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat(locale, { maximumFractionDigits });
+    if (numberFormatters.size >= 16) numberFormatters.clear();
+    numberFormatters.set(key, formatter);
+  }
+  return formatter.format(value);
+}
 
 /**
  * What an item of a program asks for: `3 × 8–10` for reps, `3 × 30–60 с` for timed exercises,

@@ -50,6 +50,15 @@ describe('reminders', () => {
     expect(plan({ weight: { enabled: true, time: '08:00' } })[0]).toBe('weight 15.10 08:00');
   });
 
+  it('skips the weight alert only on the date explicitly skipped', () => {
+    const weight = { enabled: true, time: '11:00' };
+    const workout = { enabled: true, time: '18:00', days: [3] };
+    expect(plan({ weight, workout }, { weightCheckInSkippedOn: '2026-10-14' }).slice(0, 3)).toEqual([
+      'workout 14.10 18:00', 'weight 15.10 11:00', 'weight 16.10 11:00',
+    ]);
+    expect(plan({ weight }, { now: day(15), weightCheckInSkippedOn: '2026-10-14' })[0]).toBe('weight 15.10 11:00');
+  });
+
   it('"it has been a while" comes a week after the last workout, weekly, three times', () => {
     const inactive = { enabled: true };
     expect(plan({ inactive }, { workouts: [day(10)] })).toEqual([

@@ -22,27 +22,26 @@ import { EntranceView } from './entrance';
 import { exerciseCategory, ExerciseCategoryIcon, useExerciseCategoryColors } from './exercise-category-icon';
 import { GraffitiIcon } from './graffiti-icon';
 import { ScreenGlow } from './gradients';
-import { ScreenHeader } from './screen-header';
 import { ThemedText } from './themed-text';
-import { CardLabel, IconPlate } from './ui';
+import { IconPlate } from './ui';
 
 const rowLineHeight = Typography.small.lineHeight;
 const nameLines = 2;
 
 /**
  * The exercise library: search, filters and the list. `onSelect` decides what a tap does.
- * A title adds the tab header and room for bottom navigation.
+ * Library mode sits below the tab header and leaves room for bottom navigation.
  */
 export function ExerciseBrowser({
   onSelect,
-  title,
+  library = false,
   selection,
   checked,
   footer,
   excludeId,
 }: {
   onSelect: (exercise: Exercise) => void;
-  title?: string;
+  library?: boolean;
   selection?: { exercises: readonly Exercise[]; controls: ReactNode };
   checked?: ReadonlySet<string>;
   footer?: ReactNode;
@@ -53,7 +52,7 @@ export function ExerciseBrowser({
   const categoryColors = useExerciseCategoryColors();
   const insets = useSafeAreaInsets();
   const trackScroll = useScreenScroll();
-  const resting = useRestTimer((state) => title !== undefined && state.endsAt !== null);
+  const resting = useRestTimer((state) => library && state.endsAt !== null);
   const locale = useLocale();
   const router = useRouter();
   const { catalog, muscleByCode } = useCatalog();
@@ -77,7 +76,7 @@ export function ExerciseBrowser({
   const rowStride = rowHeight + Spacing.xs;
   const createExercise = () => router.push({
     pathname: '/custom-exercise',
-    params: { picker: title === undefined ? '1' : '0' },
+    params: { picker: library ? '0' : '1' },
   });
 
   const renderExercise = ({ item }: { item: Exercise }) => {
@@ -110,23 +109,15 @@ export function ExerciseBrowser({
   };
 
   return (
-    <EntranceView screen instant={title !== undefined} style={[styles.fill, { backgroundColor: theme.background }]}>
-      <ScreenGlow />
-      {title !== undefined && (
-        <ScreenHeader
-          title={title}
-          titleCaption={
-            <CardLabel icon="library-outline" title={t('exercises.found', { count: catalog.exercises.length })} color={theme.accent} />
-          }
-        />
-      )}
+    <EntranceView screen={!library} instant={library} style={[styles.fill, !library && { backgroundColor: theme.background }]}>
+      {!library && <ScreenGlow />}
       <View style={[styles.screen, { paddingLeft: insets.left, paddingRight: insets.right }]}>
         <View style={styles.header}>
-          <View style={[styles.search, title !== undefined && styles.searchWithActions, {
+          <View style={[styles.search, library && styles.searchWithActions, {
             backgroundColor: theme.backgroundElement,
             borderColor: focused ? theme.accent : 'transparent',
           }]}>
-            {(title === undefined || searchValue.length === 0) && (
+            {(!library || searchValue.length === 0) && (
               <Ionicons name="search" size={20} color={theme.textSecondary} />
             )}
             <TextInput
@@ -135,7 +126,7 @@ export function ExerciseBrowser({
               onChangeText={setSearchValue}
               onFocus={() => setFocused(true)}
               onBlur={() => setFocused(false)}
-              placeholder={t(title === undefined ? 'exercises.searchPlaceholder' : 'exercises.searchShort')}
+              placeholder={t(library ? 'exercises.searchShort' : 'exercises.searchPlaceholder')}
               placeholderTextColor={theme.textSecondary}
               accessibilityLabel={t('exercises.searchPlaceholder')}
               autoCapitalize="none"
@@ -156,7 +147,7 @@ export function ExerciseBrowser({
             onPress={() => router.push('/exercise-filters')}
             style={({ pressed }) => [
               styles.searchAction,
-              title !== undefined && styles.squareAction,
+              library && styles.squareAction,
               { backgroundColor: filterCount > 0 ? theme.accentSoft : theme.backgroundElement },
               pressed && styles.pressed,
             ]}>
@@ -169,12 +160,12 @@ export function ExerciseBrowser({
               <ThemedText
                 type="small"
                 themeColor="accent"
-                style={title !== undefined && styles.filterCount}>
+                style={library && styles.filterCount}>
                 {filterCount}
               </ThemedText>
             )}
           </Pressable>}
-          {!selection && title !== undefined && (
+          {!selection && library && (
             <>
               <Pressable
                 accessibilityRole="button"
@@ -223,8 +214,8 @@ export function ExerciseBrowser({
             automaticallyAdjustKeyboardInsets
             contentContainerStyle={[
               styles.list,
-              title === undefined && footer === undefined && { paddingBottom: Spacing.xxl + insets.bottom },
-              title !== undefined && {
+              !library && footer === undefined && { paddingBottom: Spacing.xxl + insets.bottom },
+              library && {
                 paddingBottom: insets.bottom + FloatingTabBarSpace + (resting ? FloatingTabBarAddonSpace : 0),
               },
             ]}
@@ -235,8 +226,8 @@ export function ExerciseBrowser({
               <View onLayout={({ nativeEvent }) => setHeaderHeight(nativeEvent.layout.height)}>
                 {!selection && (
                   <>
-                    <CategoryFilter catalogCount={title === undefined ? undefined : catalog.exercises.length} />
-                    {title === undefined && (
+                    <CategoryFilter catalogCount={library ? catalog.exercises.length : undefined} />
+                    {!library && (
                       <View style={styles.libraryActions}>
                         <Pressable accessibilityRole="button" accessibilityLabel={t('customExercise.create')}
                           onPress={createExercise}
@@ -248,7 +239,7 @@ export function ExerciseBrowser({
                     )}
                   </>
                 )}
-                {title === undefined && found.length > 0 && (
+                {!library && found.length > 0 && (
                   <ThemedText type="small" themeColor="textSecondary" style={styles.count}>
                     {t('exercises.found', { count: found.length })}
                   </ThemedText>

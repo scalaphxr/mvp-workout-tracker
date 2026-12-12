@@ -34,6 +34,8 @@ export const Colors = {
     activitySoft: '#E7E9F7',
     nutritionInk: '#A34D52',
     nutritionSoft: '#F6E2E1',
+    nutritionEnergyInk: '#377659',
+    nutritionMealSummary: '#FAFAFA',
     onHighlight: '#FFFFFF',
     // A bright emerald for marks: the line under a chosen heading, a day trained.
     bright: '#10B981',
@@ -72,6 +74,8 @@ export const Colors = {
     activitySoft: '#2E3553',
     nutritionInk: '#F3A69F',
     nutritionSoft: '#442B2E',
+    nutritionEnergyInk: '#86CDA9',
+    nutritionMealSummary: '#323634',
     onHighlight: '#1A1400',
     bright: '#34D399',
     accentSoft: '#0F3326',
@@ -90,6 +94,10 @@ export const Colors = {
 } as const;
 
 export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark;
+
+export const nutritionMacroColors = {
+  kcal: 'accent', protein: 'activityInk', fat: 'highlight', carbs: 'nutritionInk',
+} as const satisfies Record<string, ThemeColor>;
 
 export const Surface = {
   scrim: 'rgba(0, 0, 0, 0.5)',

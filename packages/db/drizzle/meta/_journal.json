@@ -267,6 +267,13 @@
       "when": 1797048201707,
       "tag": "0037_recipe_manual_nutrition",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1797096273839,
+      "tag": "0038_slot_revision",
+      "breakpoints": true
     }
   ]
 }

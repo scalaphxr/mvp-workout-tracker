@@ -5,14 +5,14 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/button';
 import { ThemedText } from '@/components/themed-text';
-import { Card, CardLabel, LinkRow, PictureNote, ProgressTrack, Screen, Section, Tile, TileGrid } from '@/components/ui';
+import { Card, CardLabel, LinkRow, PictureNote, ProgressTrack, Section, Tile, TileGrid } from '@/components/ui';
 import { ContentLayout, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { createProgram, listProgramCards } from '@/data/programs';
 import { activeSession, nextWorkout, startSession } from '@/data/sessions';
 import { mutate, useActiveProgram, useLocal } from '@/lib/local';
 
-export default function ProgramsScreen() {
+export function ProgramsPanel() {
   const { t } = useTranslation();
   const router = useRouter();
   const theme = useTheme();
@@ -51,7 +51,7 @@ export default function ProgramsScreen() {
   const others = programs.filter((entry) => entry !== active);
 
   return (
-    <Screen title={t('tabs.programs')}>
+    <>
       <View style={styles.intro}>
         <ThemedText type="small" themeColor="textSecondary" style={styles.grow}>{t('stitch.programsIntro')}</ThemedText>
         <View style={[styles.count, { backgroundColor: theme.backgroundSelected }]}>
@@ -132,7 +132,7 @@ export default function ProgramsScreen() {
           />
         </Card>
       </Section>
-    </Screen>
+    </>
   );
 }
 

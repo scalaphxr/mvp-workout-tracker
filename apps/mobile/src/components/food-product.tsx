@@ -25,14 +25,14 @@ import { LinkRow, Panel, ProgressTrack, Segmented, TextField } from './ui';
 export const macros = ['kcal', 'protein', 'fat', 'carbs'] as const;
 type PickerTab = 'all' | 'recent' | 'mine';
 
-export function FoodIconButton({ icon, label, onPress, disabled }: Readonly<{
-  icon: ComponentProps<typeof Ionicons>['name']; label: string; onPress(): void; disabled?: boolean;
+export function FoodIconButton({ icon, label, onPress, disabled, plain = false }: Readonly<{
+  icon: ComponentProps<typeof Ionicons>['name']; label: string; onPress(): void; disabled?: boolean; plain?: boolean;
 }>) {
   const theme = useTheme();
   return (
     <MotionPressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled}
       accessibilityState={{ disabled }} onPress={onPress}
-      style={[styles.iconButton, { backgroundColor: theme.backgroundSelected }]}>
+      style={[styles.iconButton, !plain && { backgroundColor: theme.backgroundSelected }]}>
       <Ionicons name={icon} size={24} color={theme.text} />
     </MotionPressable>
   );
@@ -49,9 +49,9 @@ function FoodIdentityLabel({ name, brand, heading = false }: ReturnType<typeof f
   );
 }
 
-export function FoodSearch({ labels, locale, account, mealPicker, otherMethods, onSelect, onScan, onCreate, onOfflineSearch }: Readonly<{
+export function FoodSearch({ labels, locale, account, otherMethods, onSelect, onScan, onCreate, onOfflineSearch }: Readonly<{
   labels: FoodCopy; locale: string; account: string; onSelect(food: Food): void; onScan(): void; onCreate(): void;
-  mealPicker?: ReactNode; otherMethods?: ReactNode; onOfflineSearch(query: string): void;
+  otherMethods?: ReactNode; onOfflineSearch(query: string): void;
 }>) {
   const [tab, setTab] = useState<PickerTab>('all');
   const [query, setQuery] = useState('');
@@ -86,7 +86,6 @@ export function FoodSearch({ labels, locale, account, mealPicker, otherMethods, 
         {!!query && <FoodIconButton icon="close" label={labels.clear} onPress={() => { setQuery(''); setDebounced(''); }} />}
         <FoodIconButton icon="barcode-outline" label={labels.scan} onPress={onScan} />
       </View>
-      {mealPicker}
       <Segmented options={(['all', 'recent', 'mine'] as const).map((value) => ({ value, label: labels[value] }))}
         value={tab} onChange={setTab} />
       <Button variant="secondary" title={labels.create} onPress={onCreate} />
@@ -381,8 +380,8 @@ const styles = StyleSheet.create({
   searchRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
   results: { gap: Spacing.sm, minWidth: 0 },
   result: { ...ContentLayout.card, gap: Spacing.xs, minHeight: Layout.touchTarget },
-  identity: { gap: Spacing.xs },
   resultTitle: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
+  identity: { gap: Spacing.xs },
   numeric: { fontVariant: ['tabular-nums'], flexShrink: 1 },
   nutrientValue: { fontVariant: ['tabular-nums'], flex: 1, textAlign: 'right' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },

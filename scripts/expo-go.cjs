@@ -4,6 +4,7 @@ const { once } = require('node:events');
 const { existsSync, readFileSync, renameSync, rmSync, writeFileSync } = require('node:fs');
 const { createRequire } = require('node:module');
 const { createServer } = require('node:net');
+const { networkInterfaces } = require('node:os');
 const path = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
 const { parseEnv } = require('node:util');
@@ -97,6 +98,13 @@ function apiPort(envPort, filePort) {
   return port;
 }
 
+function windowsHotspotAddress(interfaces = networkInterfaces()) {
+  // Windows Mobile Hotspot normally uses this IPv4 address for Internet Connection Sharing.
+  return Object.values(interfaces).flat().find(address =>
+    address.family === 'IPv4' && !address.internal && address.cidr === '192.168.137.1/24',
+  )?.address;
+}
+
 function missingDependencies(project, tools = []) {
   const { dependencies } = JSON.parse(readFileSync(path.join(project, 'package.json'), 'utf8'));
   return [...Object.keys(dependencies), ...tools]
@@ -159,7 +167,7 @@ async function main(runDir) {
     const { testPortAsync } = cli('./build/src/utils/freeport.js');
     expo('@expo/config').getConfig(mobile);
     const host = await waitFor(async () => {
-      const address = await getIpAddressAsync();
+      const address = process.env.MVP_EXPO_GO_HOST || windowsHotspotAddress() || await getIpAddressAsync();
       return address !== '127.0.0.1' && address;
     }, 20_000, signal);
     if (!host) throw new Error('Connect this PC to the same local network as your phone and try again.');
@@ -210,7 +218,7 @@ async function main(runDir) {
       delete env.CI;
       delete env.EXPO_PACKAGER_PROXY_URL;
       metro = startProcess(process.execPath, [
-        expo.resolve('expo/bin/cli'), 'start', '--go', '--offline', '--port', String(selected.port),
+        expo.resolve('expo/bin/cli'), 'start', '--go', '--lan', '--port', String(selected.port),
       ], { cwd: mobile, env });
       const startupError = `Expo Go did not start on port ${selected.port}.`;
       const ready = await waitFor(() => {
@@ -271,4 +279,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { apiPort, matchesManifest, missingDependencies, selectMetroPort };
+module.exports = { apiPort, matchesManifest, missingDependencies, selectMetroPort, windowsHotspotAddress };

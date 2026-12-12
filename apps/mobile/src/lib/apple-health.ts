@@ -101,22 +101,8 @@ async function readDay(start: Date) {
 async function readMonth(start: Date) {
   const kit = await loadHealthKit();
   const end = new Date(start.getFullYear(), start.getMonth() + 1, 1);
-  const [steps, workouts] = await Promise.allSettled([
-    dailyTotals(kit, METRICS[0], start, end),
-    workoutsBetween(kit, start, end),
-  ]);
-  if (steps.status === 'rejected' && workouts.status === 'rejected') throw new Error('Could not read HealthKit dates');
-
-  const days = new Set<string>();
-  if (steps.status === 'fulfilled') {
-    for (const { startDate, sumQuantity } of steps.value) {
-      if (startDate && startDate < end && (sumQuantity?.quantity ?? 0) > 0) days.add(toLocalDate(startDate));
-    }
-  }
-  if (workouts.status === 'fulfilled') {
-    for (const { startDate } of workouts.value) days.add(toLocalDate(startDate));
-  }
-  return days;
+  const workouts = await workoutsBetween(kit, start, end);
+  return new Set(workouts.map(({ startDate }) => toLocalDate(startDate)));
 }
 
 function useHealthQuery<T>(kind: 'day' | 'month' | 'steps', date: Date | null, read: (date: Date) => Promise<T>) {
@@ -151,7 +137,7 @@ export function useAppleHealthSteps(date: string): number | null {
   return useHealthQuery('steps', date <= toLocalDate(new Date()) ? parseWeekDate(date) : null, readSteps).data ?? null;
 }
 
-export function useAppleHealthMonth(month: Date) {
+export function useAppleHealthMonth(month: Date, enabled = true) {
   const start = new Date(month.getFullYear(), month.getMonth(), 1);
-  return useHealthQuery('month', start <= new Date() ? start : null, readMonth);
+  return useHealthQuery('month', enabled && start <= new Date() ? start : null, readMonth);
 }

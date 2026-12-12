@@ -8,6 +8,7 @@ interface PositionLineage {
   itemId: string;
   originalExerciseId: string;
   fragmentIds: string[];
+  readonly slotRevision?: string; // Older staged rosters have no known revision.
   ambiguous?: boolean;
 }
 
@@ -19,10 +20,10 @@ const load = (ctx: DataContext, sessionId: string): PositionLineage[] | null => 
 };
 
 export function captureWorkoutRoster(ctx: DataContext, sessionId: string, rows: readonly {
-  id: string; exercise_id: string; program_item_id: string;
+  id: string; exercise_id: string; program_item_id: string; slotRevision: string;
 }[]): void {
   const roster: PositionLineage[] = rows.map((row) => ({
-    itemId: row.program_item_id, originalExerciseId: row.exercise_id, fragmentIds: [row.id],
+    itemId: row.program_item_id, originalExerciseId: row.exercise_id, fragmentIds: [row.id], slotRevision: row.slotRevision,
   }));
   setSyncState(ctx, key(sessionId), JSON.stringify(roster));
 }
@@ -45,6 +46,7 @@ export function persistWorkoutOutcomes(ctx: DataContext, sessionId: string): voi
   if (!roster) return; // A legacy or remote workout has no captured roster on this device.
   const rows = ctx.db.select().from(session_exercises).where(eq(session_exercises.session_id, sessionId)).all();
   const byId = new Map(rows.map((row) => [row.id, row]));
+  const revisions = new Map(roster.map(({ itemId, slotRevision }) => [itemId, slotRevision]));
   const evidence = new Map<string, CompletedPositionEvidence>();
   for (const { itemId, originalExerciseId, fragmentIds, ambiguous } of roster) {
     if (ambiguous) continue;
@@ -71,6 +73,7 @@ export function persistWorkoutOutcomes(ctx: DataContext, sessionId: string): voi
     ctx.db.insert(session_position_outcomes).values({
       ...fresh(ctx), session_id: sessionId, program_item_id: programItemId, outcome: outcome.kind,
       replacement_exercise_id: outcome.kind === 'replaced' ? outcome.exerciseId : null,
+      slot_revision: revisions.get(programItemId) ?? null,
     }).run();
   }
   discardWorkoutRoster(ctx, sessionId);

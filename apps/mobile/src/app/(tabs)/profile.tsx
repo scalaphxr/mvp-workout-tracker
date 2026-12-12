@@ -10,6 +10,7 @@ import { AppleHealthSettings } from '@/components/apple-health';
 import { Button } from '@/components/button';
 import { GraffitiIcon } from '@/components/graffiti-icon';
 import { NutritionGoals } from '@/components/nutrition-goals';
+import { ProfileAccountExport } from '@/components/profile-account-export';
 import { ProfileAchievements } from '@/components/profile-achievements';
 import { ProfileDivider, ProfileOptions, ProfileRow, ProfileSection } from '@/components/profile-layout';
 import { ProfileMeasurements } from '@/components/profile-measurements';
@@ -60,6 +61,7 @@ export default function ProfileScreen() {
         <ProfileDivider />
         <NutritionGoals />
         <AccountStatus />
+        <ProfileAccountExport />
       </ProfileSection>
 
       <ProfileSection title={t('profile.training')} icon="barbell-outline">

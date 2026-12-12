@@ -380,7 +380,7 @@ export default function WorkoutSummaryScreen() {
         <Modal presentationStyle="formSheet" animationType="slide" onRequestClose={() => setEditor(null)}>
           <SafeAreaView edges={['top']} style={[styles.editorScreen, { backgroundColor: theme.background }]}>
             <ScreenHeader title={t(editor === 'program' ? 'summary.saveTitle' : 'stitch.workoutNote')}
-              safeTop={false} />
+              safeTop={false} topSpacing={Spacing.lg} backInTitle onBack={() => setEditor(null)} />
             <Screen footer={<ScreenActions>
               <Button compact variant="secondary" title={t('common.cancel')} onPress={() => setEditor(null)} />
             </ScreenActions>}>

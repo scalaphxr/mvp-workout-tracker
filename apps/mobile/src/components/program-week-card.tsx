@@ -47,14 +47,14 @@ export function ProgramWeekCard({ program, nextDay, activeWorkoutId, selectedDat
   return (
     <View
       testID={interactive ? 'home-program-week' : undefined}
-      style={[styles.card, { backgroundColor: theme.backgroundElement, borderColor: theme.separator }]}>
+      style={[styles.card, { backgroundColor: theme.backgroundElement }]}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={[label, title, dayTitle, streakLabel].filter(Boolean).join(', ')}
         focusable={interactive}
         onPress={() => {
           if (program) router.push({ pathname: '/program/[id]', params: { id: program.id } });
-          else router.navigate('/(tabs)/programs');
+          else router.navigate({ pathname: '/exercises', params: { section: 'programs' } });
         }}
         style={({ pressed }) => [styles.header, pressed && styles.pressed]}>
         <View style={[styles.icon, { backgroundColor: theme.accentSoft }]}>
@@ -125,7 +125,7 @@ export function ProgramWeekCard({ program, nextDay, activeWorkoutId, selectedDat
 }
 
 const styles = StyleSheet.create({
-  card: { borderWidth: 1, ...ContentLayout.card, gap: Spacing.sm },
+  card: { ...ContentLayout.card, gap: Spacing.sm },
   header: { flexDirection: 'row', alignItems: 'center', minHeight: 44, gap: Spacing.sm, borderRadius: Radius.control },
   pressed: { opacity: 0.68 },
   icon: { width: 40, height: 40, borderRadius: Radius.control, alignItems: 'center', justifyContent: 'center' },

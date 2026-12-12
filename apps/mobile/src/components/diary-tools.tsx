@@ -7,7 +7,7 @@ import { StyleSheet, View } from 'react-native';
 import { Spacing } from '@/constants/theme';
 import { useDiaryDay } from '@/hooks/use-diary-day';
 import { diaryPeriod, moveDiaryPeriod, type DiaryPeriod } from '@/lib/diary-period';
-import { foodApi } from '@/lib/food-api';
+import { foodApi, foodHistoryQuery } from '@/lib/food-api';
 import { diaryAmount, type FoodCopy, nutritionNumber } from '@/lib/food-copy';
 import { toLocalDate } from '@/lib/format';
 import { calendarDayIndex, dateFromCalendarDay, parseWeekDate } from '@/lib/week';
@@ -23,10 +23,7 @@ export function DiaryHistory({ date, account, labels, locale, openDay }: {
   const [anchor, setAnchor] = useState(date);
   const [period, setPeriod] = useState<DiaryPeriod>('week');
   const { dates, start, end } = diaryPeriod(anchor, period);
-  const query = useQuery({
-    queryKey: ['food-diary', account, 'history', start, end],
-    queryFn: ({ signal }) => foodApi.history(start, end, account, signal),
-  });
+  const query = useQuery(foodHistoryQuery(start, end, account));
   const format = (day: string) => new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(parseWeekDate(day)!);
   const goal = query.data?.current_goals?.kcal_target;
   return <Panel>

@@ -73,15 +73,16 @@ export interface ProfileOption<T extends string> {
   readonly icon?: IconName;
 }
 
-export function ProfileOptions<T extends string>({ options, value, onChange, compact = false }: {
+export function ProfileOptions<T extends string>({ options, value, onChange, compact = false, animateSelection = true }: {
   options: readonly ProfileOption<T>[];
   value: T;
   onChange: (value: T) => void;
   compact?: boolean;
+  animateSelection?: boolean;
 }) {
   const theme = useTheme();
   const [layouts, setLayouts] = useState<Partial<Record<T, LayoutRectangle>>>({});
-  const selectedLayout = layouts[value];
+  const selectedLayout = animateSelection ? layouts[value] : undefined;
   const position = useSharedValue<LayoutRectangle | null>(null);
 
   useEffect(() => {
@@ -104,20 +105,21 @@ export function ProfileOptions<T extends string>({ options, value, onChange, com
 
   return (
     <View accessibilityRole="radiogroup" style={[styles.options, { backgroundColor: theme.background }]}>
-      <View pointerEvents="none" aria-hidden style={styles.indicatorTrack}>
+      {animateSelection && <View pointerEvents="none" aria-hidden style={styles.indicatorTrack}>
         <Animated.View style={[styles.indicator, { backgroundColor: indicatorColor }, indicatorStyle]} />
-      </View>
+      </View>}
       {options.map((option) => {
         const selected = value === option.value;
         const color = selected && !compact ? theme.onAccent : selected ? theme.accent : theme.textSecondary;
         return (
           <Pressable key={option.value} accessibilityRole="radio" aria-checked={selected}
             accessibilityLabel={option.label} onPress={() => onChange(option.value)}
-            onLayout={({ nativeEvent: { layout } }) => setLayouts((previous) => ({
+            onLayout={animateSelection ? ({ nativeEvent: { layout } }) => setLayouts((previous) => ({
               ...previous, [option.value]: layout,
-            }))}
-            style={[styles.option, compact ? styles.compactOption : styles.fullOption,
-              selected && !selectedLayout && { backgroundColor: indicatorColor }]}>
+            })) : undefined}
+            style={({ pressed }) => [styles.option, compact ? styles.compactOption : styles.fullOption,
+              selected && !selectedLayout && { backgroundColor: indicatorColor },
+              pressed && (selected ? styles.pressed : { backgroundColor: theme.backgroundSelected })]}>
             {option.icon && <Ionicons name={option.icon} size={15} color={color} aria-hidden />}
             <ThemedText type="smallBold" style={[styles.optionLabel, { color }]}>{option.label}</ThemedText>
           </Pressable>

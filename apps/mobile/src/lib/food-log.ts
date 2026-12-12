@@ -35,6 +35,10 @@ export function readFoodEntries(date: string, account: string | null = null): Fo
   return readAllFoodEntries(date).filter((entry) => foodEntryAccount(date, entry) === account);
 }
 
+export function recordedFoodDays(dates: readonly string[]): Set<string> {
+  return new Set(dates.filter((date) => readFoodEntries(date).length > 0));
+}
+
 export function claimFoodEntries(account: string) {
   return settingsStorage.keys().flatMap((key) => {
     if (!key.startsWith(dayPrefix)) return [];

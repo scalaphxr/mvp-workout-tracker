@@ -16,14 +16,17 @@ import { ThemedText } from './themed-text';
 type ScreenHeaderProps = Readonly<{
   title: string;
   titleStyle?: StyleProp<TextStyle>;
+  titleTrailing?: ReactNode;
   titleCaption?: ReactNode;
   subtitle?: string;
   onBack?: () => void;
   backInTitle?: boolean;
+  backDisabled?: boolean;
   showHelp?: boolean;
   safeTop?: boolean;
+  topSpacing?: number;
   compactTitle?: boolean;
-  solid?: boolean;
+  tab?: boolean;
   trailing?: ReactNode;
   children?: ReactNode;
 }>;
@@ -31,14 +34,17 @@ type ScreenHeaderProps = Readonly<{
 export function ScreenHeader({
   title,
   titleStyle,
+  titleTrailing,
   titleCaption,
   subtitle,
   onBack,
   backInTitle,
+  backDisabled,
   showHelp,
   safeTop = true,
+  topSpacing = 0,
   compactTitle,
-  solid,
+  tab = false,
   trailing,
   children,
 }: ScreenHeaderProps) {
@@ -52,9 +58,9 @@ export function ScreenHeader({
   const hasContent = children != null;
   const hasInlineBack = Boolean(onBack && backInTitle && title);
   const hasControls = Boolean((onBack && !hasInlineBack) || subtitle || trailing || showHelp);
-  const expandedHeight = hasContent ? Layout.touchTarget
+  const expandedHeight = tab || hasContent ? Layout.touchTarget
     : hasControls ? Typography.heading.lineHeight + Spacing.sm : Layout.headerHeight;
-  const collapsedHeight = hasInlineBack || (!hasContent && !hasControls)
+  const collapsedHeight = hasInlineBack || (!tab && !hasContent && !hasControls)
     ? Layout.touchTarget : Typography.heading.lineHeight;
   const progress = useDerivedValue(() => {
     if (reduceMotion) return 0;
@@ -74,16 +80,18 @@ export function ScreenHeader({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={t('questionnaire.back')}
+      accessibilityState={{ disabled: backDisabled }}
+      disabled={backDisabled}
       onPress={onBack}
-      style={({ pressed }) => [styles.target, pressed && styles.pressed]}>
+      style={({ pressed }) => [styles.target, (pressed || backDisabled) && styles.pressed]}>
       {hasInlineBack ? <Animated.View style={headingMotion}>{backIcon}</Animated.View> : backIcon}
     </Pressable>
   );
 
   return (
     <View style={[styles.surface, {
-      backgroundColor: solid ? theme.background : 'transparent',
-      paddingTop: safeTop ? insets.top : 0,
+      backgroundColor: tab ? theme.background : 'transparent',
+      paddingTop: (safeTop ? insets.top : 0) + topSpacing,
       paddingLeft: insets.left,
       paddingRight: insets.right,
     }]}>
@@ -99,8 +107,9 @@ export function ScreenHeader({
               </ThemedText>
               {titleCaption}
             </Animated.View>
+            {titleTrailing}
           </Animated.View>
-          {hasContent && <View pointerEvents="none" style={[styles.separator, { backgroundColor: theme.separator }]} />}
+          {(tab || hasContent) && <View pointerEvents="none" style={[styles.separator, { backgroundColor: theme.separator }]} />}
           {children}
         </View>
       )}

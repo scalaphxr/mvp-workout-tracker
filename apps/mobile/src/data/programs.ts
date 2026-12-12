@@ -156,13 +156,20 @@ export function deleteProgram(ctx: DataContext, id: string): void {
 
 // --- Days ---
 
+/** Preserve distinct sync versions for successive local edits, even within one millisecond or after a clock rollback. */
+function nextSlotRowVersion(ctx: DataContext, row: { updated_at: string }): string {
+  const now = ctx.now();
+  const previous = Date.parse(row.updated_at);
+  return Date.parse(now) > previous ? now : new Date(previous + 1).toISOString();
+}
+
 /** Rewrites positions as 0, 1, 2… in the given order; only rows that move are touched. */
 function renumberDays(ctx: DataContext, days: readonly ProgramDayRow[]) {
   days.forEach((day, position) => {
     if (day.position === position) return;
     ctx.db
       .update(program_days)
-      .set({ position, updated_at: ctx.now() })
+      .set({ position, updated_at: nextSlotRowVersion(ctx, day) })
       .where(eq(program_days.id, day.id))
       .run();
   });
@@ -196,7 +203,7 @@ export function addDay(
 export function renameDay(ctx: DataContext, dayId: string, title: string): void {
   const day = ctx.db.select().from(program_days).where(eq(program_days.id, dayId)).get();
   if (!day) return;
-  const updated = ProgramDayRowSchema.parse({ ...day, title, updated_at: ctx.now() });
+  const updated = ProgramDayRowSchema.parse({ ...day, title, updated_at: nextSlotRowVersion(ctx, day) });
   ctx.db.update(program_days).set(updated).where(eq(program_days.id, dayId)).run();
 }
 
@@ -253,7 +260,7 @@ function arrangeItems(
     if (item.position === position && item.superset_group === group) return;
     ctx.db
       .update(program_items)
-      .set({ position, superset_group: group, updated_at: ctx.now() })
+      .set({ position, superset_group: group, updated_at: nextSlotRowVersion(ctx, item) })
       .where(eq(program_items.id, item.id))
       .run();
   });
@@ -303,15 +310,17 @@ export type ItemPatch = Partial<
 export function updateItem(ctx: DataContext, itemId: string, patch: ItemPatch): void {
   const item = getItem(ctx, itemId);
   if (!item) return;
-  const updated = ProgramItemRowSchema.parse({ ...item, ...patch, updated_at: ctx.now() });
+  const updated = ProgramItemRowSchema.parse({ ...item, ...patch, updated_at: nextSlotRowVersion(ctx, item) });
   ctx.db.update(program_items).set(updated).where(eq(program_items.id, itemId)).run();
 }
 
 /** Swaps the exercise of an item (a permanent replacement); the weight step starts over. */
 export function replaceExercise(ctx: DataContext, itemId: string, exerciseId: string): void {
+  const item = getItem(ctx, itemId);
+  if (!item) return;
   ctx.db
     .update(program_items)
-    .set({ exercise_id: exerciseId, increment_kg: null, updated_at: ctx.now() })
+    .set({ exercise_id: exerciseId, increment_kg: null, updated_at: nextSlotRowVersion(ctx, item) })
     .where(eq(program_items.id, itemId))
     .run();
 }

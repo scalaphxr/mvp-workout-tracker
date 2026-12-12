@@ -2,11 +2,11 @@ import { AppIcon as Ionicons } from '@/components/app-icon';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { I18nManager, Pressable, type ScrollViewInstance, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { I18nManager, Pressable, type ScrollViewInstance, StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { ScreenGlow } from '@/components/gradients';
-import { HeaderStrip } from '@/components/header-strip';
+import { HeaderTabs } from '@/components/header-strip';
 import { type ChartPoint, LineChart } from '@/components/line-chart';
 import { ProgressExercisePicker } from '@/components/progress-exercise-picker';
 import { type ProgressRecord, ProgressRecords } from '@/components/progress-records';
@@ -17,7 +17,7 @@ import { SwipePage, SwipeViewport, useSwipePager } from '@/components/swipe-page
 import { ThemedText } from '@/components/themed-text';
 import { WeightCard } from '@/components/weight-card';
 import { Card, IconPlate, LinkRow, PictureNote, ScreenScroll } from '@/components/ui';
-import { Layout, Radius, Spacing, Typography } from '@/constants/theme';
+import { Radius, Spacing } from '@/constants/theme';
 import { listActivities } from '@/data/activities';
 import { listWeights } from '@/data/body';
 import type { DataContext } from '@/data/context';
@@ -46,7 +46,6 @@ export default function ProgressScreen() {
   const { t } = useTranslation();
   const router = useRouter();
   const theme = useTheme();
-  const { fontScale } = useWindowDimensions();
   const { view } = useLocalSearchParams<{ view?: string }>();
   const [exerciseId, setExerciseId] = useState<string | null>(null);
   const [warmNeighbors, setWarmNeighbors] = useState(false);
@@ -70,26 +69,9 @@ export default function ProgressScreen() {
     <GestureHandlerRootView style={styles.fill}>
       <View style={[styles.fill, { backgroundColor: theme.background }]}>
         <ScreenGlow />
-        <ScreenHeader title={t('tabs.progress')}>
-          <HeaderStrip tabs={{ count: TABS.length, position }}>
-            {TABS.map((tab, index) => {
-              const label = t(`progress.${tab}`);
-              const selected = index === page;
-              return (
-                <Pressable key={tab} accessibilityRole="tab" accessibilityLabel={label} aria-selected={selected}
-                  onPress={() => turnTo(index)}
-                  style={({ pressed }) => [
-                    styles.headerTab,
-                    { minHeight: Layout.touchTarget * Math.max(1, fontScale) },
-                    pressed && styles.pressed,
-                  ]}>
-                  <ThemedText type="smallBold" numberOfLines={1} adjustsFontSizeToFit style={styles.headerTabLabel}>
-                    {label}
-                  </ThemedText>
-                </Pressable>
-              );
-            })}
-          </HeaderStrip>
+        <ScreenHeader title={t('tabs.progress')} tab>
+          <HeaderTabs options={TABS.map((value) => ({ value, label: t(`progress.${value}`) }))}
+            value={TABS[page]!} position={position} onChange={(_, index) => turnTo(index)} />
         </ScreenHeader>
         <ScrollEdge>
           <SwipeViewport gesture={gesture}>
@@ -351,8 +333,6 @@ function History() {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  headerTab: { flex: 1, minWidth: 0, alignItems: 'center', justifyContent: 'center', paddingHorizontal: Spacing.xs },
-  headerTabLabel: { ...Typography.caption, maxWidth: '100%' },
   picker: {
     flexDirection: 'row',
     alignItems: 'center',

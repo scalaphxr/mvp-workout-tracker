@@ -4,6 +4,7 @@ import { capturedProduct, capturePermissionDenied, initialProductQuantity, recog
 import { queueDiaryPositions, readFoodEntries } from './food-log';
 import { transferFoodHistory } from './food-transfer';
 import { nutritionNumber } from './food-copy';
+import { formatNumber } from './format';
 
 const storage = vi.hoisted(() => new Map<string, string>());
 vi.mock('./storage', () => ({ settingsStorage: {
@@ -71,9 +72,13 @@ it('keeps edited replacement, quantity and unit on double confirm, timeout and o
   ]);
 });
 
-it('rounds displayed portions while preserving the original values', () => {
+it('keeps locale and rounding separate when reusing number formatters', () => {
   expect(nutritionNumber(106.666667, 'en')).toBe('106.7');
   expect(nutritionNumber(1.25, 'ru')).toBe('1,3');
+  expect(formatNumber(1.25, 'ru')).toBe('1,25');
+  expect(nutritionNumber(1.25, 'en', 0)).toBe('1');
+  expect(nutritionNumber(1.2345, 'en', 3)).toBe('1.235');
+  expect(nutritionNumber(1.25, 'en')).toBe('1.3');
 });
 
 it('distinguishes browser and native permission denials from capture failures', () => {

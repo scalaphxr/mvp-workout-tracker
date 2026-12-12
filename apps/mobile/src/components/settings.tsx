@@ -16,7 +16,6 @@ import { ProfileDivider, type ProfileOption, ProfileOptions, ProfileRow } from '
 import { ToggleSwitch } from './toggle-switch';
 import { ThemedText } from './themed-text';
 import { ThemedView } from './themed-view';
-import { useThemeTransition } from './theme-transition-context';
 import { Stepper } from './ui';
 
 const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7] as const;
@@ -127,16 +126,16 @@ export function TrainingSettings() {
 export function AppearanceSettings() {
   const { t } = useTranslation();
   const theme = usePreferences((state) => state.theme);
-  const changeTheme = useThemeTransition();
+  const setTheme = usePreferences((state) => state.setTheme);
   return (
     <View style={styles.stack}>
       <View style={styles.themeRow}>
         <ThemedText style={styles.grow}>{t('profile.appTheme')}</ThemedText>
         <ThemedText type="smallBold" themeColor="accent">{t(`settings.themes.${theme}`)}</ThemedText>
       </View>
-      <ProfileOptions value={theme} options={themeOptions.map((option) => ({
+      <ProfileOptions value={theme} animateSelection={false} options={themeOptions.map((option) => ({
         ...option, label: t(`settings.themes.${option.value}`),
-      }))} onChange={changeTheme} />
+      }))} onChange={setTheme} />
       <ThemedText type="small" themeColor="textSecondary">{t('profile.appearanceHint')}</ThemedText>
     </View>
   );

@@ -1,0 +1,1 @@
+ALTER TABLE `session_position_outcomes` ADD `slot_revision` text;

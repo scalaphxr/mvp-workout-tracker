@@ -1,3 +1,5 @@
+import Constants from 'expo-constants';
+
 import {
   AdoptResponseSchema,
   ApiErrorSchema,
@@ -24,7 +26,11 @@ import type { z } from 'zod';
 
 import { nutritionAccount, type Session, useAuthStore } from './auth-store';
 
-const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
+// Use the API advertised by the same launcher session as the QR code.
+const expoGoApiUrl: unknown = Constants.expoGoConfig && Constants.expoConfig?.extra?.expoGoApiUrl;
+const API_URL = typeof expoGoApiUrl === 'string' && expoGoApiUrl
+  ? expoGoApiUrl
+  : process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 
 /** `code` is an error code of the API, or `network` when the server could not be reached. */
 export class ApiRequestError extends Error {

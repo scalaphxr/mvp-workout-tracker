@@ -11,6 +11,14 @@ export type NutritionGoal = typeof nutritionGoalOptions[number];
 export type NutritionActivity = typeof nutritionActivityOptions[number];
 export type NutritionTargets = Partial<Record<Macro, number>>;
 
+// Reference amounts for Nutrition Facts labels, not personalized nutrition goals.
+const referenceTargets = { kcal: 2000, protein: 50, fat: 78, carbs: 275 } as const;
+
+export function nutritionProgressTargets(goals: NutritionTargets) {
+  const usesReference = !Object.values(goals).some((value) => Number.isFinite(value) && value > 0);
+  return { targets: usesReference ? referenceTargets : goals, usesReference };
+}
+
 export interface NutritionProfile {
   bodyFatPercent: number;
   activity: NutritionActivity;

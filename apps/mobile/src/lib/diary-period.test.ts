@@ -1,7 +1,8 @@
+import { summarizeDiary } from '@mvp/domain';
 import { describe, expect, it } from 'vitest';
 
 import { diaryPeriod, moveDiaryPeriod } from './diary-period';
-import { diaryAmount, diaryMacroProgress, foodCopy } from './food-copy';
+import { diaryAmount, diaryEntryMacroTotals, diaryGoalShare, diaryMacroProgress, diaryMacroTotals, foodCopy } from './food-copy';
 import { DiaryResponseSchema } from '@mvp/schemas';
 import { calendarDayIndex, dateFromCalendarDay, parseWeekDate } from './week';
 import { toLocalDate } from './format';
@@ -13,6 +14,12 @@ describe('diary history dates and values', () => {
     expect(moveDiaryPeriod('2026-01-01', 'week', 1)).toBe('2026-01-08');
     const selected = week.dates[1]!;
     expect(toLocalDate(dateFromCalendarDay(calendarDayIndex(parseWeekDate(selected)!)))).toBe('2025-12-30');
+  });
+
+  it('includes both neighboring days for the nutrition date strip', () => {
+    const strip = diaryPeriod('2026-01-01', 'week', true);
+    expect(strip).toMatchObject({ start: '2025-12-28', end: '2026-01-05' });
+    expect(strip.dates).toHaveLength(9);
   });
 
   it('includes leap day and navigates to the next actual month', () => {
@@ -35,12 +42,17 @@ describe('diary history dates and values', () => {
       meals: { breakfast: [], lunch: [{
         id: '00000000-0000-4000-8000-000000000001', date: '2026-03-08', meal_type: 'lunch', food_id: null,
         food_name_snapshot: 'Test recipe', grams: 100, kcal: 120.5, fat: 0, carbs: 10, protein: 0,
+        unknown_macros: ['protein'], partial_macros: ['kcal'],
         micronutrients_snapshot: {}, created_at: '2026-03-08T10:00:00Z',
       }], dinner: [], snack: [] },
       totals: { kcal: 120.5, fat: 0, carbs: 10, protein: 0 },
       completeness: { kcal: 'partial', fat: 'complete', carbs: 'complete', protein: 'missing' },
       goals: null, training_day: false,
     });
+    expect(diaryMacroTotals(summarizeDiary(data.meals.lunch))).toEqual(diaryMacroProgress(data));
+    expect(diaryEntryMacroTotals(data.meals.lunch[0]!)).toEqual(diaryMacroProgress(data));
+    expect(diaryGoalShare(diaryMacroProgress(data), 2200, 'ru')).toBe('≥5,4%');
+    expect(diaryGoalShare(diaryMacroProgress(data), null, 'ru')).toBeNull();
     expect(diaryMacroProgress(data)).toEqual({
       count: 1, amounts: { kcal: 120.5, fat: 0, carbs: 10 },
       coverage: { kcal: 0, fat: 1, carbs: 1, protein: 0 },

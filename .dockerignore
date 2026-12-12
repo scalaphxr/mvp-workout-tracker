@@ -10,3 +10,14 @@
 apps/mobile/**
 !apps/mobile/package.json
 deploy/backups
+
+# Workstation-only references, tool output, and logs.
+.codex
+.playwright-mcp
+.stitch
+everything-codex
+refs
+photo_*.jpg
+*.numbers
+**/__pycache__
+error.log

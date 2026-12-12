@@ -4,7 +4,14 @@ const os = require('node:os');
 const path = require('node:path');
 const { test } = require('node:test');
 
-const { apiPort, matchesManifest, missingDependencies, selectMetroPort } = require('./expo-go.cjs');
+const { apiPort, matchesManifest, missingDependencies, selectMetroPort, windowsHotspotAddress } = require('./expo-go.cjs');
+
+test('use the Windows hotspot address only when the local hotspot interface is present', () => {
+  const wifi = { family: 'IPv4', internal: false, address: '192.168.0.198', cidr: '192.168.0.198/24' };
+  const hotspot = { family: 'IPv4', internal: false, address: '192.168.137.1', cidr: '192.168.137.1/24' };
+  assert.equal(windowsHotspotAddress({ WiFi: [wifi], Hotspot: [hotspot] }), '192.168.137.1');
+  assert.equal(windowsHotspotAddress({ WiFi: [wifi] }), undefined);
+});
 
 test('the API port uses environment, dotenv and default in that order', () => {
   assert.equal(apiPort('4100', '4200'), 4100);

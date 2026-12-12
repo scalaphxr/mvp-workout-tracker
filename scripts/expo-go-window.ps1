@@ -33,6 +33,7 @@ $form.Font = [Drawing.Font]::new('Segoe UI', 10)
 $form.Add_Shown({
     # WScript hides PowerShell at launch. Show the dialog explicitly on that desktop.
     [void][ExpoGoWindow]::ShowWindow($form.Handle, 5)
+    if (!$state.Process) { Start-Expo }
 })
 
 $status = [Windows.Forms.Label]::new()
@@ -210,7 +211,7 @@ $timer.Add_Tick({
         $image = [Drawing.Image]::FromFile((Join-Path $state.RunDir 'qr.png'))
         try { $qr.Image = [Drawing.Bitmap]::new($image) } finally { $image.Dispose() }
         $state.Ready = $true
-        $status.Text = 'Наведите камеру телефона на QR-код'
+        $status.Text = "Отсканируйте QR-код.`nНе закрывайте это окно: оно держит серверы запущенными."
         $details.Text = [IO.File]::ReadAllText($ready)
         $details.Visible = $true
     }

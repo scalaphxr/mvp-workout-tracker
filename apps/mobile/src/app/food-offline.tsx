@@ -84,12 +84,12 @@ export default function FoodScreen() {
     initialName={typeof name === 'string' ? name.slice(0, 160) : ''}
     initialSearch={method === 'search' && typeof search === 'string' ? search.slice(0, 160) : ''}
     localOnly={localOnly === '1'}
-    initialMeal={parsedMeal ?? 'snack'}
+    initialMeal={parsedMeal}
     initialMode={method === 'search' || method === 'manual' || method === 'photo' || method === 'voice' ? method : 'choose'} />;
 }
 
 function FoodDay({ date, account, fixedMeal, initialMeal, initialMode, initialName, initialSearch, localOnly }: {
-  date: Date; account: string | null; fixedMeal: boolean; initialMeal: Meal; initialMode: Mode; initialName: string;
+  date: Date; account: string | null; fixedMeal: boolean; initialMeal?: Meal; initialMode: Mode; initialName: string;
   initialSearch: string;
   localOnly: boolean;
 }) {
@@ -108,7 +108,7 @@ function FoodDay({ date, account, fixedMeal, initialMeal, initialMode, initialNa
   const hasTargets = Object.values(targets).some((value) => value && value > 0);
   const summary = useMemo(() => foodSummary(entries), [entries]);
   const [mode, setMode] = useState(initialMode);
-  const [mealType, setMealType] = useState(initialMeal);
+  const [mealType, setMealType] = useState<Meal>(initialMeal ?? 'snack');
   const [query, setQuery] = useState(initialSearch);
   const [draft, setDraft] = useState<DraftItem[]>([]);
   const [transcript, setTranscript] = useState<string | null>(null);
@@ -281,8 +281,7 @@ function FoodDay({ date, account, fixedMeal, initialMeal, initialMode, initialNa
           {!account && hasUnclaimedGuestGoals() && nutritionProfile && targetMode === 'estimated' && (
             <ThemedText type="smallBold" themeColor="accent">{t(`nutritionSetup.goals.${nutritionProfile.goal}`)}</ThemedText>
           )}
-          {hasTargets ? <NutritionProgress summary={summary} targets={targets} /> : entries.length > 0
-            ? <FoodTotals summary={summary} headline />
+          {hasTargets || entries.length > 0 ? <NutritionProgress summary={summary} targets={targets} />
             : <ThemedText type="small" themeColor="textSecondary">{t('food.noEntries')}</ThemedText>}
           {mode === 'choose' && (
             <Button compact variant="secondary" title={t(hasTargets ? 'nutritionSetup.recalculate' : 'nutritionSetup.calculate')}
@@ -309,6 +308,9 @@ function FoodDay({ date, account, fixedMeal, initialMeal, initialMode, initialNa
 
       {mode === 'search' && (
         <View style={styles.stack}>
+          {initialMeal && <ThemedText type="smallBold" themeColor="textSecondary">
+            {`${labels.meals[mealType]} · ${new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(date)}`}
+          </ThemedText>}
           <TextField
             label={t('food.searchPlaceholder')}
             placeholder={t('food.searchPlaceholder')}

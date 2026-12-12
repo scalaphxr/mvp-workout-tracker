@@ -15,7 +15,7 @@ packages/
 
 ## Запуск
 
-Нужны Node.js 20.19.4+ (лучше 22) и pnpm (`corepack enable pnpm`).
+Нужны Node.js 22.13+ и pnpm 12.9.1 (версия закреплена в `package.json`). Перед установкой проверьте `node -v` и `pnpm -v`: если в системе несколько версий Node.js, терминал может выбрать старую.
 
 ```bash
 pnpm install
@@ -28,7 +28,8 @@ pnpm catalog:import   # один раз: загрузить каталог уп�
   `apps/api/.data`. Для настоящего PostgreSQL: `docker compose up -d` и `DATABASE_URL` в
   `apps/api/.env` (пример – `apps/api/.env.example`). Миграции применяются при старте сервера.
 - **Почта.** Пока не задан `SMTP_URL`, код для входа печатается в консоль сервера.
-- **Адрес API для телефона** задаётся в `apps/mobile/.env.local` (пример – `apps/mobile/.env.example`).
+- **Expo Go на Windows.** Откройте `Expo Go.cmd`: он запустит API и Metro и покажет QR-код. Подключите телефон к той же локальной сети и не закрывайте окно, пока пользуетесь приложением.
+- **Адрес API при ручном запуске Expo** задаётся в `apps/mobile/.env.local` (пример – `apps/mobile/.env.example`). Лаунчер Windows подставляет локальный адрес автоматически.
 
 ## Деплой
 
@@ -75,6 +76,9 @@ pnpm lint
 pnpm test
 ```
 
+Если тесты API зависают при параллельном запуске на Windows, их можно прогнать одним воркером:
+`pnpm --filter @mvp/api exec vitest run --maxWorkers=1`.
+
 ## Базы данных
 
 - **Сервер** – PostgreSQL, схема в `packages/db/src/schema.ts`, миграции в `packages/db/drizzle`.
@@ -94,7 +98,6 @@ pnpm test
 
 ## Веб-версия
 
-Веб-сборка нужна только для разработки – чтобы смотреть экраны в браузере. Для неё в проекте
-есть две подпорки: заголовки изоляции в `apps/mobile/metro.config.js` (SQLite в браузере без
-них не запускается) и патч `patches/expo-sqlite@57.0.3.patch` (исправляет в веб-версии
-expo-sqlite обрезание ответов длиннее 255 байт). На Android и iOS они не влияют.
+Веб-сборка нужна для разработки и просмотра экранов в браузере. Заголовки изоляции для
+SQLite настроены в `apps/mobile/metro.config.js` и `apps/mobile/app.json`. На Android и iOS
+эти заголовки не используются.

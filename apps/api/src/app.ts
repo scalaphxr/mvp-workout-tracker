@@ -40,6 +40,7 @@ import { type Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { cors } from 'hono/cors';
 
+import { type AccountExportResponse, exportAccount } from './account-export';
 import {
   type AuthDeps,
   deleteAccount,
@@ -136,8 +137,14 @@ export function createApp(deps: AppDeps) {
     },
   );
 
+  // Apply to errors (including authentication failures) as well as successful exports.
+  app.use('/v1/me/export', async (c, next) => {
+    c.header('Cache-Control', 'no-store');
+    await next();
+  });
+
   // Everything below needs a signed-in user.
-  for (const path of ['/v1/me', '/v1/me/completed-workout-count', '/v1/sync/*', '/v1/programs/*', '/v1/share-codes/*']) {
+  for (const path of ['/v1/me', '/v1/me/export', '/v1/me/completed-workout-count', '/v1/sync/*', '/v1/programs/*', '/v1/share-codes/*']) {
     app.use(path, async (c, next) => {
       const [scheme, token] = (c.req.header('Authorization') ?? '').split(' ');
       c.set('userId', await verifyAccessToken(deps, scheme === 'Bearer' && token ? token : ''));
@@ -207,6 +214,12 @@ export function createApp(deps: AppDeps) {
     const [user] = await deps.db.select().from(users).where(eq(users.id, c.get('userId')));
     if (!user) throw new ApiError(401, 'unauthorized', 'The account no longer exists');
     return c.json<MeResponse>({ user: toUserDto(user) });
+  });
+
+  app.get('/v1/me/export', async (c) => {
+    const archive = await exportAccount(deps.db, c.get('userId'));
+    c.header('Content-Disposition', 'attachment; filename="mvp-account-export.json"');
+    return c.json<AccountExportResponse>(archive);
   });
 
   app.get('/v1/me/completed-workout-count', async (c) => {

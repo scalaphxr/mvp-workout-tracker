@@ -2,6 +2,7 @@ import { weekStart } from '@mvp/domain';
 
 import { toLocalDate } from './format';
 import type { Preferences } from './preferences';
+import { weightCheckInTime } from './weight-check-in';
 
 export type ReminderKind = 'workout' | 'weight' | 'inactive';
 
@@ -16,6 +17,7 @@ export interface ReminderFacts {
   workouts: readonly Date[];
   /** The weight of today is already in. */
   weightToday: boolean;
+  weightCheckInSkippedOn?: string | null;
   weeklyGoal: number | null;
 }
 
@@ -63,8 +65,9 @@ export function planReminders(
       if (!goalMet && !days.includes(date)) planned.push({ kind: 'workout', at: workout });
     }
 
-    const weight = at(day, reminders.weight.time);
-    if (reminders.weight.enabled && weight > now && !(date === today && facts.weightToday)) {
+    const weight = weightCheckInTime(day, reminders.weight.time);
+    const skipWeight = date === today && (facts.weightToday || facts.weightCheckInSkippedOn === today);
+    if (reminders.weight.enabled && weight > now && !skipWeight) {
       planned.push({ kind: 'weight', at: weight });
     }
   }

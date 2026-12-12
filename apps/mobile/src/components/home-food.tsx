@@ -1,4 +1,4 @@
-import type { Meal } from '@mvp/schemas';
+import { MealSchema, type Meal } from '@mvp/schemas';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 
@@ -14,6 +14,8 @@ import { usePreferences } from '@/lib/preferences';
 import { homeFoodModel } from './home-food-model';
 import { HomeFoodPanel } from './home-food-panel';
 
+const meals = MealSchema.options;
+
 export function HomeFood({ date, interactive }: { date: string; interactive: boolean }) {
   const { t } = useTranslation();
   const locale = useLocale();
@@ -22,20 +24,24 @@ export function HomeFood({ date, interactive }: { date: string; interactive: boo
   const account = useNutritionAccount();
   const local = useLocal(() => {
     const entries = account ? [] : readFoodEntries(date);
-    return foodSummary(entries);
+    const loggedMeals = meals.filter((meal) => entries.some((entry) => entry.meal === meal)).length;
+    return { summary: foodSummary(entries), loggedMeals };
   }, [date, account]);
   const localTargets = usePreferences((state) => state.nutritionGoals);
   const { data, goals, isError } = useDiaryDay(date, interactive);
   const targets = account ? asTargets(goals) : hasUnclaimedGuestGoals() ? localTargets : {};
-  const summary = data ? diaryMacroProgress(data) : local;
+  const summary = data ? diaryMacroProgress(data) : local.summary;
   const loaded = !account || !!data;
+  const loggedMeals = data ? meals.filter((meal) => data.meals[meal].length > 0).length : local.loggedMeals;
   const today = toLocalDate(new Date());
   const model = loaded ? homeFoodModel(summary, targets, date === today) : null;
   const subtitle = !loaded ? isError ? labels.error : labels.notLoaded
-    : `${t('food.entries')} · ${summary.count}`;
+    : !account && !loggedMeals && summary.count > 0 ? `${t('food.entries')} · ${summary.count}`
+    : t('food.loggedMeals', { logged: loggedMeals, total: meals.length });
 
   function addToMeal(meal: Meal) {
-    router.push({ pathname: '/food-offline', params: { date, meal, method: 'search' } });
+    if (account) router.navigate({ pathname: '/food', params: { date, addMeal: meal } });
+    else router.push({ pathname: '/food-offline', params: { date, meal, method: 'search' } });
   }
 
   return <HomeFoodPanel key={date} date={date} interactive={interactive} locale={locale} labels={labels}
