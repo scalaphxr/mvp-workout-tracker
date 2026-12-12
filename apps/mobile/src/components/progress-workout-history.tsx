@@ -6,7 +6,7 @@ import { AppIcon } from '@/components/app-icon';
 import { Layout, Spacing } from '@/constants/theme';
 import { useLocale } from '@/hooks/use-locale';
 import { useTheme } from '@/hooks/use-theme';
-import { activityName, formatCardio, formatNumber } from '@/lib/format';
+import { activityName, formatCardio, formatDistance, formatNumber } from '@/lib/format';
 import { type JournalActivity, type JournalWorkout, formatJournalDuration, workoutLedger, workoutJournalTitle } from '@/lib/workout-journal';
 
 import { ThemedText } from './themed-text';
@@ -44,7 +44,8 @@ export function ProgressWorkoutHistory({ workouts, activities, limit, preview }:
       t('workoutHistoryJournal.exerciseCount', { total: formatNumber(workout.exerciseCount, locale) }),
     ] : activity ? [
       t('workoutHistoryJournal.activity'), formatJournalDuration(t, activity.duration_sec),
-      formatCardio(t, locale, { ...activity, duration_sec: null }),
+      activity.distance_m === null ? null : formatDistance(t, locale, activity.distance_m).replace(/ (?=\p{L})/gu, '\u00a0'),
+      formatCardio(t, locale, { ...activity, duration_sec: null, distance_m: null }),
       activity.intensity !== null ? t('activity.intensityValue', { value: activity.intensity }) : null,
     ] : [];
     const latest = featured ? t('workoutHistoryJournal.latestWorkout') : null;

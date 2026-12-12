@@ -126,9 +126,8 @@ function ProgressPage({ tab, active, exerciseId, onChoose, onOpenHistory }: {
       {tab === 'exercises' && <>
         <Exercises active={active} chosen={exerciseId} onChoose={onChoose} />
         <WorkoutHistoryPreview onOpenHistory={onOpenHistory} />
-        <ProgressLinks />
       </>}
-      {tab === 'history' && <><History /><ProgressLinks /></>}
+      {tab === 'history' && <History />}
     </ScreenScroll>
   );
 }
@@ -303,12 +302,18 @@ function WorkoutHistoryPreview({ onOpenHistory }: { onOpenHistory: () => void })
     activities: listActivities(ctx, 3),
     total: finishedWorkoutCount(ctx),
   }));
-  return workouts.length + activities.length > 0
-    ? <ProgressWorkoutHistory workouts={workouts} activities={activities} limit={3} preview={{ total, onOpenHistory }} />
-    : null;
+  return <>
+    {workouts.length + activities.length > 0 &&
+      <ProgressWorkoutHistory workouts={workouts} activities={activities} limit={3} preview={{ total, onOpenHistory }} />}
+    <ProgressLinks hideLatest={hasFeaturedWorkout(workouts[0]?.session.started_at, activities[0]?.started_at)} />
+  </>;
 }
 
-function ProgressLinks() {
+function hasFeaturedWorkout(workoutStart?: string, activityStart?: string): boolean {
+  return workoutStart !== undefined && (activityStart === undefined || Date.parse(workoutStart) >= Date.parse(activityStart));
+}
+
+function ProgressLinks({ hideLatest }: { hideLatest: boolean }) {
   const { t } = useTranslation();
   const router = useRouter();
   const { latest, programmed } = useLocal(recentWorkoutLinks);
@@ -321,7 +326,7 @@ function ProgressLinks() {
         onPress={() => router.push({ pathname: '/report', params: {
           kind: 'cycle', program: programId, cycle: String(programmed.cycle_number),
         } })} />}
-      {latest && <LinkRow icon="stats-chart-outline" title={t('stitch.latestSummary')}
+      {latest && !hideLatest && <LinkRow icon="stats-chart-outline" title={t('stitch.latestSummary')}
         onPress={() => router.push({ pathname: '/workout/summary/[id]', params: { id: latest.id } })} />}
       <LinkRow icon="walk-outline" title={t('activity.newTitle')} onPress={() => router.push('/activity')} />
     </Card>
@@ -336,9 +341,12 @@ function History() {
   const count = workouts.length + activities.length;
   const visible = useWorkoutMountLimit(count, 7);
 
-  return count > 0
-    ? <ProgressWorkoutHistory workouts={workouts} activities={activities} limit={visible} />
-    : <PictureNote icon="calendar-outline" text={t('progress.noHistory')} />;
+  return <>
+    {count > 0
+      ? <ProgressWorkoutHistory workouts={workouts} activities={activities} limit={visible} />
+      : <PictureNote icon="calendar-outline" text={t('progress.noHistory')} />}
+    <ProgressLinks hideLatest={hasFeaturedWorkout(workouts[0]?.session.started_at, activities[0]?.started_at)} />
+  </>;
 }
 
 const styles = StyleSheet.create({
