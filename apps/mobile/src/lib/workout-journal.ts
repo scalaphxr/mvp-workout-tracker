@@ -31,7 +31,7 @@ export function workoutJournalMonths(workouts: readonly JournalWorkout[], activi
   return [...months.entries()];
 }
 
-/** Feature the leading workout only if it is the newest entry; it occupies one preview slot. */
+/** Feature the leading workout only if it is the newest entry; it occupies one list slot. */
 export function workoutLedger(workouts: readonly JournalWorkout[], activities: readonly JournalActivity[], limit: number, preview: boolean) {
   const months = workoutJournalMonths(workouts, activities, limit);
   const leading = months[0]?.[1][0];
@@ -58,6 +58,14 @@ export function formatJournalDuration(t: TFunction, seconds: number) {
   const sec = elapsed % 60;
   const hoursAndMinutes = min ? t('units.hourMin', { hours, min }) : t('units.hour', { hours });
   return sec ? `${hoursAndMinutes} ${t('units.sec', { value: sec })}` : hoursAndMinutes;
+}
+
+export function workoutElapsedClock(seconds: number): string {
+  const elapsed = Math.max(0, Math.round(seconds));
+  const minutes = Math.floor(elapsed / 60);
+  const remainder = String(elapsed % 60).padStart(2, '0');
+  return minutes < 60 ? `${minutes}:${remainder}`
+    : `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}:${remainder}`;
 }
 
 /** Separate recorded measurements for the ledger; missing values never become zero or a plan. */

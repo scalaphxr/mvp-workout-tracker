@@ -5,7 +5,8 @@ import en from '../i18n/locales/en.json';
 import ru from '../i18n/locales/ru.json';
 import { formatWeight } from './format';
 import {
-  formatJournalDuration, loggedSetMeasurements, workoutDetailMode, workoutJournalMonths, workoutJournalTitle, workoutLedger,
+  formatJournalDuration, loggedSetMeasurements, workoutDetailMode, workoutElapsedClock, workoutJournalMonths,
+  workoutJournalTitle, workoutLedger,
 } from './workout-journal';
 
 async function translator(lng: 'ru' | 'en') {
@@ -79,4 +80,7 @@ it('preserves actual duration and localizes values without rounding a short sess
   expect(formatJournalDuration(t, 12)).toBe('12 с');
   expect(formatJournalDuration(t, 3667)).toBe('1 ч 1 мин 7 с');
   expect(t('workoutHistoryJournal.warmupSet', { number: '1' })).toBe('Разминка 1');
+  expect(workoutElapsedClock(12)).toBe('0:12');
+  expect(workoutElapsedClock(3205)).toBe('53:25');
+  expect(workoutElapsedClock(3667)).toBe('1:01:07');
 });

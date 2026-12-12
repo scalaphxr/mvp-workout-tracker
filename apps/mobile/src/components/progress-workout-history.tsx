@@ -61,7 +61,8 @@ export function ProgressWorkoutHistory({ workouts, activities, limit, preview }:
         }]}>
         <View style={styles.content}>
           {latest && <ThemedText type="smallBold" themeColor="onAction">{latest}</ThemedText>}
-          <ThemedText type={featured ? 'heading' : 'subtitle'} themeColor={featured ? 'onAction' : 'text'}>{title}</ThemedText>
+          <ThemedText type={featured ? 'heading' : 'smallBold'} style={!featured && styles.rowTitle}
+            themeColor={featured ? 'onAction' : 'text'}>{title}</ThemedText>
           <ThemedText type="small" themeColor={featured ? 'onAction' : activity ? 'activityInk' : 'textSecondary'}>
             {[dateFormat.format(entry.date), timeFormat.format(entry.date), ...details].filter(Boolean).join(' · ')}
           </ThemedText>
@@ -116,4 +117,5 @@ const styles = StyleSheet.create({
   },
   feature: { minHeight: 96, borderTopWidth: 0, borderStartWidth: 3, borderRadius: 10, padding: Spacing.lg },
   content: { flex: 1, minWidth: 0, gap: Spacing.xs },
+  rowTitle: { fontSize: 18, lineHeight: 24 },
 });

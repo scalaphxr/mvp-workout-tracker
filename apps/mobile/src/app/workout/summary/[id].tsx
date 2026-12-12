@@ -3,7 +3,7 @@ import { hasFeature, setsByMuscleGroup } from '@mvp/domain';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { I18nManager, Modal, Pressable, StyleSheet, View } from 'react-native';
+import { I18nManager, Modal, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppIcon } from '@/components/app-icon';
@@ -32,7 +32,7 @@ import { mutate, useActiveProgram, useLocal } from '@/lib/local';
 import { syncNow } from '@/lib/sync';
 import { useUnits, useWeightFormat } from '@/lib/units';
 import { explainPlan } from '@/lib/workout';
-import { formatJournalDuration, loggedSetMeasurements, workoutDetailMode, workoutJournalTitle } from '@/lib/workout-journal';
+import { formatJournalDuration, loggedSetMeasurements, workoutDetailMode, workoutElapsedClock, workoutJournalTitle } from '@/lib/workout-journal';
 
 /** What a workout came to: volume, records, and the plan for next time with its reasons. */
 export default function WorkoutSummaryScreen() {
@@ -40,6 +40,7 @@ export default function WorkoutSummaryScreen() {
   const { t } = useTranslation();
   const locale = useLocale();
   const router = useRouter();
+  const { width, fontScale } = useWindowDimensions();
   const { exerciseById, muscleByCode } = useCatalog();
   const units = useUnits();
   const kg = useWeightFormat();
@@ -167,13 +168,13 @@ export default function WorkoutSummaryScreen() {
       </View>
       <View style={styles.performance}>
         <View style={[styles.totals, { backgroundColor: theme.actionEnd }]}>
-          <Total label={t('summary.duration')} value={session.finished_at ? formatJournalDuration(t, summary.durationSec) : '—'} />
+          <Total label={t('summary.duration')} value={session.finished_at ? workoutElapsedClock(summary.durationSec) : '—'}
+            valueLabel={session.finished_at ? formatJournalDuration(t, summary.durationSec) : undefined} />
           <Total label={t('tabs.exercises')} value={formatNumber(summary.exerciseCount, locale)} />
           {summary.volumeKg > 0 && <Total label={t('summary.volume')} value={kg(summary.volumeKg)} />}
         </View>
-        {finished && <ThemedText type="small" themeColor="textSecondary">
-          {summary.kcal === null ? t('summary.kcalNoWeight')
-            : `${t('summary.kcal')} · ${t('summary.kcalValue', { kcal: formatNumber(summary.kcal, locale) })}`}
+        {finished && summary.kcal !== null && <ThemedText type="small" themeColor="textSecondary">
+          {`${t('summary.kcal')} · ${t('summary.kcalValue', { kcal: formatNumber(summary.kcal, locale) })}`}
         </ThemedText>}
       </View>
 
@@ -183,6 +184,10 @@ export default function WorkoutSummaryScreen() {
           const exerciseName = name(exercise.exercise_id);
           const sequence = exerciseNumber.format(index + 1);
           const tracking = exerciseById.get(exercise.exercise_id)?.tracking;
+          const rows = sets.map((set) => ({ set, ...loggedSetMeasurements(t, locale, kg, set, tracking) }));
+          const fields = rows[0]?.fields ?? [];
+          const compact = width >= 320 && fontScale <= 1.2 && fields.length > 0 && fields.length <= 2 &&
+            rows.every((row) => row.fields.length === fields.length && row.fields.every((f, i) => f.key === fields[i]?.key));
           return (
             <View key={exercise.id} style={[styles.exercise, { borderColor: theme.separator }]}>
               <Pressable accessibilityRole="button" accessibilityLabel={`${sequence}. ${exerciseName}`}
@@ -192,8 +197,16 @@ export default function WorkoutSummaryScreen() {
                 <ThemedText type="heading" style={styles.exerciseTitle}>{exerciseName}</ThemedText>
                 <AppIcon aria-hidden name={forward} size={16} color={theme.textSecondary} />
               </Pressable>
-              {sets.map((set) => {
-                const { fields, extra } = loggedSetMeasurements(t, locale, kg, set, tracking);
+              {compact && <View aria-hidden style={[styles.loggedSet, styles.columnHead, { borderColor: theme.separator }]}>
+                <View style={styles.setLabel} />
+                <View style={styles.setData}>
+                  <View style={styles.measurements}>
+                    {fields.map(({ key, label }) => <ThemedText key={key} type="small" themeColor="textSecondary"
+                      style={styles.measurement}>{label}</ThemedText>)}
+                  </View>
+                </View>
+              </View>}
+              {rows.map(({ set, fields, extra }) => {
                 return (
                   <View key={set.id} style={[styles.loggedSet, { borderColor: theme.separator },
                     set.is_warmup && { backgroundColor: theme.accentSoft }]}>
@@ -207,7 +220,7 @@ export default function WorkoutSummaryScreen() {
                         {fields.map(({ key, label, value }) => <View key={key} style={styles.measurement}
                           accessible accessibilityLabel={`${label}: ${value}`}>
                           <ThemedText style={styles.setValue}>{value}</ThemedText>
-                          <ThemedText type="small" themeColor="textSecondary">{label}</ThemedText>
+                          {!compact && <ThemedText type="small" themeColor="textSecondary">{label}</ThemedText>}
                         </View>)}
                       </View>}
                       {!!extra && <ThemedText type="small" themeColor="textSecondary">{extra}</ThemedText>}
@@ -223,6 +236,9 @@ export default function WorkoutSummaryScreen() {
         })}
       </Group>
 
+      {finished && summary.kcal === null && <ThemedText type="small" themeColor="textSecondary">
+        {`${t('summary.kcal')} · ${t('summary.kcalNoWeight')}`}
+      </ThemedText>}
       {!!session.notes && (
         <View style={[styles.reportNote, { borderColor: theme.separator }]}>
           <ThemedText type="smallBold" accessibilityRole="header">{t('stitch.workoutNote')}</ThemedText>
@@ -450,13 +466,13 @@ function SaveAsProgram({ sessionId, startedAt, onOpen }: { sessionId: string; st
   );
 }
 
-function Total({ label, value }: { label: string; value: string }) {
+function Total({ label, value, valueLabel }: { label: string; value: string; valueLabel?: string }) {
   return (
     <View style={styles.total}>
       <ThemedText type="small" themeColor="onAction">
         {label}
       </ThemedText>
-      <ThemedText type="metric" themeColor="onAction" style={styles.totalValue}>
+      <ThemedText type="metric" themeColor="onAction" style={styles.totalValue} accessibilityLabel={valueLabel}>
         {value}
       </ThemedText>
     </View>
@@ -490,6 +506,7 @@ const styles = StyleSheet.create({
   exerciseTitle: { flex: 1, minWidth: 0 },
   loggedSet: { flexDirection: 'row', flexWrap: 'wrap', columnGap: Spacing.sm, rowGap: Spacing.xs,
     paddingVertical: Spacing.sm, paddingHorizontal: Spacing.xs, borderTopWidth: StyleSheet.hairlineWidth },
+  columnHead: { paddingVertical: Spacing.xs },
   setLabel: { flexBasis: 80, flexGrow: 0 },
   setData: { flexBasis: 145, flexGrow: 1, minWidth: 0, gap: Spacing.xs },
   measurements: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },

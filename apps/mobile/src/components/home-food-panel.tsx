@@ -36,7 +36,7 @@ export function HomeFoodPanel({ date, interactive, locale, labels, copy, subtitl
       style={[styles.panel, { backgroundColor: theme.backgroundElement, borderColor: theme.separator }]}>
       <View style={styles.heading}>
         <View style={styles.headingText}>
-          <ThemedText accessibilityRole="header" style={styles.title} themeColor="nutritionInk">{t('food.home')}</ThemedText>
+          <ThemedText accessibilityRole="header" type="heading" style={styles.title}>{t('food.home')}</ThemedText>
           <ThemedText type="small" themeColor="textSecondary" accessibilityLiveRegion="polite">{subtitle}</ThemedText>
         </View>
         <Pressable accessibilityRole="link" disabled={!interactive} onPress={onDiary}
@@ -103,7 +103,7 @@ const styles = StyleSheet.create({
   panel: { padding: Layout.cardPadding, borderRadius: Radius.card, borderWidth: StyleSheet.hairlineWidth, gap: Spacing.md },
   heading: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: Spacing.sm },
   headingText: { flexGrow: 1, flexShrink: 1, gap: Spacing.xs },
-  title: { fontFamily: Typeface.display, fontSize: 20, letterSpacing: 0.6, textTransform: 'uppercase' },
+  title: { fontSize: 20, lineHeight: 26 },
   diary: { flexDirection: 'row', alignItems: 'center', minHeight: Layout.touchTarget, gap: Spacing.xs, flexShrink: 1 },
   flexLabel: { flexShrink: 1 },
   energy: { gap: Spacing.xs },

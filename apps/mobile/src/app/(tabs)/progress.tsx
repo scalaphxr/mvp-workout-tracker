@@ -128,7 +128,7 @@ function ProgressPage({ tab, active, exerciseId, onChoose, onOpenHistory }: {
         <WorkoutHistoryPreview onOpenHistory={onOpenHistory} />
         <ProgressLinks />
       </>}
-      {tab === 'history' && <><ProgressLinks /><History /></>}
+      {tab === 'history' && <><History /><ProgressLinks /></>}
     </ScreenScroll>
   );
 }
