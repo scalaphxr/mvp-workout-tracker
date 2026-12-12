@@ -1,4 +1,4 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
+import { AppIcon as Ionicons } from '@/components/app-icon';
 import { pickMedia } from '@mvp/domain';
 import type { Muscle } from '@mvp/schemas';
 import { useLocalSearchParams, useRouter } from 'expo-router';

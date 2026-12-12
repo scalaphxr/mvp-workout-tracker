@@ -1,4 +1,4 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
+import { AppIcon as Ionicons } from '@/components/app-icon';
 import { isAvailable } from '@mvp/domain';
 import type { ProgramDayRow, ProgramItemRow } from '@mvp/schemas';
 import { useLocalSearchParams, useRouter } from 'expo-router';

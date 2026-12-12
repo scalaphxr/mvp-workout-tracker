@@ -1,4 +1,4 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
+import { AppIcon as Ionicons } from '@/components/app-icon';
 import { BUILT_IN_INTERVAL_PRESETS, intervalPhases, intervalTotalSec, type IntervalPlan } from '@mvp/domain';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';

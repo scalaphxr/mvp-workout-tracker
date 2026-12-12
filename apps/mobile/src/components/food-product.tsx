@@ -1,4 +1,4 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
+import { AppIcon as Ionicons } from '@/components/app-icon';
 import { nutritionAmounts, parseNumber, servingAmounts, servingQuantity } from '@mvp/domain';
 import { CreateFoodSchema, dailyNutrientKeys, gramsSchema, type DailyNutrientKey, type Food,
   type FoodAmounts, type FoodCompleteness, type FoodDetail, type FoodGoals, type NutritionProfileNameSchema,

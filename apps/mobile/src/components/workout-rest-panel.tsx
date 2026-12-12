@@ -1,4 +1,4 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
+import { AppIcon as Ionicons } from '@/components/app-icon';
 import { volumeKg } from '@mvp/domain';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';

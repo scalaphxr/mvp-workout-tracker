@@ -1,4 +1,4 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
+import { AppIcon as Ionicons } from '@/components/app-icon';
 import { parseNumber } from '@mvp/domain';
 import { Children, type ComponentProps, isValidElement, type ReactNode, type Ref, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -360,23 +360,27 @@ export function TileGrid({ children }: { children: ReactNode }) {
 }
 
 /**
- * An empty-state card with an illustration, a title and a line on what to do.
+ * An empty-state card with a symbol, a title and a line on what to do.
  * An action, if any, goes under the text.
  */
 export function PictureNote({
+  icon,
   picture,
   title,
   text,
   children,
 }: {
-  picture: ImageSourcePropType;
+  icon?: IconName;
+  picture?: ImageSourcePropType;
   title?: string;
   text: string;
   children?: ReactNode;
 }) {
   return (
     <ThemedView type="backgroundElement" style={styles.note}>
-      <Image source={picture} style={styles.notePicture} accessibilityIgnoresInvertColors />
+      {icon ? <IconPlate icon={icon} size={60} /> : picture && (
+        <Image source={picture} style={styles.notePicture} accessibilityIgnoresInvertColors />
+      )}
       <View style={styles.noteText}>
         {title !== undefined && <ThemedText style={styles.noteTitle}>{title}</ThemedText>}
         <ThemedText themeColor="textSecondary" style={styles.centered}>

@@ -5,8 +5,8 @@ import { useRouter } from 'expo-router';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
 
+import { AppIcon } from '@/components/app-icon';
 import { CardioSet } from '@/components/cardio-set';
 import { ThemedText } from '@/components/themed-text';
 import { TextField } from '@/components/ui';
@@ -383,12 +383,7 @@ function SetRow({
             },
             pressed && styles.pressed,
           ]}>
-          {marked && (
-            <Svg width={20} height={20} viewBox="0 0 24 24" aria-hidden>
-              <Path d="M4 12l5 5L20 6" fill="none" stroke={theme.onAccent}
-                strokeWidth={3.5} strokeLinecap="round" strokeLinejoin="round" />
-            </Svg>
-          )}
+          {marked && <AppIcon name="check" size={20} color={theme.onAccent} strokeWidth={3} />}
         </Pressable>
       </View>
     </View>

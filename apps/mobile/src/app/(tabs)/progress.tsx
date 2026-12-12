@@ -1,4 +1,4 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
+import { AppIcon as Ionicons } from '@/components/app-icon';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -17,7 +17,6 @@ import { SwipePage, SwipeViewport, useSwipePager } from '@/components/swipe-page
 import { ThemedText } from '@/components/themed-text';
 import { WeightCard } from '@/components/weight-card';
 import { Card, IconPlate, LinkRow, PictureNote, ScreenScroll } from '@/components/ui';
-import { Pictures } from '@/constants/pictures';
 import { Layout, Radius, Spacing, Typography } from '@/constants/theme';
 import { listActivities } from '@/data/activities';
 import { listWeights } from '@/data/body';
@@ -152,7 +151,7 @@ function Weight({ active }: { active: boolean }) {
         />
       )}
       <WeightCard />
-      {weights.length === 0 && <PictureNote picture={Pictures.stopwatch} text={t('weight.empty')} />}
+      {weights.length === 0 && <PictureNote icon="scale-outline" text={t('weight.empty')} />}
     </>
   );
 }
@@ -178,7 +177,7 @@ function Exercises({
   const selected = options.find(({ id }) => id === chosen) ?? options[0];
 
   if (options.length === 0) {
-    return <PictureNote picture={Pictures.dumbbell} text={t('progress.noExercises')} />;
+    return <PictureNote icon="barbell-outline" text={t('progress.noExercises')} />;
   }
 
   return (
@@ -339,7 +338,7 @@ function History() {
 
   return count > 0
     ? <ProgressWorkoutHistory workouts={workouts} activities={activities} limit={visible} />
-    : <PictureNote picture={Pictures.calendar} text={t('progress.noHistory')} />;
+    : <PictureNote icon="calendar-outline" text={t('progress.noHistory')} />;
 }
 
 const styles = StyleSheet.create({

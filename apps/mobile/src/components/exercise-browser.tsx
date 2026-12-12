@@ -1,15 +1,14 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
+import { AppIcon as Ionicons } from '@/components/app-icon';
 import { searchExercises } from '@mvp/domain';
 import type { Exercise } from '@mvp/schemas';
 import { useRouter } from 'expo-router';
 import { type ReactNode, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { FlatList, Image, Pressable, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ScrollEdge } from '@/components/scroll-edge';
 import { useScreenScroll } from '@/components/scroll-motion';
-import { Pictures } from '@/constants/pictures';
 import { CardShadow, ContentLayout, FloatingTabBarAddonSpace, FloatingTabBarSpace, Layout, Radius, Spacing, Typeface, Typography } from '@/constants/theme';
 import { useLocale } from '@/hooks/use-locale';
 import { useTheme } from '@/hooks/use-theme';
@@ -25,6 +24,7 @@ import { GraffitiIcon } from './graffiti-icon';
 import { ScreenGlow } from './gradients';
 import { ScreenHeader } from './screen-header';
 import { ThemedText } from './themed-text';
+import { IconPlate } from './ui';
 import { CardLabel } from './ui';
 
 const rowLineHeight = Typography.small.lineHeight;
@@ -258,7 +258,7 @@ export function ExerciseBrowser({
             }
             ListEmptyComponent={
               <View style={styles.empty}>
-                <Image source={Pictures.dumbbell} style={styles.emptyPicture} accessibilityIgnoresInvertColors />
+                <IconPlate icon="barbell-outline" size={60} />
                 <ThemedText style={styles.emptyTitle}>{t('exercises.nothingTitle')}</ThemedText>
                 <ThemedText themeColor="textSecondary" style={styles.emptyText}>
                   {t('exercises.nothingText')}
@@ -360,10 +360,6 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
     padding: Spacing.xxl,
     paddingTop: Spacing.xxxl * 2,
-  },
-  emptyPicture: {
-    width: 104,
-    height: 104,
   },
   emptyTitle: {
     ...Typography.subheading,

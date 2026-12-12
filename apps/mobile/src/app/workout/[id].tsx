@@ -1,4 +1,4 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
+import { AppIcon as Ionicons } from '@/components/app-icon';
 import { hasFeature, substitutedWeight } from '@mvp/domain';
 import type { Exercise, SetLogRow } from '@mvp/schemas';
 import { useLocalSearchParams, useRouter } from 'expo-router';

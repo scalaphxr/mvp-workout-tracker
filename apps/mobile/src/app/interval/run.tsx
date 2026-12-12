@@ -1,4 +1,4 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
+import { AppIcon as Ionicons } from '@/components/app-icon';
 import { intervalAt, intervalTotalSec } from '@mvp/domain';
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';

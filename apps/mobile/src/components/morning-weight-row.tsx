@@ -1,4 +1,4 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
+import { AppIcon as Ionicons } from '@/components/app-icon';
 import { parseNumber } from '@mvp/domain';
 import { BODY_WEIGHT_LIMITS } from '@mvp/schemas';
 import { useState } from 'react';
