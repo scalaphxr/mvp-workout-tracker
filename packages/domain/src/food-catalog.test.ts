@@ -1,11 +1,8 @@
 import { expect, it } from 'vitest';
 
-import { foodCatalogName, foodDisplayName, foodPackageQuantity, mapOpenFoodFacts } from './food-catalog';
+import { foodCatalogName, foodPackageQuantity, mapOpenFoodFacts } from './food-catalog';
 
-it('adds a known brand to short catalogue names without duplicating it or inserting a company name', () => {
-  expect(foodDisplayName('Кола без сахара', 'Добрый')).toBe('Добрый Кола без сахара');
-  expect(foodDisplayName('Сок Добрый', 'добрый')).toBe('Сок Добрый');
-  expect(foodDisplayName('Сок', 'ООО Мултон Партнерс')).toBe('Сок');
+it('extends a short catalogue title only with a matching source description', () => {
   expect(foodCatalogName('Сок', 'Сок яблочный осветлённый')).toBe('Сок яблочный осветлённый');
   expect(foodCatalogName('Кола 0', 'Яблочный сок')).toBe('Кола 0');
 });

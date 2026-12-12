@@ -55,16 +55,6 @@ export function catalogText(value: unknown, limit: number) {
   return typeof value === 'string' ? value.normalize('NFKC').replaceAll('\0', '').replace(/\s+/gu, ' ').trim().slice(0, limit) : '';
 }
 
-export function foodDisplayName(rawName: string, rawBrand: string | null) {
-  const name = catalogText(rawName, 200);
-  const brand = catalogText(rawBrand, 150);
-  const fold = (text: string) => text.toLowerCase().replaceAll('ё', 'е').replace(/[^\p{L}\p{N}]/gu, '');
-  const brandKey = fold(brand);
-  if (!brandKey || brand.length > 35 || /[,;/]|^(?:ооо|ао|пао|ип)\s|\b(?:llc|ltd|inc|corp)\b/iu.test(brand) ||
-    name.split(' ').length > 3 || fold(name).includes(brandKey)) return name;
-  return catalogText(`${brand} ${name}`, 200);
-}
-
 export function foodCatalogName(name: string, genericName: unknown) {
   const title = catalogText(name, 200);
   const description = catalogText(genericName, 200);

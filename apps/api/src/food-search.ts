@@ -1,5 +1,5 @@
 import { and, eq, executeRows, foods, or, sql, type Db } from '@mvp/db';
-import { catalogText, convertNutritionQuantity, flatNutrients, foodDisplayName, gtinKey, nonFoodTitlePattern, normalizeBarcode, restrictedRetailCode,
+import { catalogText, convertNutritionQuantity, flatNutrients, gtinKey, nonFoodTitlePattern, normalizeBarcode, restrictedRetailCode,
   nutritionAmounts, nutritionProfile, referenceFor } from '@mvp/domain';
 import { type Food, FoodSchema, foodsMacroMissing, FoodSearchQuerySchema, type NutritionRecord } from '@mvp/schemas';
 import { z } from 'zod';
@@ -26,19 +26,18 @@ export function foodNutrition(row: FoodRow): NutritionRecord {
 }
 
 export function foodDto(row: FoodRow): Food {
-  const displayName = (name: string) => row.source !== 'user' && row.barcode && !(row.verified && row.catalog_attributes?.fat_percent != null)
-    ? foodDisplayName(name, row.brand) : name;
   const nutrition = foodNutrition(row);
   const panel = nutrition.profiles.as_sold;
   const amounts = nutritionAmounts(panel.values);
   const net = row.catalog_attributes?.net_content;
   const packageQuantity = net ? convertNutritionQuantity(net.amount, net.unit, row.serving_unit, nutrition.density) : row.package_quantity;
   return FoodSchema.parse({
-    ...row, ...amounts, ...foodMacros(amounts), name: displayName(row.name), unknown_macros: foodsMacroMissing(amounts),
+    ...row, ...amounts, ...foodMacros(amounts), unknown_macros: foodsMacroMissing(amounts),
     package_quantity: packageQuantity != null && packageQuantity <= 10_000 ? packageQuantity : null,
     nutrition_state: panel.state, attributes: row.catalog_attributes,
     source_id: row.provider_id,
-    names: { ru: row.name_ru && displayName(row.name_ru), en: row.name_en && displayName(row.name_en) },
+    // Brand is already a separate field. Do not synthesize or truncate the product title.
+    names: { ru: row.name_ru, en: row.name_en },
   });
 }
 export const visibleFood = (owner: string | null) => or(

@@ -279,7 +279,7 @@ it('imports multilingual market labels independently of GS1, keeps unknowns sepa
     expect(barcode.status).toBe(200);
     const found = BarcodeResultSchema.parse(await barcode.json());
     expect(found).toMatchObject({ found: true, source: 'local', food: {
-      name: `${variant.brands} ${variant.product_name}`, unknown_macros: ['kcal', 'protein', 'fat', 'carbs'],
+      name: variant.product_name, brand: variant.brands, unknown_macros: ['kcal', 'protein', 'fat', 'carbs'],
       markets: [{ country: 'BY', snapshot }, { country: 'UZ', snapshot }],
     } });
     const search = async (q: string) => FoodListSchema.parse(await (await app.request('/api/foods/search?' + new URLSearchParams({ q }))).json()).foods;

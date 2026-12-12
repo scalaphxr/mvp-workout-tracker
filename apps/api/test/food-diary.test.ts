@@ -62,6 +62,18 @@ describe('product catalog and diary', () => {
     expect(FoodListSchema.parse(await transliteration.json()).foods[0]?.name).toBe('Гречка варёная');
   });
 
+  it('returns stored package titles and localized variants with brand in its own field', async () => {
+    const barcode = '5901234123495';
+    const [row] = await database.db.insert(foods).values({ source: 'off', barcode,
+      name: 'Яблочный сок', name_ru: 'Сок яблочный', name_en: 'Apple juice', brand: 'Test Orchard',
+      kcal: 44, protein: 0, fat: 0, carbs: 11 }).returning();
+    const titles = { name: 'Яблочный сок', names: { ru: 'Сок яблочный', en: 'Apple juice' }, brand: 'Test Orchard' };
+    const search = await request('foods/search?' + new URLSearchParams({ q: 'Test Orchard' }));
+    expect(FoodListSchema.parse(await search.json()).foods).toContainEqual(expect.objectContaining(titles));
+    expect(await (await request('foods/barcode/' + barcode)).json()).toMatchObject({ found: true, food: titles });
+    expect(await (await request('foods/' + row!.id)).json()).toMatchObject(titles);
+  });
+
   it('hides out-of-market foods from discovery without breaking old diary entries', async () => {
     const barcode = '5901234123457';
     const [food] = await database.db.insert(foods).values({
@@ -237,7 +249,8 @@ describe('product catalog and diary', () => {
     expect(results.every((result) => result.found)).toBe(true);
     const live = results.find((result) => result.found && result.source === 'off_live_cached');
     if (!live?.found) throw new Error('Expected cached food');
-    expect(live).toMatchObject({ source: 'off_live_cached', barcode: '4607025392408', food: { package_quantity: 140 } });
+    expect(live).toMatchObject({ source: 'off_live_cached', barcode: '4607025392408',
+      food: { package_quantity: 140, name: 'Test muesli', brand: 'Test' } });
     expect(live.food.micronutrients).toEqual({ iron_mg: 4 });
     expect(await (await request(path)).json()).toMatchObject({ source: 'local' });
     expect(mockLookup).toHaveBeenCalledTimes(1);
