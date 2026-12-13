@@ -20,8 +20,9 @@ def read(path):
 
 def key(text):
     # Keep decimals and percentages: milk 1.5% is not milk 15%.
+    text = re.sub(r'(?<=\d)\s+%', '%', text or '')
     return re.sub(r'[^\w%]+', ' ', re.sub(r'(?<=\d)[.,](?=\d)', '_',
-                  (text or '').casefold().replace('ё', 'е'))).strip()
+                  text.casefold().replace('ё', 'е'))).strip()
 
 
 def known(value):
@@ -81,7 +82,21 @@ def usda(path, dataset):
                     x['nutrient']['id'] for x in row['foodNutrients'] if known(x.get('amount'))}
 
 
-def food_audit(rows, ids, names, proposed):
+def index_aliases(index, text):
+    # food-import.ts joins aliases with spaces, losing phrase boundaries.
+    phrase = f' {key(text)} '
+    for token in phrase.split():
+        index.setdefault(token, set()).add(phrase)
+
+
+def possible_alias(index, label):
+    if not index or not label:
+        return False
+    candidates = min((index.get(t, ()) for t in label.split()), key=len)
+    return any(f' {label} ' in phrase for phrase in candidates)
+
+
+def food_audit(rows, ids, names, proposed, aliases=None):
     counts = Counter()
     for uid, name, nutrients in rows:
         counts['rows'] += 1
@@ -97,11 +112,13 @@ def food_audit(rows, ids, names, proposed):
         else:
             proposed.add(label)
             counts['review'] += 1
+            if possible_alias(aliases, label):
+                counts['review_possible_alias'] += 1
             counts['review_with_10'] += MICRO <= nutrients
     return counts
 
 
-def ciqual(path, names, proposed):
+def ciqual(path, names, proposed, aliases=None):
     import openpyxl
     book = openpyxl.load_workbook(path, read_only=True)
     try:
@@ -126,6 +143,8 @@ def ciqual(path, names, proposed):
             else:
                 proposed.add(label)
                 counts['review'] += 1
+                if possible_alias(aliases, label):
+                    counts['review_possible_alias'] += 1
                 counts['review_with_10'] += all(known(row[i]) for i in micro)
         return counts
     finally:
@@ -139,18 +158,20 @@ def main():
     args = parser.parse_args()
     report = {'sha256': {k: hashlib.sha256(v.read_bytes()).hexdigest() for k, v in vars(args).items()}}
     ids, names, proposed = set(), set(), set()
+    aliases = {}
     with args.local.open(encoding='utf-8') as stream:
         for line in stream:
             row = json.loads(line)
             if row['source'] == 'usda':
                 ids.add(str(row['provider_id']))
-            names.update(key(row[k]) for k in ('name', 'name_en', 'name_ru', 'aliases'))
+            names.update(key(row[k]) for k in ('name', 'name_en', 'name_ru'))
+            index_aliases(aliases, row.get('aliases'))
     for item in read(CATALOG / 'nutrition-foods.json'):
         ids.add(str(item['id']))
         names.update(key(n) for n in [*item['name'].values(), *item['aliases']])
     for dataset in ('survey', 'sr', 'foundation'):
-        report[dataset] = food_audit(usda(getattr(args, dataset), dataset), ids, names, proposed)
-    report['ciqual'] = ciqual(args.ciqual, names, proposed)
+        report[dataset] = food_audit(usda(getattr(args, dataset), dataset), ids, names, proposed, aliases)
+    report['ciqual'] = ciqual(args.ciqual, names, proposed, aliases)
     local = [x for path in (CATALOG / 'exercises').glob('*.json') for x in read(path)]
     report['wger'] = exercise_audit(local, read(CATALOG / 'exercise-aliases.json'), read(args.wger))
     print(json.dumps(report, indent=2, sort_keys=True))

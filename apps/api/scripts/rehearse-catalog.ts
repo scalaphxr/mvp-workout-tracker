@@ -3,10 +3,43 @@ import assert from 'node:assert/strict';
 import { constants, copyFile, cp, lstat, mkdtemp, open, readFile, realpath, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
-import { createDb, executeRows, sql } from '@mvp/db';
+import { pathToFileURL } from 'node:url';
+import { createDb, executeRows, sql, type Db } from '@mvp/db';
+import { gtinKey } from '@mvp/domain';
 import { importFoodRows } from './food-import';
-import { mapUsda } from './food-sources';
+import { mapUsda, type FoodImport } from './food-sources';
 
+export async function rehearseRollback(db: Db, sample: FoodImport[]) {
+  assert.ok(sample.length);
+  async function* rows() { yield* sample; }
+  const keys = sql.join(sample.map(({ food }) => sql`${food.source_key}`), sql`, `);
+  const codes = sample.map(({ food }) => food.barcode && gtinKey(food.barcode)).filter(Boolean);
+  const state = () => executeRows(db, sql`select row_to_json(f)::text as food,
+    (select json_agg(s order by s.id)::text from food_servings s where s.food_id = f.id) as servings,
+    (select json_agg(h order by h.id)::text from food_nutrition_history h where h.food_id = f.id) as history
+    from foods f where f.source_key in (${keys})
+    ${codes.length ? sql`or f.gtin_key in (${sql.join(codes.map(code => sql`${code}`), sql`, `)})` : sql``}
+    order by f.id`);
+  const before = await state();
+  const rollback = new Error('planned rollback');
+  type Report = Awaited<ReturnType<typeof importFoodRows>>;
+  let reports!: { dry: Report; write: Report; repeat: Report };
+  await assert.rejects(db.transaction(async tx => {
+    const dry = await importFoodRows(tx, rows(), { dryRun: true });
+    const write = await importFoodRows(tx, rows());
+    const repeat = await importFoodRows(tx, rows());
+    assert.deepEqual(write, dry);
+    assert.equal(write.accepted, sample.length);
+    assert.equal(repeat.added + repeat.updated, 0);
+    assert.equal(repeat.skipped, sample.length);
+    reports = { dry, write, repeat };
+    throw rollback;
+  }), (error: unknown) => error === rollback);
+  assert.deepEqual(await state(), before);
+  return reports;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
 const [, , source, survey, output] = process.argv;
 if (!source || !survey || !output) throw new Error('Expected: <snapshot-dir> <surveyDownload.json> <new-index.jsonl>');
 const snapshot = await realpath(source);
@@ -18,14 +51,12 @@ const outside = (path: string) => {
 const root = await realpath(tmpdir());
 assert.ok(outside(root) && outside(await realpath(dirname(output))), 'Keep temporary files outside the snapshot');
 const data = JSON.parse(await readFile(survey, 'utf8')) as { SurveyFoods: Record<string, unknown>[] };
-const sample = data.SurveyFoods.slice(1, 21).map(row => mapUsda(row, false));
+const sample = data.SurveyFoods.slice(1, 21).map(row => {
+  const item = mapUsda(row, false);
+  assert.ok(item);
+  return item;
+});
 assert.equal(sample.length, 20);
-async function* rows() {
-  for (const item of sample) {
-    assert.ok(item);
-    yield item;
-  }
-}
 const work = await mkdtemp(join(root, 'catalog-rehearsal-'));
 try {
   const copy = join(work, 'db');
@@ -41,27 +72,8 @@ try {
       count(*) filter (where not catalog_hidden) as visible,
       count(*) filter (where num_nonnulls(kcal, protein, fat, carbs) = 4) as complete
       from foods where owner_id is null group by source order by source`);
-    const keys = sql.join(sample.map(item => sql`${item!.food.source_key}`), sql`, `);
-    const state = () => executeRows(db, sql`select id, source_key, import_digest, updated_at from foods
-      where source_key in (${keys}) order by id`);
-    const before = await state();
-    const rollback = new Error('planned rollback');
-    const result = await db.transaction(async tx => {
-      const dry = await importFoodRows(tx, rows(), { dryRun: true });
-      const write = await importFoodRows(tx, rows());
-      const repeat = await importFoodRows(tx, rows());
-      assert.deepEqual(write, dry);
-      assert.equal(write.accepted, sample.length);
-      assert.equal(repeat.added + repeat.updated, 0);
-      assert.equal(repeat.skipped, sample.length);
-      console.log(JSON.stringify({ baseline, dry, write, repeat }));
-      throw rollback;
-    }).catch(error => {
-      if (error !== rollback) throw error;
-      return rollback;
-    });
-    assert.equal(result, rollback);
-    assert.deepEqual(await state(), before);
+    const reports = await rehearseRollback(db, sample);
+    console.log(JSON.stringify({ baseline, ...reports }));
     console.log('Rollback verified');
     const index = join(work, 'index.jsonl');
     const file = await open(index, 'wx', 0o600);
@@ -84,4 +96,5 @@ try {
   }
 } finally {
   await rm(work, { recursive: true, force: true });
+}
 }

@@ -1,5 +1,5 @@
 import unittest
-from catalog_preflight import MICRO, exercise_audit, food_audit, key, known
+from catalog_preflight import MICRO, exercise_audit, food_audit, index_aliases, key, known, possible_alias
 
 
 class PreflightTests(unittest.TestCase):
@@ -12,6 +12,21 @@ class PreflightTests(unittest.TestCase):
     def test_name_normalization(self):
         self.assertEqual(key('Молоко 1,5%'), key(' молоко 1.5% '))
         self.assertNotEqual(key('Молоко 1,5%'), key('Молоко 15%'))
+
+    def test_flat_aliases_are_review_hints_only(self):
+        index = {}
+        for text in (None, '', 'Whole milk Молоко 1,5 % lait entier'):
+            index_aliases(index, text)
+        for name in ('whole milk', 'молоко 1.5%', 'lait entier', 'milk молоко'):
+            self.assertTrue(possible_alias(index, key(name)))
+        for name in ('ilk', 'milk lait', 'молоко 15%', 'молоко 1.5', '5%'):
+            self.assertFalse(possible_alias(index, key(name)))
+        rows = [('1', 'Whole milk', {1003, 1004, 1005, 1008})]
+        proposed = set()
+        counts = food_audit(rows, set(), set(), proposed, index)
+        self.assertEqual(counts['review_possible_alias'], 1)
+        self.assertEqual(counts['review'], 1)
+        self.assertEqual(food_audit(rows, set(), set(), proposed, index)['repeat_name'], 1)
 
     def test_match_order_and_cross_dataset_overlap(self):
         fields = MICRO | {1003, 1004, 1005, 1008}
