@@ -73,6 +73,12 @@ it('retains the audited USDA wrap macros while normalizing the source-specific s
   expect(mapUsda({ ...wrap, fdcId: 90030 }, true)?.food.sodium_mg).toBeNull();
 });
 
+it('skips the first identical reimport of verified USDA records after a JSONB round trip', async () => {
+  const sample = () => mapUsda({ ...usda(90083, 'g'), gtinUpc: undefined, description: 'Cooked barley' }, false)!;
+  expect(await importFoodRows(database.db, rows(sample()))).toMatchObject({ added: 1 });
+  expect(await importFoodRows(database.db, rows(sample()))).toMatchObject({ added: 0, updated: 0, skipped: 1 });
+});
+
 it('keeps the Russian name and imports source aliases once on repeated source refreshes', async () => {
   const mapped = mapUsda({ ...usda(90082, 'g'), gtinUpc: undefined, description: 'Sample barley grain' }, false)!;
   const original = { ...mapped, food: { ...mapped.food, name: 'Перловая крупа', name_ru: 'Перловая крупа', aliases: 'перловка' } };

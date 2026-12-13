@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 
 import { eq, foodImportRuns, foodMarketEvidence, foodServings, foods, inArray, or, sql, type Db } from '@mvp/db';
 import { catalogSodiumMg, flatNutrients, gtinKey, hasCatalogName, isNonFoodTitle, nutritionAmounts, validateNutrients } from '@mvp/domain';
@@ -163,9 +164,12 @@ export async function writeFoodBatch(db: Db, batch: FoodImport[], report: Report
         food = { ...food, package_quantity: prior.package_quantity };
       }
       if (prior && prior.source_key === food.source_key) {
+        // JSONB reorders keys and drops undefined. Keep the input order for the digest
+        // when verified attributes are equivalent, but never overwrite different evidence.
+        const preserveEvidence = prior.catalog_attributes?.evidence_url && prior.verified &&
+          (!food.catalog_attributes || !isDeepStrictEqual(prior.catalog_attributes, JSON.parse(JSON.stringify(food.catalog_attributes))));
         food = { ...food, barcode_raw: food.barcode_raw ?? prior.barcode_raw,
-          catalog_attributes: prior.catalog_attributes?.evidence_url && prior.verified
-            ? prior.catalog_attributes : food.catalog_attributes ?? prior.catalog_attributes };
+          catalog_attributes: preserveEvidence ? prior.catalog_attributes : food.catalog_attributes ?? prior.catalog_attributes };
         if (prior.name_ru && !food.name_ru) {
           const aliases = food.aliases && !` ${prior.aliases} `.includes(` ${food.aliases} `)
             ? [prior.aliases, food.aliases].filter(Boolean).join(' ').slice(0, 1000) : prior.aliases;
