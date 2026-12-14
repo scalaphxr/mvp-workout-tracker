@@ -1,4 +1,5 @@
 import unittest
+from typing import Any
 from unittest.mock import patch
 
 from wger_inventory import inventory
@@ -10,12 +11,14 @@ def page(*rows):
 
 class InventoryTest(unittest.TestCase):
     def setUp(self):
-        self.lic = dict(id=1, short_name='CC0', url='https://example.invalid/license')
-        base = dict(id=2, exercise=7, license=1, license_author='Анна',
-                    license_object_url='https://example.invalid/work')
-        self.exercise = dict(id=7, images=[dict(base, image='https://example.invalid/i')],
-                             videos=[dict(base, video='https://example.invalid/v')],
-                             translations=[dict(base, language=8, name='Жим', description='Текст')])
+        self.lic = {'id': 1, 'short_name': 'CC0', 'url': 'https://example.invalid/license'}
+        base = {'id': 2, 'exercise': 7, 'license': 1, 'license_author': 'Анна',
+                'license_object_url': 'https://example.invalid/work'}
+        self.exercise: dict[str, Any] = {
+            'id': 7, 'images': [{**base, 'image': 'https://example.invalid/i'}],
+            'videos': [{**base, 'video': 'https://example.invalid/v'}],
+            'translations': [{**base, 'language': 8, 'name': 'Жим', 'description': 'Текст'}],
+        }
 
     def rows(self):
         return list(inventory(page(self.exercise), page(self.lic)))
@@ -27,9 +30,35 @@ class InventoryTest(unittest.TestCase):
         self.assertEqual(rows[-1]['asset'], self.exercise['translations'][0])
         for r in rows:
             self.assertIs(r['publication_allowed'], False)
-            self.assertEqual(r['review_reasons'], ['verify_rights_and_attribution'])
+            expected = ['verify_rights_and_attribution']
+            if r['kind'] != 'translation':
+                expected += ['verify_media_authorship', 'verify_media_license', 'verify_media_links']
+            self.assertEqual(r['review_reasons'], expected)
             self.assertEqual(r['license'], self.lic)
             self.assertEqual(r['exercise_id'], 7)
+
+    @patch('socket.socket', side_effect=AssertionError('network'))
+    def test_malformed_media_links(self, _):
+        self.lic['url'] = 'https://example.invalid:bad/license'
+        self.exercise['images'][0].update(image='https://', license_author_url='file:///author',
+                                          license_object_url='https://bad host/work')
+        self.exercise['videos'][0].update(video='https://[broken', license_author='  ',
+                                          license_object_url=None, license=99)
+        image, video, translation = self.rows()
+        self.assertTrue({'invalid_media_url', 'invalid_original_source_url', 'invalid_author_url',
+                         'invalid_license_url'} <= set(image['review_reasons']))
+        self.assertTrue({'invalid_media_url', 'missing_credit', 'missing_original_source',
+                         'unknown_or_incomplete_license'} <= set(video['review_reasons']))
+        self.assertEqual(translation['review_reasons'], ['verify_rights_and_attribution'])
+        for row in (image, video):
+            self.assertIs(row['publication_allowed'], False)
+            self.assertIn('verify_media_license', row['review_reasons'])
+
+    def test_incomplete_media_license(self):
+        self.lic.update(short_name=' ', url=' ')
+        for row in self.rows()[:2]:
+            self.assertIn('unknown_or_incomplete_license', row['review_reasons'])
+            self.assertIs(row['publication_allowed'], False)
 
     def test_preserve_duplicates_and_missing_rights(self):
         a = self.exercise['translations'][0]

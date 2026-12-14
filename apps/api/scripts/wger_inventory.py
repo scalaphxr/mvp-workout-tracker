@@ -4,6 +4,7 @@ import json
 import sys
 from collections import Counter
 from pathlib import Path
+from urllib.parse import urlsplit
 
 
 def records(page):
@@ -15,6 +16,23 @@ def records(page):
 
 def valid_id(value):
     return type(value) is int and value > 0
+
+
+def has_text(value):
+    return isinstance(value, str) and bool(value.strip())
+
+
+def plausible_url(value):
+    # Syntax only: never fetch a link or infer rights from its shape.
+    if not has_text(value) or any(c.isspace() or ord(c) < 32 for c in value):
+        return False
+    try:
+        url = urlsplit(value)
+        return (url.scheme in ('http', 'https') and bool(url.hostname)
+                and url.username is None and '\\' not in value
+                and url.port != 0)
+    except ValueError:
+        return False
 
 
 def inventory(snapshot, licenses):
@@ -44,11 +62,11 @@ def inventory(snapshot, licenses):
         if (not valid_id(a.get('exercise')) or a['exercise'] != eid or
                 a.get('exercise_uuid', e.get('uuid')) != e.get('uuid')):
             reasons.append('exercise_mismatch')
-        if not lic or not lic.get('url') or not lic.get('short_name'):
+        if not lic or not has_text(lic.get('url')) or not has_text(lic.get('short_name')):
             reasons.append('unknown_or_incomplete_license')
-        if not (a.get('license_author') or '').strip():
+        if not has_text(a.get('license_author')):
             reasons.append('missing_credit')
-        if not (a.get('license_object_url') or '').strip():
+        if not has_text(a.get('license_object_url')):
             reasons.append('missing_original_source')
         if kind == 'translation':
             lang = a.get('language')
@@ -56,8 +74,17 @@ def inventory(snapshot, licenses):
                 reasons.append('invalid_or_duplicate_language')
             if not all((a.get(k) or '').strip() for k in ('name', 'description')):
                 reasons.append('incomplete_translation')
-        elif not (a.get(kind) or '').startswith(('https://', 'http://')):
-            reasons.append('invalid_media_url')
+        else:
+            reasons.extend(('verify_media_authorship', 'verify_media_license',
+                            'verify_media_links'))
+            if not plausible_url(a.get(kind)):
+                reasons.append('invalid_media_url')
+            if has_text(a.get('license_object_url')) and not plausible_url(a['license_object_url']):
+                reasons.append('invalid_original_source_url')
+            if a.get('license_author_url') and not plausible_url(a['license_author_url']):
+                reasons.append('invalid_author_url')
+            if lic and has_text(lic.get('url')) and not plausible_url(lic['url']):
+                reasons.append('invalid_license_url')
         if a.get('is_ai_generated'):
             reasons.append('ai_generated')
         yield {'kind': kind, 'source': source, 'exercise_id': eid,
@@ -70,5 +97,10 @@ if __name__ == '__main__':
     parser.add_argument('snapshot', type=Path)
     parser.add_argument('licenses', type=Path)
     args = parser.parse_args()
-    for row in inventory(json.loads(args.snapshot.read_bytes()), json.loads(args.licenses.read_bytes())):
+    try:
+        snapshot = json.loads(args.snapshot.read_bytes())
+        licenses = json.loads(args.licenses.read_bytes())
+    except (OSError, ValueError):
+        parser.error('Cannot read snapshot or licenses as JSON')
+    for row in inventory(snapshot, licenses):
         sys.stdout.buffer.write((json.dumps(row, ensure_ascii=False) + '\n').encode())

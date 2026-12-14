@@ -3,6 +3,24 @@ import { localizeFndds } from '../scripts/fndds-localization';
 
 // Fixed SurveyFoods excerpts, independent of the local download.
 const fixtures = [
+  [2705384, 'Milk, NFS', 'Молоко (вид не указан)'],
+  [2705385, 'Milk, whole', 'Молоко цельное'],
+  [2705386, 'Milk, reduced fat (2%)', 'Молоко пониженной жирности 2%'],
+  [2705387, 'Milk, low fat (1%)', 'Молоко низкой жирности 1%'],
+  [2705388, 'Milk, fat free (skim)', 'Молоко обезжиренное'],
+  [2705389, 'Milk, lactose free, low fat (1%)', 'Молоко безлактозное низкой жирности 1%'],
+  [2705390, 'Milk, lactose free, fat free (skim)', 'Молоко безлактозное обезжиренное'],
+  [2705391, 'Milk, lactose free, reduced fat (2%)', 'Молоко безлактозное пониженной жирности 2%'],
+  [2705392, 'Milk, lactose free, whole', 'Молоко безлактозное цельное'],
+  [2705394, 'Kefir', 'Кефир'],
+  [2705395, 'Goat milk', 'Молоко козье'],
+  [2705396, 'Milk, dry, reconstituted, nonfat', 'Молоко обезжиренное, восстановленное из сухого'],
+  [2705397, 'Milk, dry, reconstituted, whole', 'Молоко цельное, восстановленное из сухого'],
+  [2705398, 'Milk, evaporated, NS as to fat content', 'Молоко концентрированное без сахара (жирность не указана)'],
+  [2705399, 'Milk, evaporated, whole', 'Молоко цельное концентрированное без сахара'],
+  [2705400, 'Milk, evaporated, reduced fat (2%)', 'Молоко концентрированное без сахара пониженной жирности 2%'],
+  [2705401, 'Milk, evaporated, fat free (skim)', 'Молоко обезжиренное концентрированное без сахара'],
+  [2705402, 'Milk, condensed, sweetened', 'Молоко сгущённое с сахаром'],
   [2709168, 'Lemon, raw', 'Лимон свежий'],
   [2709171, 'Orange, raw', 'Апельсин свежий'],
   [2709215, 'Apple, raw', 'Яблоко свежее'],
@@ -32,8 +50,9 @@ const fixtures = [
   [2709801, 'Peppers, sweet, red, raw', 'Перец сладкий красный сырой'],
 ] as const;
 
-it('covers at least 25 distinct IDs and rejects swapped descriptions', () => {
-  expect(new Set(fixtures.map(([id]) => id)).size).toBeGreaterThanOrEqual(25);
+it('covers distinct reviewed IDs and rejects swapped descriptions', () => {
+  expect(fixtures.length).toBeGreaterThanOrEqual(45);
+  expect(new Set(fixtures.map(([id]) => id)).size).toBe(fixtures.length);
   for (const [id, description, name] of fixtures) {
     const result = localizeFndds(id, description);
     expect(result?.name).toBe(name);
@@ -53,6 +72,15 @@ it('requires an exact description and a known ID', () => {
   for (const id of [-1, 99999999, NaN, 2709215.1]) {
     expect(localizeFndds(id, 'Apple, raw')).toBeUndefined();
   }
+});
+
+it('keeps processing and fat content in dairy aliases', () => {
+  expect(localizeFndds(2705391, 'Milk, lactose free, reduced fat (2%)')?.aliases).toContain('молоко без лактозы 2%');
+  expect(localizeFndds(2705397, 'Milk, dry, reconstituted, whole')?.aliases).toContain('восстановленное цельное молоко');
+  expect(localizeFndds(2705400, 'Milk, evaporated, reduced fat (2%)')?.aliases).toContain('сгущённое молоко без сахара 2%');
+  expect(localizeFndds(2705402, 'Milk, condensed, sweetened')?.aliases).toContain('сгущёнка с сахаром');
+  expect(localizeFndds(2705397, 'Milk, dry, whole')).toBeUndefined();
+  expect(localizeFndds(2705402, 'Milk, condensed')).toBeUndefined();
 });
 
 it('returns fresh aliases on repeat import', () => {
