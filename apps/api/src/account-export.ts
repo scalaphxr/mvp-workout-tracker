@@ -52,11 +52,23 @@ function nutrientValues<K extends string>(keys: readonly K[], input: Partial<Rec
   return values;
 }
 
+// A malformed JSONB scalar can itself contain an entire provider payload. Fail the
+// export rather than leaking it, logging the value or inventing replacement data.
+function scalarFields<T extends Record<string, string | number | boolean | null | undefined>>(fields: T): T {
+  if (Object.values(fields).some((value) => value !== null && typeof value === 'object')) {
+    throw new Error('Invalid nested value in account export');
+  }
+  return fields;
+}
+
 function amounts(row: FoodAmounts): FoodAmounts {
   return {
-    kcal: row.kcal, protein: row.protein, fat: row.fat, carbs: row.carbs,
-    fiber: row.fiber ?? null, sugar: row.sugar ?? null, saturated_fat: row.saturated_fat ?? null,
-    sodium_mg: row.sodium_mg ?? null, micronutrients: nutrientValues(micronutrientKeys, row.micronutrients ?? {}),
+    ...scalarFields({
+      kcal: row.kcal, protein: row.protein, fat: row.fat, carbs: row.carbs,
+      fiber: row.fiber ?? null, sugar: row.sugar ?? null, saturated_fat: row.saturated_fat ?? null,
+      sodium_mg: row.sodium_mg ?? null,
+    }),
+    micronutrients: nutrientValues(micronutrientKeys, row.micronutrients ?? {}),
   };
 }
 
@@ -170,8 +182,8 @@ export function exportAccount(db: Db, userId: string) {
       return {
         ...jsonRow(row),
         serving_snapshot: serving && {
-          option: serving.option, quantity: serving.quantity, label: serving.label,
-          conversion: { kind: serving.conversion.kind, estimated: serving.conversion.estimated, count: serving.conversion.count },
+          ...scalarFields({ option: serving.option, quantity: serving.quantity, label: serving.label }),
+          conversion: scalarFields({ kind: serving.conversion.kind, estimated: serving.conversion.estimated, count: serving.conversion.count }),
         },
         unknown_macros: row.unknown_macros.filter((key) => foodMacroKeys.includes(key)),
         partial_macros: row.partial_macros.filter((key) => foodMacroKeys.includes(key)),
@@ -187,7 +199,8 @@ export function exportAccount(db: Db, userId: string) {
     }).from(recipes).where(and(eq(recipes.owner_id, userId), eq(recipes.source, 'user'), afterId(recipes.id, after)))
       .orderBy(asc(recipes.id)).limit(BATCH_SIZE), (row) => ({
       ...row,
-      ingredients: row.ingredients.map(({ text, food_id, quantity, unit, density }) => ({ text, food_id, quantity, unit, density })),
+      ingredients: row.ingredients.map(({ text, food_id, quantity, unit, density }) =>
+        scalarFields({ text, food_id, quantity, unit, density })),
       manual_nutrition: row.manual_nutrition && amounts(row.manual_nutrition),
     }));
 

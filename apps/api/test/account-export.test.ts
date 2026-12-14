@@ -8,7 +8,7 @@ import {
 import { SignJWT } from 'jose';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 
-import { type AccountExportResponse, ACCOUNT_EXPORT_MAX_ROWS } from '../src/account-export';
+import { type AccountExportResponse, ACCOUNT_EXPORT_MAX_ROWS, exportAccount } from '../src/account-export';
 import { createApp } from '../src/app';
 
 const secret = 'account-export-integration-secret';
@@ -101,6 +101,7 @@ it('exports only live owner rows with stable ordering and explicit SQL and neste
     { id: deletedSet, ownerId: owner, sessionExerciseId: liveExercise, deletedAt: time },
     { id: underDeletedExercise, ownerId: owner, sessionExerciseId: deletedExercise },
     { id: underDeletedWorkoutSet, ownerId: owner, sessionExerciseId: underDeletedWorkout },
+    { id: randomUUID(), ownerId: owner, sessionExerciseId: underOtherWorkout },
     { id: underOtherExercise, ownerId: owner, sessionExerciseId: otherExercise },
     { id: otherSet, ownerId: other, sessionExerciseId: liveExercise },
   ].map((row, i) => ({ ...row, setNumber: i + 1, completedAt: time, reps: 8, weightKg: 45 })));
@@ -109,6 +110,7 @@ it('exports only live owner rows with stable ordering and explicit SQL and neste
     { id: outcome, ownerId: owner, sessionId: workout },
     { id: deletedOutcome, ownerId: owner, sessionId: workout, deletedAt: time },
     { id: hiddenOutcome, ownerId: owner, sessionId: deletedWorkout },
+    { id: randomUUID(), ownerId: owner, sessionId: otherWorkout },
     { id: otherOutcome, ownerId: other, sessionId: workout },
   ].map((row) => ({ ...row, outcome: 'skipped' as const, programItemId: randomUUID() })));
 
@@ -119,9 +121,19 @@ it('exports only live owner rows with stable ordering and explicit SQL and neste
     { id: randomUUID(), ownerId: owner, deletedAt: time }, { id: randomUUID(), ownerId: other },
   ].map((row) => ({ ...row, date, weightKg: 73, measuredAt: time })));
   const activityId = randomUUID();
-  await db.insert(activityLogs).values({ id: activityId, ownerId: owner, activityType: 'walk', startedAt: time, durationSec: 600 });
+  const activity = { activityType: 'walk', startedAt: time, durationSec: 600 };
+  await db.insert(activityLogs).values([
+    { ...activity, id: activityId, ownerId: owner },
+    { ...activity, id: randomUUID(), ownerId: owner, deletedAt: time, notes: 'HIDDEN_ACTIVITY' },
+    { ...activity, id: randomUUID(), ownerId: other, notes: 'OTHER_ACCOUNT_ACTIVITY' },
+  ]);
   const presetId = randomUUID();
-  await db.insert(intervalPresets).values({ id: presetId, ownerId: owner, title: 'Intervals', workSec: 20, restSec: 10, rounds: 8, cycles: 1, cycleRestSec: 0 });
+  const preset = { workSec: 20, restSec: 10, rounds: 8, cycles: 1, cycleRestSec: 0 };
+  await db.insert(intervalPresets).values([
+    { ...preset, id: presetId, ownerId: owner, title: 'Intervals' },
+    { ...preset, id: randomUUID(), ownerId: owner, deletedAt: time, title: 'HIDDEN_PRESET' },
+    { ...preset, id: randomUUID(), ownerId: other, title: 'OTHER_ACCOUNT_PRESET' },
+  ]);
 
   const { diaryId, recipeId, manualRecipeId } = await seedNutrition(owner, other);
   const headers = await requestUser(owner);
@@ -176,7 +188,7 @@ async function seedNutrition(owner: string, other: string) {
     { id: recipeId, source: 'user', owner_id: owner, name: 'Owner recipe', servings: 2, ingredients: [ingredient] },
     { id: manualRecipeId, source: 'user', owner_id: owner, name: 'Owner manual recipe', servings: 3, ingredients: [], manual_nutrition: amounts },
     { source: 'user', owner_id: other, name: 'OTHER_ACCOUNT_RECIPE', servings: 1, ingredients: [] },
-    { source: 'usda_fndds', name: 'OTHER_ACCOUNT_PUBLIC_CATALOG_RECIPE', external_id: 'catalog-123', servings: 1, ingredients: [] },
+    { source: 'usda_fndds', name: 'OTHER_ACCOUNT_PUBLIC_CATALOG_RECIPE', external_id: randomUUID(), servings: 1, ingredients: [] },
   ]);
   const goal = { kcal_target: 2100, protein_g: 130, fat_g: 60, carbs_g: 260 };
   const micro_targets = { fiber: 25, upload: 'SECRET_GOAL_UPLOAD' };
@@ -185,6 +197,33 @@ async function seedNutrition(owner: string, other: string) {
   ]);
   return { diaryId, recipeId, manualRecipeId };
 }
+
+it.each(['manual_nutrition', 'ingredients', 'serving_snapshot'] as const)(
+  'fails closed when a scalar in %s contains nested provider data', async (field) => {
+    const { db } = database;
+    const owner = randomUUID();
+    const other = randomUUID();
+    await db.insert(users).values([{ id: owner }, { id: other }]);
+    const { diaryId, recipeId, manualRecipeId } = await seedNutrition(owner, other);
+    // Bypass compile-time JSONB types to model a malformed stored snapshot.
+    if (field === 'manual_nutrition') {
+      await db.execute(sql`update recipes set manual_nutrition = jsonb_set(manual_nutrition,
+        '{kcal}', '{"source_url":"SECRET_PROVIDER"}'::jsonb) where id = ${manualRecipeId}`);
+    } else if (field === 'ingredients') {
+      await db.execute(sql`update recipes set ingredients = jsonb_set(ingredients,
+        '{0,text}', '[{"photo":"SECRET_PROVIDER"}]'::jsonb) where id = ${recipeId}`);
+    } else {
+      await db.execute(sql`update diary_entries set serving_snapshot = jsonb_set(serving_snapshot,
+        '{conversion,count}', '{"audio":"SECRET_PROVIDER"}'::jsonb) where id = ${diaryId}`);
+    }
+    await expect(exportAccount(db, owner)).rejects.toThrow(/^Invalid nested value in account export$/);
+    const response = await app.request(url, { headers: await requestUser(owner) });
+    expect(response.status).toBe(500);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(await response.text()).not.toContain('SECRET_PROVIDER');
+    expect((await exportAccount(db, other)).profile.id).toBe(other);
+  },
+);
 
 it('rejects stale access tokens for deleted accounts', async () => {
   const id = randomUUID();
