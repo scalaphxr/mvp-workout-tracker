@@ -71,6 +71,48 @@ describe('catalog seed', () => {
     expect([...kinds].sort()).toEqual([...EXERCISE_KINDS].sort());
   });
 
+  it('uses a supported recording format for each exercise kind', () => {
+    // Carries and crawls use distance; dynamic mobility uses reps, not a hold timer.
+    const formats = {
+      strength: ['weight_reps', 'distance_time', 'reps'],
+      bodyweight: ['reps', 'distance_time'],
+      timed: ['time'],
+      cardio: ['distance_time', 'time'],
+      stretch: ['time', 'reps'],
+    };
+    for (const { slug, kind, tracking } of catalogSeed.exercises) {
+      expect(formats[kind], slug).toContain(tracking);
+    }
+  });
+
+  it.each([
+    ['barbell-bench-press', 'weight_reps'],
+    ['push-up', 'reps'],
+    ['plank', 'time'],
+    ['treadmill-run', 'distance_time'],
+    ['stationary-bike', 'distance_time'],
+  ])('selects the recording fields for %s', (slug, tracking) => {
+    const exercise = catalogSeed.exercises.find((candidate) => candidate.slug === slug);
+    expect(exercise?.tracking).toBe(tracking);
+  });
+
+  it('ships localized technique text for every exercise without requiring a link', () => {
+    const words = { ru: /[а-яё]+/gi, en: /[a-z]+/gi };
+    for (const { slug, translations } of catalogSeed.exercises) {
+      for (const locale of ['ru', 'en'] as const) {
+        // Some instructions put the setup in the description and the motion in one step.
+        const { description, technique_steps: steps } = translations[locale];
+        const label = `${slug} (${locale})`;
+        expect(steps.length, label).toBeGreaterThan(0);
+        for (const text of [description ?? '', ...steps]) {
+          const prose = text.replace(/(?:https?:\/\/|www\.)\S+/gi, '');
+          const count = prose.match(words[locale])?.length ?? 0;
+          expect(count, `${label}: ${text}`).toBeGreaterThanOrEqual(2);
+        }
+      }
+    }
+  });
+
   it('gives every loaded piece of equipment a weight step in both units', () => {
     for (const item of catalogSeed.equipment) {
       expect(item.default_increment_kg === null, item.code).toBe(item.default_increment_lb === null);
