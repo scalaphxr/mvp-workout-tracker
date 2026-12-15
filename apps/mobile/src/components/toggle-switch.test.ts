@@ -19,8 +19,10 @@ it('gives static feedback on press without toggling before activation', () => {
   expect(props.onPressIn).toBeUndefined();
   const { style } = props;
   if (typeof style !== 'function') throw new Error('Expected pressed-state styling');
-  expect(style({ pressed: true, hovered: false })).toContainEqual({ opacity: 0.7 });
-  expect(style({ pressed: false, hovered: false })).not.toContainEqual({ opacity: 0.7 });
+  const webState = { hovered: false, pressed: true };
+  const releasedState = { ...webState, pressed: false };
+  expect(style(webState)).toContainEqual({ opacity: 0.7 });
+  expect(style(releasedState)).not.toContainEqual({ opacity: 0.7 });
   expect(onValueChange).not.toHaveBeenCalled();
   props.onPress?.({} as GestureResponderEvent);
   expect(onValueChange).toHaveBeenCalledExactlyOnceWith(false);
