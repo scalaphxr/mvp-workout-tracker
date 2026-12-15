@@ -9,6 +9,7 @@ import {
   Platform,
   Pressable,
   ScrollView,
+  type StyleProp,
   type ScrollViewInstance,
   type ScrollViewProps,
   StyleSheet,
@@ -16,6 +17,7 @@ import {
   type TextInputProps,
   useWindowDimensions,
   View,
+  type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -26,6 +28,7 @@ import { formatNumber } from '@/lib/format';
 import { useRestTimer } from '@/lib/rest-timer';
 
 import { Button } from './button';
+import { EmptyStateMessage } from './empty-state';
 import { EntrancePressable, EntranceView } from './entrance';
 import { ScreenGlow } from './gradients';
 import { ActiveIndicator, ActiveIndicatorGroup, AnimatedNumber, AnimatedProgressBar, ScrollReveal } from './motion';
@@ -118,8 +121,8 @@ export function ScreenScroll({ children, tab = false, hasFooter = false, active 
 function revealCards(children: ReactNode) {
   let index = 0;
   return Children.map(children, (child) =>
-    isValidElement(child) && (child.type === Card || child.type === Panel || child.type === MetricCard ||
-      child.type === PictureNote)
+    // CardSurface already fades in on mount; don't stack a scroll entrance on top.
+    isValidElement(child) && child.type === MetricCard
       ? <ScrollReveal index={index++}>{child}</ScrollReveal>
       : child,
   );
@@ -377,18 +380,13 @@ export function PictureNote({
   children?: ReactNode;
 }) {
   return (
-    <ThemedView type="backgroundElement" style={styles.note}>
-      {icon ? <IconPlate icon={icon} size={60} /> : picture && (
-        <Image source={picture} style={styles.notePicture} accessibilityIgnoresInvertColors />
+    <CardSurface style={styles.note}>
+      {icon ? <View aria-hidden><IconPlate icon={icon} size={60} /></View> : picture && (
+        <Image source={picture} style={styles.notePicture} accessibilityIgnoresInvertColors accessible={false} />
       )}
-      <View style={styles.noteText}>
-        {title !== undefined && <ThemedText style={styles.noteTitle}>{title}</ThemedText>}
-        <ThemedText themeColor="textSecondary" style={styles.centered}>
-          {text}
-        </ThemedText>
-      </View>
+      <EmptyStateMessage title={title} text={text} />
       {children}
-    </ThemedView>
+    </CardSurface>
   );
 }
 
@@ -449,21 +447,26 @@ export function Group({ title, children }: { title?: string; children: ReactNode
   );
 }
 
-/** A rounded block that holds rows. */
-export function Card({ children }: { children: ReactNode }) {
+function CardSurface({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const theme = useTheme();
   return (
-    <ThemedView type="backgroundElement" style={styles.card}>
+    <ThemedView type="backgroundElement" style={[styles.card, { borderColor: theme.separator }, style]}>
       {children}
     </ThemedView>
   );
 }
 
+/** A rounded block that holds rows. */
+export function Card({ children }: { children: ReactNode }) {
+  return <CardSurface>{children}</CardSurface>;
+}
+
 export function Panel({ title, children }: Readonly<{ title?: string; children: ReactNode }>) {
   return (
-    <ThemedView type="backgroundElement" style={styles.panel}>
+    <CardSurface style={styles.panel}>
       {title && <ThemedText type="section" accessibilityRole="header" style={styles.groupTitle}>{title}</ThemedText>}
       {children}
-    </ThemedView>
+    </CardSurface>
   );
 }
 
@@ -731,7 +734,7 @@ export function ConfirmButton({ title, onConfirm, renderTrigger, confirmIcon, co
 
 const styles = StyleSheet.create({
   groupTitle: { ...Typography.subheading },
-  panel: { ...ContentLayout.card, gap: Spacing.sm },
+  panel: { gap: Spacing.sm },
   track: { height: Spacing.sm, borderRadius: Radius.card, overflow: 'hidden' },
   actionSurface: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: Spacing.sm },
   actionContent: {
@@ -829,23 +832,10 @@ const styles = StyleSheet.create({
   note: {
     alignItems: 'center',
     gap: Spacing.lg,
-    ...ContentLayout.card,
   },
   notePicture: {
     width: 112,
     height: 112,
-  },
-  noteText: {
-    alignItems: 'center',
-    gap: Spacing.xs,
-  },
-  noteTitle: {
-    ...Typography.subheading,
-    fontFamily: Typeface.bold,
-    textAlign: 'center',
-  },
-  centered: {
-    textAlign: 'center',
   },
   plate: {
     alignItems: 'center',
@@ -871,6 +861,7 @@ const styles = StyleSheet.create({
   },
   card: {
     ...ContentLayout.card,
+    borderWidth: StyleSheet.hairlineWidth,
   },
   row: {
     flexDirection: 'row',

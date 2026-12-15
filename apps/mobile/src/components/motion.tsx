@@ -111,7 +111,7 @@ export function MotionPressable({ onPressIn, onPressOut, stretch, ...props }: Pr
       <Pressable
         {...props}
         onPressIn={(event) => {
-          if (!reduce) scale.set(withSpring(motionTokens.pressScale, nativeSpring));
+          if (!reduce) scale.set(motionTokens.pressScale);
           onPressIn?.(event);
         }}
         onPressOut={(event) => {

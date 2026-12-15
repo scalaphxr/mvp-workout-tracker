@@ -205,7 +205,8 @@ try {
           select distinct catalog_gtin_key(barcode) as gtin from food_market_evidence
           where country in (${sql.join(countries.map((country) => sql`${country}`), sql`, `)})
         ), flags as materialized (
-          select f.id, m.gtin is null or excluded.key is not null or f.name collate "und-x-icu" !~ '[[:alpha:]]' as hidden
+          select f.id, (m.gtin is null and not (f.source = 'usda' and f.barcode is null and catalog_reference_ingredient(f)))
+            or excluded.key is not null or f.name collate "und-x-icu" !~ '[[:alpha:]]' as hidden
           from foods f left join markets m on m.gtin = f.gtin_key
           left join jsonb_array_elements_text(${JSON.stringify([...unlistedKeys])}::jsonb) excluded(key) on excluded.key = f.gtin_key
           where f.source not in ('user', 'recipe')

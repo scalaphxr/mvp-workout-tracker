@@ -4,6 +4,7 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { I18nManager, Modal, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppIcon } from '@/components/app-icon';
@@ -41,6 +42,7 @@ export default function WorkoutSummaryScreen() {
   const locale = useLocale();
   const router = useRouter();
   const { width, fontScale } = useWindowDimensions();
+  const reduceMotion = useReducedMotion();
   const { exerciseById, muscleByCode } = useCatalog();
   const units = useUnits();
   const kg = useWeightFormat();
@@ -377,7 +379,7 @@ export default function WorkoutSummaryScreen() {
       {deloadAccepted && <ThemedText themeColor="textSecondary">{t('summary.deloadAccepted')}</ThemedText>}
 
       {editor && (
-        <Modal presentationStyle="formSheet" animationType="slide" onRequestClose={() => setEditor(null)}>
+        <Modal presentationStyle="formSheet" animationType={reduceMotion ? 'none' : 'slide'} onRequestClose={() => setEditor(null)}>
           <SafeAreaView edges={['top']} style={[styles.editorScreen, { backgroundColor: theme.background }]}>
             <ScreenHeader title={t(editor === 'program' ? 'summary.saveTitle' : 'stitch.workoutNote')}
               safeTop={false} topSpacing={Spacing.lg} backInTitle onBack={() => setEditor(null)} />

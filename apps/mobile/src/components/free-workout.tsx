@@ -10,7 +10,7 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
-import Animated from 'react-native-reanimated';
+import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ScrollEdge } from '@/components/scroll-edge';
@@ -47,6 +47,7 @@ export function FreeWorkout({ view, history }: { view: SessionView; history: Rea
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const trackScroll = useScreenScroll();
+  const reduceMotion = useReducedMotion();
   const stopRest = useRestTimer((state) => state.stop);
   const focusId = useWorkoutExerciseFocus((state) => state.id);
   const clearFocus = useWorkoutExerciseFocus((state) => state.set);
@@ -63,7 +64,7 @@ export function FreeWorkout({ view, history }: { view: SessionView; history: Rea
   const showCard = (id: string) => {
     const y = positions.current.get(id);
     if (y === undefined) return;
-    scroll.current?.scrollTo({ y, animated: true });
+    scroll.current?.scrollTo({ y, animated: !reduceMotion });
     clearFocus(null);
   };
   // A card that was already there; a new one is shown once it has been laid out.

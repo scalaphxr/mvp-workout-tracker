@@ -1,7 +1,7 @@
 import { createDb, executeRows, sql } from '@mvp/db';
 import { nonFoodTitlePattern } from '@mvp/domain';
 
-import { catalogCardCoverage } from './catalog-card-coverage';
+import { catalogCardCoverage, macroTarget } from './catalog-card-coverage';
 
 // For PGlite use an exclusive disposable copy: opening the directory itself can change files.
 const url = process.env.DATABASE_URL;
@@ -10,8 +10,10 @@ if (!url) throw new Error('Set DATABASE_URL to the catalog database or a snapsho
 const database = await createDb(url);
 try {
   const report = await database.db.transaction(async (tx) => {
-    await tx.execute(sql`set transaction read only`);
+    await tx.execute(sql`set transaction isolation level repeatable read, read only`);
     const card_coverage = await catalogCardCoverage(tx);
+    const publicRows = await catalogCardCoverage(tx, 'all-public');
+    const macro_target = { visible: macroTarget(card_coverage), all_public_including_hidden: macroTarget(publicRows) };
     const [results] = await executeRows<Record<string, unknown>>(tx, sql`
     with public_foods as (select * from foods where source <> 'user'), cards as (
       select f.*, (kcal is not null and protein is not null and fat is not null and carbs is not null) as full_macros,
@@ -48,10 +50,10 @@ try {
     (select json_agg(s) from (select source, serving_unit, count(*) from public_foods where sodium_mg > 100000
       group by source, serving_unit order by source, serving_unit) s) as extreme_sodium_sources
     from cards`);
-    return { ...results, card_coverage, card_coverage_notes: {
+    return { ...results, macro_target, card_coverage, card_coverage_notes: {
       denominator: 'Public, non-hidden, non-alias catalog inventory passing the search row filter; not market-level recall.',
       packaged: 'Non-recipe rows with GTIN, editorial label source or recorded package quantity/net content.',
-      nutrients: 'Stored numeric as-sold values (or legacy flat values without a panel). Zero counts; absent/null does not. Not independent nutrition verification.',
+      nutrients: 'Numeric as-sold values, including legacy values after API exclusions. Zero counts; absent/null does not. Not independent nutrition verification.',
       identity: 'Non-placeholder is a screen, not proof of completeness. Verified counts are a lower bound limited to cited, verified editorial label rows.',
     } };
   });

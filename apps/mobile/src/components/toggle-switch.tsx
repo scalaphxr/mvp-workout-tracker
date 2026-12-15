@@ -16,7 +16,7 @@ export function ToggleSwitch({ label, value, onValueChange }: Readonly<{
       accessibilityLabel={label}
       accessibilityState={{ checked: value }}
       onPress={() => onValueChange(!value)}
-      style={styles.target}>
+      style={({ pressed }) => [styles.target, pressed && styles.pressed]}>
       <View style={[
         styles.track,
         value && styles.checked,
@@ -38,6 +38,7 @@ const styles = StyleSheet.create({
     borderRadius: Radius.control,
     borderWidth: StyleSheet.hairlineWidth,
   },
+  pressed: { opacity: 0.7 },
   checked: { alignItems: 'flex-end' },
   thumb: { width: Spacing.lg, height: Spacing.lg, borderRadius: Radius.control },
 });

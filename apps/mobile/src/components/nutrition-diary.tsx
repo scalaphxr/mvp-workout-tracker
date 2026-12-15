@@ -40,9 +40,10 @@ import { calendarDayIndex, dateFromCalendarDay, parseWeekDate } from '@/lib/week
 import { Button } from './button';
 import { Chip } from './chip';
 import { EntrancePressable, EntranceView } from './entrance';
-import { CustomFoodForm, FoodProduct, FoodSearch, NutrientRows } from './food-product';
+import { CustomFoodForm, FoodProduct, FoodSearch, type FoodSearchState, NutrientRows } from './food-product';
 import { FoodScanner } from './food-scanner';
 import { FoodSearchSheet } from './food-search-sheet';
+import { HeaderTabs } from './header-strip';
 import { FoodTotals } from './food-totals';
 import { ScreenGlow } from './gradients';
 import { ScrollReveal } from './motion';
@@ -55,9 +56,9 @@ import { ToggleSwitch } from './toggle-switch';
 import { LinkRow, Panel, Screen, ScreenActions, ScreenScroll, TabFooter, TextField } from './ui';
 import { DateHeaderStrip } from './week-strip';
 
-type Dialog = { mode: 'search'; target: DiaryTarget } |
+type Dialog = { mode: 'search'; target: DiaryTarget; tab?: FoodSearchState['tab']; query?: string } |
   { mode: 'scanner'; target: DiaryTarget; scan: ReturnType<typeof createFoodScan> } |
-  { mode: 'product'; target: DiaryTarget; food: FoodDetail; sourceId: string; fromScanner?: boolean } |
+  { mode: 'product'; target: DiaryTarget; food: FoodDetail; sourceId: string; fromScanner?: boolean; returnTo?: FoodSearchState } |
   { mode: 'create'; target: DiaryTarget; barcode: string; needsReview?: boolean } |
   { mode: 'edit'; entry: DiaryEntry } |
   { mode: 'micro' | 'goals' };
@@ -165,11 +166,11 @@ function Diary({ account }: { account: string | null }) {
   }, [account, addMeal, jumpTo, routeDate, router, show]));
 
   const cardKey = (code: string) => ['food-card-by-barcode', account, code];
-  function showProduct(target: DiaryTarget, food: FoodDetail, fromScanner = false, lookupCode?: string) {
+  function showProduct(target: DiaryTarget, food: FoodDetail, fromScanner = false, lookupCode?: string, returnTo?: FoodSearchState) {
     const code = lookupCode ?? (food.barcode && normalizeBarcode(food.barcode));
     if (code) query.setQueryData(cardKey(code), food);
     query.setQueryData(foodProductQuery(food.id, account).queryKey, food);
-    show({ mode: 'product', target, food, sourceId: randomUUID(), fromScanner });
+    show({ mode: 'product', target, food, sourceId: randomUUID(), fromScanner, returnTo });
   }
   function showScanner(target: DiaryTarget) {
     const scan = createFoodScan(target, (barcode, signal) => foodApi.barcode(barcode, account ?? undefined, signal));
@@ -222,13 +223,18 @@ function Diary({ account }: { account: string | null }) {
     </View>
   </ScreenActions> : undefined;
   let dialogTitle = '';
+  let dialogTabs: ReactNode = null;
   let dialogBody: ReactNode = null;
 
   if (dialog?.mode === 'search' && account) {
     const search = dialog;
     const { target } = search;
-    dialogTitle = `${labels.search} · ${labels.meals[target.meal]}`;
-    dialogBody = <FoodSearch labels={labels} locale={locale} account={account}
+    dialogTitle = labels.catalog;
+    const tab = search.tab ?? 'all';
+    dialogTabs = <HeaderTabs options={(['all', 'recent', 'mine'] as const).map((value) => ({ value, label: labels[value] }))}
+      value={tab} onChange={(next) => { if (!busy && next !== tab) show({ ...search, tab: next }); }} />;
+    dialogBody = <FoodSearch labels={labels} locale={locale} account={account} busy={busy}
+      tab={tab} initialQuery={search.query} meal={labels.meals[target.meal]}
       onScan={() => showScanner(target)} onCreate={() => show({ mode: 'create', target, barcode: '' })}
       onOfflineSearch={(search) => openFoodSearch(target, { search, localOnly: true })}
       otherMethods={<>
@@ -237,9 +243,9 @@ function Diary({ account }: { account: string | null }) {
         <Button variant="secondary" title={t('food.voice')} onPress={() => openLog(target, 'voice')} />
         <Button variant="secondary" title={t('recipes.title')} onPress={() => openLog(target, 'recipes')} />
       </>}
-      onSelect={(food) => run(async () => {
+      onSelect={(food, state) => run(async () => {
         const card = await query.fetchQuery(foodProductQuery(food.id, account));
-        if (activeDialog.current === search) showProduct(target, card);
+        if (activeDialog.current === search) showProduct(target, card, false, undefined, state);
       })} />;
   } else if (dialog?.mode === 'scanner') {
     dialogTitle = labels.scan;
@@ -362,10 +368,10 @@ function Diary({ account }: { account: string | null }) {
         </ScrollEdge>
         {footer && <TabFooter>{footer}</TabFooter>}
       </EntranceView>
-      {account && dialog && <DiarySheet title={dialogTitle} busy={busy} mode={dialog.mode} close={() => {
+      {account && dialog && <DiarySheet title={dialogTitle} tabs={dialogTabs} busy={busy} mode={dialog.mode} close={() => {
         if (dialog.mode === 'product' && dialog.fromScanner || dialog.mode === 'create' && dialog.barcode) showScanner(dialog.target);
         else if (dialog.mode === 'scanner' || dialog.mode === 'product' || dialog.mode === 'create') {
-          show({ mode: 'search', target: dialog.target });
+          show({ mode: 'search', target: dialog.target, ...(dialog.mode === 'product' && dialog.returnTo) });
         } else show(null);
       }}>
         {error && <ThemedText accessibilityRole="alert" themeColor="danger">{labels.error}</ThemedText>}
@@ -574,21 +580,25 @@ function DiaryProductRow({ entry, locale, labels, calorieGoal, onPress }: Readon
   );
 }
 
-function DiarySheet({ title, children, busy, mode, close }: Readonly<{
-  title: string; children: ReactNode; busy: boolean; mode: Dialog['mode']; close(): void;
+function DiarySheet({ title, tabs, children, busy, mode, close }: Readonly<{
+  title: string; tabs: ReactNode; children: ReactNode; busy: boolean; mode: Dialog['mode']; close(): void;
 }>) {
   const theme = useTheme();
   const isSearch = mode === 'search';
+  // Product owns its scroll view so the portion action stays above the keyboard.
+  const body = mode === 'product' ? children : <Screen key={mode}>{children}</Screen>;
   // Keep the same native modal mounted while switching from search to a product or scanner.
   const [openedFromSearch] = useState(isSearch);
   const renderHeader = (onBack: () => void, topSpacing: number = Spacing.lg) => (
-    <ScreenHeader title={title} safeTop={false} topSpacing={topSpacing} backInTitle onBack={onBack} backDisabled={busy} />
+    <ScreenHeader title={title} safeTop={false} topSpacing={topSpacing} backInTitle onBack={onBack} backDisabled={busy}>
+      {tabs}
+    </ScreenHeader>
   );
   if (openedFromSearch) {
     return (
       <FoodSearchSheet draggable={isSearch} busy={busy} onClose={close}
         header={(dismiss) => isSearch ? renderHeader(dismiss, 0) : renderHeader(close)}>
-        <Screen>{children}</Screen>
+        {body}
       </FoodSearchSheet>
     );
   }
@@ -596,7 +606,7 @@ function DiarySheet({ title, children, busy, mode, close }: Readonly<{
     <Modal animationType="none" presentationStyle="pageSheet" onRequestClose={() => { if (!busy) close(); }}>
       <SafeAreaView edges={['top']} style={[styles.grow, { backgroundColor: theme.background }]}>
         {renderHeader(close)}
-        <Screen>{children}</Screen>
+        {body}
       </SafeAreaView>
     </Modal>
   );

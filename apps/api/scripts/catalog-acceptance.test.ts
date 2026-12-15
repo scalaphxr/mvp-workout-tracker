@@ -56,6 +56,39 @@ describe('independent catalog acceptance', () => {
     ]));
   });
 
+  it('audits the displayed Russian product name, not a hidden matching fallback', async () => {
+    const fixture = sample();
+    const product = fixture.products[0]!;
+    const card = fixture.scans.get(product.barcode)!;
+    fixture.searches.set(product.query, [{ ...card, names: { ru: 'Другой товар' } }]);
+    const report = await fixture.run();
+    expect(report).toMatchObject({ status: 'fail', productLookup: { hits: 100 }, productLabels: { failed: 1 } });
+    expect(report.products[0]?.labelIssues).toEqual(['search 0: name: expected Тестовый товар 0; got Другой товар']);
+    fixture.searches.set(product.query, [{ ...card, name: 'Fallback name', names: { ru: product.name } }]);
+    expect(await fixture.run()).toMatchObject({ status: 'pass' });
+  });
+
+  it('audits the barcode as-sold panel even when the flat fields match the package', async () => {
+    const fixture = sample(100, 30, true);
+    const product = fixture.products[1]!;
+    const card = fixture.scans.get(product.barcode)!;
+    const check = async (as_sold: NonNullable<AcceptanceFood['nutrition']>['profiles']['as_sold']) => {
+      fixture.scans.set(product.barcode, { ...card, nutrition: { profiles: { as_sold } } });
+      return fixture.run();
+    };
+    for (const [normalized, actual] of [[null, 'unavailable'], [{ amount: 1, unit: 'ml' }, 'per 1 ml'],
+      [{ amount: 100, unit: 'g' }, 'per 100 g']] as const) {
+      const report = await check({ normalized, values: panel });
+      expect(report).toMatchObject({ status: 'fail', productLookup: { hits: 100 }, productLabels: { failed: 1 } });
+      expect(report.products[1]?.labelIssues).toEqual([`barcode 1: as_sold basis: expected per 100 ml; got ${actual}`]);
+    }
+    const normalized = { amount: 100, unit: 'ml' } as const;
+    const report = await check({ normalized, values: { kcal: 120, protein: 10, carbs: 6 } });
+    expect(report).toMatchObject({ status: 'fail', productLabels: { failed: 1 } });
+    expect(report.products[1]?.labelIssues).toEqual(['barcode 1: as_sold kcal: expected 100; got 120', 'barcode 1: as_sold fat: unknown']);
+    expect(await check({ normalized, values: panel })).toMatchObject({ status: 'pass' });
+  });
+
   it('applies unchanged acceptance thresholds to a full mixed-basis synthetic sample', async () => {
     const fixture = sample(100, 30, true);
     for (const product of fixture.products.slice(0, 5)) fixture.searches.delete(product.query);
@@ -89,6 +122,37 @@ describe('independent catalog acceptance', () => {
       { per100ml: { ...panel, fat: -1 } }, { per100g: { ...panel, carbs: '6' } },
       { per100ml: { kcal: 100, protein: 10, fat: 4 } }, { perServing: panel }]) {
       expect(CatalogAcceptanceFixture.safeParse({ products: [{ ...identity, ...fields }], dishes: [] }).success).toBe(false);
+    }
+  });
+
+  it('requires an explicit audited absence of brand and rejects an invented brand', async () => {
+    const fixture = sample();
+    const product = fixture.products[0]!;
+    product.brand = null;
+    const card = { ...fixture.scans.get(product.barcode)!, brand: null };
+    fixture.searches.set(product.query, [card]);
+    expect(await fixture.run()).toMatchObject({ status: 'fail', productLabels: { failed: 1 } });
+    fixture.scans.set(product.barcode, card);
+    expect(await fixture.run()).toMatchObject({ status: 'pass' });
+    expect(CatalogAcceptanceFixture.safeParse({ products: [{ ...product, brand: undefined }], dishes: [] }).success).toBe(false);
+  });
+
+  it('does not count two different IDs with the same displayed Russian dish name as two variants', async () => {
+    const fixture = sample();
+    const dish = fixture.dishes[0]!;
+    fixture.searches.set(dish.query, fixture.searches.get(dish.query)!.map((food) => ({
+      ...food, names: { ru: dish.variants[0]! },
+    })));
+    expect(await fixture.run()).toMatchObject({ status: 'fail', dishSearch: { hits: 29 } });
+  });
+
+  it('does not let a packaged namesake stand in for a missing generic dish', async () => {
+    const fixture = sample();
+    const dish = fixture.dishes[0]!;
+    const [first, second] = fixture.searches.get(dish.query)!;
+    for (const identity of [{ brand: 'Тестовый бренд' }, { barcode: barcode(555) }]) {
+      fixture.searches.set(dish.query, [{ ...first!, ...identity }, second!]);
+      expect(await fixture.run()).toMatchObject({ status: 'fail', dishSearch: { hits: 29 } });
     }
   });
 

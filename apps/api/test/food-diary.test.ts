@@ -62,6 +62,37 @@ describe('product catalog and diary', () => {
     expect(FoodListSchema.parse(await transliteration.json()).foods[0]?.name).toBe('Гречка варёная');
   });
 
+  it('finds both lagman recipes with distinct traceable per-portion estimates and no invented brand', async () => {
+    const response = await request('foods/search?q=лагман&limit=20', 'GET', undefined, null);
+    const results = FoodListSchema.parse(await response.json()).foods;
+    const ids = new Set<string>();
+    for (const [name, meat, kcal, protein, fat, sodium, micros] of [
+      ['Лагман с говядиной', 171794, 488.4, 31.513, 18.252, 84.8, [50.4, 5.31, 73, 746.1, 6.824, 124.1, 77.18, 0.16, 2.384]],
+      ['Лагман с бараниной', 172544, 530.8, 28.633, 24.332, 80, [55.2, 4.278, 70.6, 670.9, 5.088, 121.7, 77.18, 0.24, 2.232]],
+    ] as const) {
+      const matches = results.filter((food) => food.names?.ru === name && food.source === 'recipe');
+      expect(matches).toHaveLength(1);
+      const card = matches[0]!;
+      ids.add(card.id);
+      expect(card).toMatchObject({ brand: null, barcode: null, serving_unit: 'portion', kcal, protein, fat, carbs: 49.249,
+        sodium_mg: sodium, unknown_macros: [], package_quantity: null });
+      const detail = FoodDetailSchema.parse(await (await request(`foods/${card.id}`, 'GET', undefined, null)).json());
+      const panel = detail.nutrition!.profiles.as_sold;
+      expect(panel.normalized).toEqual({ amount: 1, unit: 'portion' });
+      expect(panel.physical_conversion).toBe('unavailable');
+      expect(panel.origins.kcal).toBe('estimated');
+      expect(panel.origins.fiber).toBe('unknown');
+      expect(panel.values.fiber).toBeUndefined();
+      expect(panel.observations.map((item) => item.source_url)).toEqual([169732, 170000, 170108, 170457, 171025, meat]
+        .map((id) => `https://fdc.nal.usda.gov/food-details/${id}/nutrients`));
+      const keys = ['calcium_mg', 'iron_mg', 'magnesium_mg', 'potassium_mg', 'zinc_mg', 'vit_a_mcg', 'vit_c_mg',
+        'vit_d_mcg', 'vit_b12_mcg'] as const;
+      expect(keys.map((key) => panel.values[key])).toEqual(micros);
+      expect(keys.map((key) => card.micronutrients[key])).toEqual(micros);
+    }
+    expect(ids.size).toBe(2);
+  });
+
   it('returns stored package titles and localized variants with brand in its own field', async () => {
     const barcode = '5901234123495';
     const [row] = await database.db.insert(foods).values({ source: 'off', barcode,
@@ -87,6 +118,7 @@ describe('product catalog and diary', () => {
     expect(created.status).toBe(201);
     await database.db.update(foods).set({ catalog_hidden: true }).where(eq(foods.id, food!.id));
     await database.db.insert(foodImportRuns).values({ id: cisCatalogScopeKey, consumed: 0, report: {}, finished: true });
+    vi.stubEnv('OFF_RU_LOOKUP', undefined);
     try {
       const searches = await Promise.all(['батончик', barcode].map(async (query) => {
         const response = await request('foods/search?' + new URLSearchParams({ q: query }));
@@ -105,6 +137,7 @@ describe('product catalog and diary', () => {
       const details = FoodDetailSchema.parse(await (await request('foods/' + food!.id)).json());
       expect(details.markets).toMatchObject([{ country: 'KZ', source: 'retailer_product_page' }]);
     } finally {
+      vi.unstubAllEnvs();
       await database.db.delete(foodImportRuns).where(eq(foodImportRuns.id, cisCatalogScopeKey));
     }
   });

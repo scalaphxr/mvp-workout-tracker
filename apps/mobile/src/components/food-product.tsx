@@ -4,11 +4,12 @@ import { CreateFoodSchema, dailyNutrientKeys, gramsSchema, type DailyNutrientKey
   type FoodAmounts, type FoodCompleteness, type FoodDetail, type FoodGoals, type NutritionProfileNameSchema,
   type ServingUnitSchema } from '@mvp/schemas';
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { type ComponentProps, type ReactNode, useEffect, useState } from 'react';
-import { Linking, StyleSheet, View } from 'react-native';
+import { type ReactNode, useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { ActivityIndicator, Linking, StyleSheet, View } from 'react-native';
 import type { z } from 'zod';
 
-import { ContentLayout, Layout, Radius, Spacing } from '@/constants/theme';
+import { Layout, Spacing, Typography } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { normalizeBarcode } from '@/lib/barcode';
 import { foodApi, foodSearchDebounceMs, foodSearchStaleMs } from '@/lib/food-api';
@@ -18,44 +19,26 @@ import { foodIdentity } from '@/lib/food-identity';
 
 import { Button } from './button';
 import { Chip } from './chip';
-import { AnimatedNumber, MotionPressable } from './motion';
+import { CatalogAction, CatalogActions, CatalogIdentity, CatalogResult, CatalogSearchField, PortionFacts } from './food-catalog-ui';
+import { MotionPressable } from './motion';
 import { ThemedText } from './themed-text';
-import { LinkRow, Panel, ProgressTrack, Segmented, TextField } from './ui';
+import { LinkRow, Panel, ProgressTrack, Screen, ScreenActions, TextField } from './ui';
 
 export const macros = ['kcal', 'protein', 'fat', 'carbs'] as const;
 type PickerTab = 'all' | 'recent' | 'mine';
+export type FoodSearchState = { tab: PickerTab; query: string };
 
-export function FoodIconButton({ icon, label, onPress, disabled, plain = false }: Readonly<{
-  icon: ComponentProps<typeof Ionicons>['name']; label: string; onPress(): void; disabled?: boolean; plain?: boolean;
+export function FoodSearch({ labels, locale, account, otherMethods, onSelect, onScan, onCreate, onOfflineSearch, busy,
+  tab, initialQuery = '', meal }: Readonly<{
+  labels: FoodCopy; locale: string; account: string; onSelect(food: Food, state: FoodSearchState): void; onScan(): void; onCreate(): void;
+  tab: PickerTab; initialQuery?: string; meal: string;
+  otherMethods?: ReactNode; onOfflineSearch(query: string): void; busy: boolean;
 }>) {
   const theme = useTheme();
-  return (
-    <MotionPressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled}
-      accessibilityState={{ disabled }} onPress={onPress}
-      style={[styles.iconButton, !plain && { backgroundColor: theme.backgroundSelected }]}>
-      <Ionicons name={icon} size={24} color={theme.text} />
-    </MotionPressable>
-  );
-}
-
-function FoodIdentityLabel({ name, brand, heading = false }: ReturnType<typeof foodIdentity> & { heading?: boolean }) {
-  return (
-    <View style={[styles.identity, !heading && styles.grow]}>
-      {brand && <ThemedText type="small" themeColor="textSecondary">{brand}</ThemedText>}
-      <ThemedText type={heading ? 'heading' : 'smallBold'} accessibilityRole={heading ? 'header' : undefined}>
-        {name}
-      </ThemedText>
-    </View>
-  );
-}
-
-export function FoodSearch({ labels, locale, account, otherMethods, onSelect, onScan, onCreate, onOfflineSearch }: Readonly<{
-  labels: FoodCopy; locale: string; account: string; onSelect(food: Food): void; onScan(): void; onCreate(): void;
-  otherMethods?: ReactNode; onOfflineSearch(query: string): void;
-}>) {
-  const [tab, setTab] = useState<PickerTab>('all');
-  const [query, setQuery] = useState('');
-  const [debounced, setDebounced] = useState('');
+  const { t } = useTranslation();
+  const [expanded, setExpanded] = useState(false);
+  const [query, setQuery] = useState(initialQuery);
+  const [debounced, setDebounced] = useState(initialQuery.trim());
 
   useEffect(() => {
     const timeout = setTimeout(() => setDebounced(query.trim()), foodSearchDebounceMs);
@@ -72,47 +55,54 @@ export function FoodSearch({ labels, locale, account, otherMethods, onSelect, on
   });
   const normalize = (value: string) => value.toLocaleLowerCase(locale).replaceAll('ё', 'е');
   const terms = normalize(query.trim());
-  const shown = [...new Map((results.data?.pages ?? []).flatMap(({ foods }) => foods)
+  const waiting = tab !== 'recent' && query.trim() !== debounced;
+  const shown = waiting ? [] : [...new Map((results.data?.pages ?? []).flatMap(({ foods }) => foods)
     .map((food) => [food.id, food] as const)).values()].filter((food) => tab !== 'recent' ||
       [food.name, food.names?.ru, food.names?.en, food.brand, food.barcode].some((value) => value && normalize(value).includes(terms)));
 
   return (
-    <>
-      <View style={styles.searchRow}>
-        <View style={styles.grow}>
-          <TextField label={labels.search} placeholder={labels.placeholder} value={query}
-            onChangeText={setQuery} autoCorrect={false} maxLength={100} returnKeyType="search" />
-        </View>
-        {!!query && <FoodIconButton icon="close" label={labels.clear} onPress={() => { setQuery(''); setDebounced(''); }} />}
-        <FoodIconButton icon="barcode-outline" label={labels.scan} onPress={onScan} />
+    <View style={styles.catalog}>
+      <CatalogSearchField query={query} labels={labels} onScan={onScan}
+        onChange={(value) => { setQuery(value); if (!value) setDebounced(''); }} />
+      <View style={styles.toolbar}>
+        <ThemedText type="smallBold" themeColor="textSecondary">{meal}</ThemedText>
+        {(waiting || results.isPending || busy) && <ActivityIndicator accessibilityLabel={labels.loading} color={theme.accent} />}
+        <MotionPressable accessibilityRole="button" onPress={onCreate} disabled={busy}
+          style={({ pressed }) => [styles.create, pressed && styles.pressed]}>
+          <Ionicons name="add-circle-outline" size={20} color={theme.accent} aria-hidden />
+          <ThemedText type="smallBold" themeColor="accent" style={styles.createText}>{labels.create}</ThemedText>
+        </MotionPressable>
       </View>
-      <Segmented options={(['all', 'recent', 'mine'] as const).map((value) => ({ value, label: labels[value] }))}
-        value={tab} onChange={setTab} />
-      <Button variant="secondary" title={labels.create} onPress={onCreate} />
-      {results.isPending && <ThemedText>{labels.loading}</ThemedText>}
-      {results.isError && <Panel>
+      <CatalogActions labels={labels} loading={results.isFetchingNextPage}
+        onMore={!waiting && results.hasNextPage ? () => void results.fetchNextPage() : undefined}>
+        {otherMethods && <CatalogAction title={t('food.otherMethod')} expanded={expanded} disabled={busy}
+          onPress={() => setExpanded((open) => !open)} />}
+      </CatalogActions>
+      {expanded && otherMethods}
+      {!waiting && results.isError && <Panel>
         <ThemedText accessibilityRole="alert" themeColor="danger">{labels.error}</ThemedText>
         <Button variant="secondary" title={labels.retry} onPress={() => void results.refetch()} />
       </Panel>}
-      {results.isSuccess && !shown.length && <ThemedText themeColor="textSecondary">{labels.noResults}</ThemedText>}
-      {(results.isError || (results.isSuccess && tab === 'all' && !!terms && !shown.length)) &&
+      {!waiting && results.isSuccess && !shown.length && <Panel>
+        <View style={styles.empty}>
+          <Ionicons name="search-outline" size={26} color={theme.textSecondary} aria-hidden />
+          <ThemedText type="smallBold" themeColor="textSecondary">{labels.noResults}</ThemedText>
+        </View>
+      </Panel>}
+      {!waiting && (results.isError || (results.isSuccess && tab === 'all' && !!terms && !shown.length)) &&
         <Button variant="secondary" title={labels.offlineSearch} onPress={() => onOfflineSearch(query.trim())} />}
       <View style={styles.results}>
         {shown.map((food) =>
-          <FoodResult key={food.id} food={food} labels={labels} locale={locale} onPress={() => onSelect(food)} />
+          <FoodResult key={food.id} food={food} labels={labels} locale={locale} disabled={busy} onPress={() => onSelect(food, { query, tab })} />
         )}
       </View>
-      {results.hasNextPage && <Button variant="secondary" title={labels.moreResults} loading={results.isFetchingNextPage}
-        onPress={() => void results.fetchNextPage()} />}
-      {otherMethods}
-    </>
+    </View>
   );
 }
 
 export function FoodResult({ food, labels, locale, disabled = false, onPress }: Readonly<{
   food: Food; labels: FoodCopy; locale: string; disabled?: boolean; onPress(): void;
 }>) {
-  const theme = useTheme();
   const source = food.source === 'user' ? labels.privateProduct : null;
   const netContent = food.attributes?.net_content ?? (food.package_quantity != null && food.serving_unit !== 'portion'
     ? { amount: food.package_quantity, unit: food.serving_unit } : null);
@@ -122,37 +112,12 @@ export function FoodResult({ food, labels, locale, disabled = false, onPress }: 
   const subtitle = [packageSize, source].filter(Boolean).join(' · ');
   const basis = food.serving_unit === 'portion' ? `1 ${labels.serving.toLowerCase()}`
     : `100 ${food.serving_unit === 'ml' ? labels.ml : labels.grams}`;
-  return (
-    <MotionPressable accessibilityRole="button" accessibilityLabel={[identity.brand, identity.name].filter(Boolean).join(', ')}
-      onPress={onPress} disabled={disabled} accessibilityState={{ disabled }}
-      style={[styles.result, { backgroundColor: theme.backgroundElement }]}>
-      <View style={styles.resultTitle}>
-        <FoodIdentityLabel {...identity} />
-        <Ionicons name="chevron-forward" size={20} color={theme.accent} />
-      </View>
-      {!!subtitle && <ThemedText type="small" themeColor="textSecondary">{subtitle}</ThemedText>}
-      <View style={styles.chips}>
-        <ThemedText type="small" themeColor="textSecondary">{basis}</ThemedText>
-        {macros.map((key) => <ThemedText key={key} type="small" style={styles.numeric} themeColor="textSecondary">
-          {food.unknown_macros.includes(key) ? '—' : nutritionNumber(food[key], locale)} {labels[key]}
-        </ThemedText>)}
-      </View>
-    </MotionPressable>
-  );
+  return <CatalogResult {...identity} basis={basis} subtitle={subtitle} labels={labels} locale={locale}
+    amounts={visibleMacros(food, food.unknown_macros)} onPress={onPress} disabled={disabled} />;
 }
 
-function AmountBoxes({ amounts, labels, locale, missing }: {
-  amounts: FoodAmounts; labels: FoodCopy; locale: string; missing: Food['unknown_macros'];
-}) {
-  const theme = useTheme();
-  return (
-    <View style={styles.chips}>
-      {macros.map((key) => <View key={key} style={[styles.amount, { backgroundColor: theme.background }]}>
-        <ThemedText type="small" themeColor="textSecondary">{labels[key]}</ThemedText>
-        <AnimatedNumber type="heading" value={missing.includes(key) ? '—' : nutritionNumber(amounts[key], locale)} style={styles.numeric} />
-      </View>)}
-    </View>
-  );
+function visibleMacros(amounts: FoodAmounts, missing: Food['unknown_macros']) {
+  return Object.fromEntries(macros.filter((key) => !missing.includes(key)).map((key) => [key, amounts[key]]));
 }
 
 export function NutrientRows({ amounts, keys, targets, labels, locale, completeness, progress = false }: Readonly<{
@@ -230,10 +195,16 @@ export function FoodProduct({ food, labels, locale, goals, busy, addLabel, onAdd
   const label = food.nutrition?.label;
   const allergenText = (values: string[] | null) => values?.map((value) => value.replace(/^\w{2}:/, '').replaceAll('-', ' ')).join(', ')
     ?? labels.unknownAllergens;
+  const inputUnit = option?.conversion?.kind === 'package' ? labels.packageSize : option?.conversion?.kind === 'piece'
+    ? labels.piece : option?.conversion?.kind === 'slice' ? labels.slice : option ? labels.serving : unit;
+  const portion = valid ? `${nutritionNumber(resolved, locale, 2)} ${byServing ? unit.toLowerCase() : unit}` : labels.serving;
   return (
-    <>
+    <Screen contentContainerStyle={styles.catalog} footer={<ScreenActions>
+      <Button title={addLabel} disabled={!valid || unavailable} loading={busy}
+        onPress={() => { if (valid && !unavailable) onAdd(entered.data, selected, option?.id); }} />
+    </ScreenActions>}>
+      <CatalogIdentity {...foodIdentity(food, locale)} heading />
       <Panel>
-        <FoodIdentityLabel {...foodIdentity(food, locale)} heading />
         {food.nutrition?.profiles.as_prepared && <View style={styles.chips}>
           {(['as_sold', 'as_prepared'] as const).map((next) => <Chip key={next} onCard
             label={next === 'as_sold' ? labels.asSold : labels.asPrepared} selected={next === selected} disabled={busy}
@@ -246,21 +217,27 @@ export function FoodProduct({ food, labels, locale, goals, busy, addLabel, onAdd
         </View>}
         {profile?.state === 'review' && <ThemedText themeColor="textSecondary">{labels.nutritionReview}</ThemedText>}
         {unavailable && <ThemedText themeColor="textSecondary">{labels.unavailableBasis}</ThemedText>}
-        {!unavailable && (!scanned || entered.success) &&
-          <AmountBoxes amounts={amounts} labels={labels} locale={locale} missing={missing} />}
+        {!unavailable && <PortionFacts basis={portion} amounts={valid ? visibleMacros(amounts, missing) : {}}
+          labels={labels} locale={locale} />}
         {missing.length > 0 && <>
           <ThemedText themeColor="textSecondary">{labels.incompleteProduct}</ThemedText>
           {onComplete && <Button title={labels.completeProduct} variant="secondary" onPress={onComplete} />}
         </>}
       </Panel>
-      <Panel title={labels.serving}>
+      <Panel>
+        <View style={styles.resultTitle}>
+          <ThemedText type="smallBold" style={[styles.grow, styles.sectionTitle]}>{labels.serving}</ThemedText>
+          <TextField label={`${labels.weight}, ${inputUnit}`} placeholder="—" style={styles.quantity} selectTextOnFocus
+            value={quantity} onChangeText={setQuantity} inputMode="decimal" editable={!busy} />
+          <ThemedText type="smallBold" style={styles.unit} themeColor="textSecondary">{inputUnit}</ThemedText>
+        </View>
         {netContent && (packageSize == null || netContent.unit !== basis) && <ThemedText type="small" themeColor="textSecondary">
           {labels.packageSize} · {nutritionNumber(netContent.amount, locale, 2)} {netContent.unit === 'ml' ? labels.ml : labels.grams}
         </ThemedText>}
         {scanned && selected === 'as_sold' && !byServing && packageSize == null && !netContent &&
           <ThemedText type="small" themeColor="textSecondary">{labels.unknownPackageQuantity}</ThemedText>}
         <View style={styles.chips}>
-          {servings.map((item) => <Chip key={item.id} onCard label={item.label}
+          {servings.map((item) => <Chip key={item.id} onCard disabled={busy} label={item.label}
             selected={option?.id === item.id || (!option && entered.success && item.grams === entered.data)} onPress={() => {
               const reference = food.serving_options?.find(({ id }) => id === item.id);
               if (!reference || item.is_default) {
@@ -272,21 +249,19 @@ export function FoodProduct({ food, labels, locale, goals, busy, addLabel, onAdd
               }
             }} />)}
           {packageSize != null && <>
-            <Chip onCard label={`${labels.packageSize} · ${nutritionNumber(packageSize, locale, 2)} ${unit}`}
+            <Chip onCard disabled={busy} label={`${labels.packageSize} · ${nutritionNumber(packageSize, locale, 2)} ${unit}`}
               selected={option?.id === 'package' && entered.success && entered.data === 1} onPress={() => {
                 setOptionId(food.serving_options ? 'package' : undefined);
                 setQuantity(String(food.serving_options ? 1 : packageSize));
               }} />
-            <Chip onCard label={labels.halfPackage} selected={option?.id === 'package' && entered.success && entered.data === 0.5} onPress={() => {
+            <Chip onCard disabled={busy} label={labels.halfPackage} selected={option?.id === 'package' && entered.success && entered.data === 0.5} onPress={() => {
               setOptionId(food.serving_options ? 'package' : undefined);
               setQuantity(String(food.serving_options ? 0.5 : packageSize / 2));
             }} />
           </>}
-          {option && <Chip onCard label={unit} selected={false} onPress={() => { setOptionId(undefined); setQuantity(valid ? String(resolved) : ''); }} />}
+          {option && <Chip onCard disabled={busy} label={unit} selected={false} onPress={() => { setOptionId(undefined); setQuantity(valid ? String(resolved) : ''); }} />}
         </View>
-        <TextField label={`${labels.weight}, ${option?.conversion?.kind === 'package' ? labels.packageSize : option?.conversion?.kind === 'piece'
-          ? labels.piece : option?.conversion?.kind === 'slice' ? labels.slice : option ? labels.serving : unit}`}
-          value={quantity} onChangeText={setQuantity} inputMode="decimal" />
+        {!!quantity && !valid && <ThemedText type="small" accessibilityRole="alert" themeColor="danger">{labels.invalid}</ThemedText>}
       </Panel>
       <Panel>
         {label && <View>
@@ -304,13 +279,11 @@ export function FoodProduct({ food, labels, locale, goals, busy, addLabel, onAdd
         {groups.map(({ label, keys }) => <View key={label}>
           <LinkRow title={labels[label]} expanded={expanded === label}
             onPress={() => setExpanded(expanded === label ? null : label)} />
-          {expanded === label && <NutrientRows amounts={amounts} keys={keys} targets={goals?.micro_targets}
-            labels={labels} locale={locale} />}
+          {expanded === label && (valid && !unavailable ? <NutrientRows amounts={amounts} keys={keys} targets={goals?.micro_targets}
+            labels={labels} locale={locale} /> : <ThemedText type="small" themeColor="textSecondary">{labels.noValue}</ThemedText>)}
         </View>)}
       </Panel>
-      <Button title={addLabel} disabled={!valid || unavailable} loading={busy}
-        onPress={() => { if (valid && !unavailable) onAdd(entered.data, selected, option?.id); }} />
-    </>
+    </Screen>
   );
 }
 
@@ -373,18 +346,18 @@ export function CustomFoodForm({ barcode, labels, busy, onSave }: Readonly<{
 
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
-  iconButton: {
-    width: Layout.touchTarget, height: Layout.touchTarget, borderRadius: Radius.control,
-    alignItems: 'center', justifyContent: 'center',
-  },
-  searchRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
+  catalog: { gap: Spacing.md },
+  toolbar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.xs },
+  createText: { flexShrink: 1 },
+  create: { maxWidth: '100%', flexDirection: 'row', gap: Spacing.sm, alignItems: 'center', minHeight: Layout.touchTarget },
+  pressed: { opacity: 0.65 },
+  empty: { gap: Spacing.sm, alignItems: 'center', paddingVertical: Spacing.lg },
+  sectionTitle: { ...Typography.subheading },
+  quantity: { width: '34%', textAlign: 'center', ...Typography.subheading, paddingHorizontal: Spacing.xs, fontVariant: ['tabular-nums'] },
+  unit: { maxWidth: '30%' },
   results: { gap: Spacing.sm, minWidth: 0 },
-  result: { ...ContentLayout.card, gap: Spacing.xs, minHeight: Layout.touchTarget },
   resultTitle: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
-  identity: { gap: Spacing.xs },
-  numeric: { fontVariant: ['tabular-nums'], flexShrink: 1 },
   nutrientValue: { fontVariant: ['tabular-nums'], flex: 1, textAlign: 'right' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
-  amount: { flexBasis: '44%', flexGrow: 1, borderRadius: Radius.control, padding: Spacing.md, minWidth: 0 },
   nutrient: { gap: Spacing.xs },
 });

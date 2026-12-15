@@ -103,6 +103,7 @@ function Workout() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const trackScroll = useScreenScroll();
+  const reduceMotion = useReducedMotion();
   const { exerciseById } = useCatalog();
   const facts = useExerciseFacts();
   const startRest = useRestTimer((state) => state.start);
@@ -132,9 +133,9 @@ function Workout() {
     const y = positions.current.get(entryId);
     if (y === undefined) return;
     setChosenId(entryId);
-    scroll.current?.scrollTo({ y: Math.max(0, y - Layout.gutter), animated: true });
+    scroll.current?.scrollTo({ y: Math.max(0, y - Layout.gutter), animated: !reduceMotion });
     setFocus(null);
-  }, [setFocus]);
+  }, [reduceMotion, setFocus]);
   useEffect(() => {
     if (focusId) focusCard(focusId);
   }, [focusId, focusCard]);
@@ -192,7 +193,7 @@ function Workout() {
     const sameSuperset = group !== null && next !== undefined && groupOf(next) === group;
     if (nextId && nextId !== entry.exercise.id && !sameSuperset) {
       const y = positions.current.get(nextId);
-      if (y !== undefined) scroll.current?.scrollTo({ y: Math.max(0, y - Layout.gutter), animated: true });
+      if (y !== undefined) scroll.current?.scrollTo({ y: Math.max(0, y - Layout.gutter), animated: !reduceMotion });
       else setFocus(nextId);
     }
     if (rest_sec === 0) {

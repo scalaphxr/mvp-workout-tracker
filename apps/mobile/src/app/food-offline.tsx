@@ -9,6 +9,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/button';
 import { Chip } from '@/components/chip';
+import { CatalogAction, CatalogActions, CatalogIdentity, CatalogResult, CatalogSearchField, PortionFacts } from '@/components/food-catalog-ui';
 import { FoodMedia } from '@/components/food-media';
 import { FoodResult } from '@/components/food-product';
 import { FoodTotals } from '@/components/food-totals';
@@ -21,7 +22,8 @@ import { useLocale } from '@/hooks/use-locale';
 import { useDiaryDay, useNutritionAccount } from '@/hooks/use-diary-day';
 import { refreshFoodTransfer } from '@/hooks/use-food-account';
 import { nutritionAccount, useAuthStore } from '@/lib/auth-store';
-import { foodCopy } from '@/lib/food-copy';
+import { foodCopy, nutritionNumber } from '@/lib/food-copy';
+import { foodIdentity } from '@/lib/food-identity';
 import { foodApi, foodProductQuery, foodSearchDebounceMs, foodSearchStaleMs } from '@/lib/food-api';
 import { capturedProduct, type DiaryUnit } from '@/lib/food-capture';
 import { asTargets, hasUnclaimedGuestGoals } from '@/lib/food-goals';
@@ -311,46 +313,34 @@ function FoodDay({ date, account, fixedMeal, initialMeal, initialMode, initialNa
           {initialMeal && <ThemedText type="smallBold" themeColor="textSecondary">
             {`${labels.meals[mealType]} · ${new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(date)}`}
           </ThemedText>}
-          <TextField
-            label={t('food.searchPlaceholder')}
-            placeholder={t('food.searchPlaceholder')}
-            value={query}
-            onChangeText={(text) => { lookup.current++; setLoadingProduct(false); setProductError(false); setQuery(text); }}
-            autoCorrect={false}
-            maxLength={160}
-            returnKeyType="search"
-          />
+          <CatalogSearchField labels={labels} query={query} placeholder={t('food.searchPlaceholder')} maxLength={160}
+            onChange={(text) => { lookup.current++; setLoadingProduct(false); setProductError(false); setQuery(text); }} />
+          <CatalogActions labels={labels} loading={productQuery.isFetchingNextPage}
+            onMore={searchCurrent && productQuery.hasNextPage ? () => void productQuery.fetchNextPage() : undefined}>
+            <CatalogAction title={t('food.manual')} disabled={loadingProduct}
+              onPress={() => openManual(draft.find((item) => item.id === editing))} />
+            <CatalogAction title={t('food.otherMethod')} onPress={() => chooseMode('choose')} />
+            {draft.length > 0 && <CatalogAction title={t('food.backToMeal')} onPress={() => chooseMode('review')} />}
+          </CatalogActions>
+          {loadingProduct && <ThemedText type="small" themeColor="textSecondary">{labels.loading}</ThemedText>}
           {invalidQueryGrams && <ThemedText themeColor="danger">{t('food.invalidGrams')}</ThemedText>}
           {catalogFoods.map((food) =>
             <FoodResult key={food.id} food={food} labels={labels} locale={locale}
               disabled={loadingProduct || invalidQueryGrams} onPress={() => void selectCatalog(food)} />)}
-          {searchCurrent && productQuery.hasNextPage && <Button variant="secondary" title={labels.moreResults}
-            loading={productQuery.isFetchingNextPage} onPress={() => void productQuery.fetchNextPage()} />}
           {(productError || (searchCurrent && productQuery.isError)) &&
             <ThemedText themeColor="danger">{t('food.networkError')}</ThemedText>}
           {results.map((food) => {
             const grams = validGrams(parsedQuery.grams) ? parsedQuery.grams : food.defaultGrams;
             const values = nutrientsFor(food, grams);
             return (
-              <Button
-                key={food.id}
-                title={t('food.productResult', { name: food.name[locale], grams, kcal: Math.round(values.kcal ?? 0) })}
-                variant="secondary"
-                disabled={invalidQueryGrams}
-                onPress={() => selectFood(food)}
-              />
+              <CatalogResult key={food.id} name={food.name[locale]} amounts={values} labels={labels} locale={locale}
+                basis={`${nutritionNumber(grams, locale)} ${labels.grams}`} disabled={invalidQueryGrams || loadingProduct}
+                onPress={() => selectFood(food)} />
             );
           })}
           {searching && results.length === 0 && <ThemedText themeColor="textSecondary">{labels.loading}</ThemedText>}
           {results.length === 0 && catalogFoods.length === 0 && !searching && !productQuery.isError &&
             <ThemedText>{t('food.noProduct')}</ThemedText>}
-          <Button
-            title={t('food.manual')}
-            variant="secondary"
-            onPress={() => openManual(draft.find((item) => item.id === editing))}
-          />
-          <Button title={t(draft.length > 0 ? 'food.backToMeal' : 'food.otherMethod')} variant="secondary"
-            onPress={() => chooseMode(draft.length ? 'review' : 'choose')} />
         </View>
       )}
 
@@ -398,7 +388,9 @@ function FoodDay({ date, account, fixedMeal, initialMeal, initialMode, initialNa
           {draft.map((item, index) => (
             <Card key={item.id}>
               <View style={styles.card}>
-                <ThemedText type="smallBold">{item.text}</ThemedText>
+                <CatalogIdentity {...(item.catalog ? foodIdentity(item.catalog, locale) : { name: item.text })} heading />
+                {meal[index] && !item.manual && <PortionFacts labels={labels} locale={locale} amounts={meal[index]!.nutrients}
+                  basis={`${item.grams} ${t(`recipes.units.${item.unit ?? 'g'}`)}`} />}
                 {(item.food || item.catalog || item.manual) && (
                   <TextField
                     label={t('recipes.quantity')}
@@ -424,7 +416,7 @@ function FoodDay({ date, account, fixedMeal, initialMeal, initialMode, initialNa
                 {item.uncertain && <ThemedText type="small" themeColor="textSecondary">
                   {t(item.food ? 'food.tentativeMatch' : 'food.reviewUnmatched')}
                 </ThemedText>}
-                {meal[index] && <FoodTotals summary={summarizeNutrition([meal[index]!.nutrients])} />}
+                {meal[index] && item.manual && <FoodTotals summary={summarizeNutrition([meal[index]!.nutrients])} />}
                 <View style={styles.actions}>
                   <View style={styles.action}>
                     <Button title={t(item.manual ? 'food.manual' : 'food.changeProduct')} variant="secondary"
@@ -439,7 +431,7 @@ function FoodDay({ date, account, fixedMeal, initialMeal, initialMode, initialNa
               </View>
             </Card>
           ))}
-          <FoodTotals summary={plannedTotals} />
+          {draft.length > 1 && <FoodTotals summary={plannedTotals} />}
           <Button title={t('food.addMore')} variant="secondary" onPress={() => chooseMode('choose')} />
           {!fixedMeal && <View style={styles.actions}>
             {MealSchema.options.map((option) => <Chip key={option} selected={mealType === option}

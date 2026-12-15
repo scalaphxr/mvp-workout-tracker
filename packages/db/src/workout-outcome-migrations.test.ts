@@ -75,7 +75,7 @@ it('upgrades PostgreSQL without backfill and stores one outcome per historical p
     await cp(migrations, prior, { recursive: true });
     const journalFile = join(prior, 'meta', '_journal.json');
     const journal = JSON.parse(await readFile(journalFile, 'utf8')) as { entries: { tag: string }[] };
-    journal.entries = journal.entries.filter(({ tag }) => tag !== '0038_slot_revision');
+    journal.entries = journal.entries.filter(({ tag }) => tag < '0038_slot_revision');
     await writeFile(journalFile, JSON.stringify(journal));
     await migratePg(db, { migrationsFolder: prior });
     await db.insert(users).values({ id: ownerId });

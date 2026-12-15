@@ -142,7 +142,7 @@ export function registerFoodDiary(app: Hono<Env>, deps: AuthDeps & { foodLookupF
     }, { isolationLevel: 'repeatable read', accessMode: 'read only' }));
   });
 
-  async function cacheOff(barcode: string) {
+  async function cacheOff(barcode: string, regional: boolean) {
     const userAgent = process.env.OFF_USER_AGENT;
     if (!userAgent && !deps.foodLookupFetch) {
       throw new ApiError(503, 'food_lookup_upstream', 'Open Food Facts lookup is not configured');
@@ -164,7 +164,17 @@ export function registerFoodDiary(app: Hono<Env>, deps: AuthDeps & { foodLookupF
       if (sourceCode !== undefined && (typeof sourceCode !== 'string' || normalizeBarcode(sourceCode) !== barcode)) {
         throw new Error('Open Food Facts returned a different product');
       }
+      // A prefix, language or brand is not evidence that the product is sold in Russia.
+      if (regional && (!sourceCode || !Array.isArray(data.product.countries_tags) ||
+        !data.product.countries_tags.includes('en:russia'))) return null;
       mapped = mapOpenFoodFacts(data.product, typeof sourceCode === 'string' ? sourceCode : barcode, true);
+      if (regional) {
+        if (!mapped) return null;
+        const panel = mapped.food.nutrition_record.profiles.as_sold;
+        if (!mapped.food.nutrition_record.source_date || panel.state !== 'ready' ||
+          panel.normalized?.amount !== 100 || data.product.nutrition_data_per !== `100${panel.normalized.unit}` ||
+          foodsMacroMissing(mapped.food).length > 0) return null;
+      }
       if (!mapped) throw new Error('Open Food Facts returned an incomplete product');
     } catch (error) {
       if (signal.aborted || error instanceof Error && error.name === 'TimeoutError') {
@@ -174,8 +184,19 @@ export function registerFoodDiary(app: Hono<Env>, deps: AuthDeps & { foodLookupF
     }
     return db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(739281)`);
+      if (regional) {
+        // A concurrent import may have claimed or hidden this GTIN during the network request.
+        const [existing] = await executeRows(tx, sql`select 1 from foods where source <> 'user'
+          and gtin_key = ${gtinKey(barcode)} limit 1`);
+        if (existing) return null;
+      }
       const [inserted] = await tx.insert(foods).values({ ...mapped.food, source: 'off', source_key: 'off:' + barcode })
         .onConflictDoNothing().returning();
+      if (regional) {
+        if (!inserted) return null;
+        await tx.insert(foodMarketEvidence).values({ barcode: gtinKey(barcode)!, country: 'RU', source: 'off_country',
+          snapshot: `off-live:${mapped.food.provider_revision}` }).onConflictDoNothing();
+      }
       const row = inserted ?? (await tx.select().from(foods)
         .where(and(eq(foods.source, 'off'), eq(foods.barcode, barcode))).limit(1))[0];
       if (!row) throw new Error('Could not read the cached food');
@@ -198,19 +219,21 @@ export function registerFoodDiary(app: Hono<Env>, deps: AuthDeps & { foodLookupF
     if (resolved.reasons.length) return c.json({ found: false, barcode, review_reasons: resolved.reasons });
     const row = resolved.selected;
     if (row) return c.json({ found: true, barcode, food: await detail(db, row), source: 'local' });
-    const [blocked] = await executeRows(db, sql`
-      select 1 where exists (select 1 from food_import_runs where id = ${cisCatalogScopeKey} and finished)
-      or exists (select 1 from foods f where f.gtin_key = ${gtinKey(barcode)}
-        and (f.catalog_hidden or ${knownNonFood('f')}))
+    const [scope] = await executeRows<{ regional: boolean; blocked: boolean }>(db, sql`
+      select exists (select 1 from food_import_runs where id = ${cisCatalogScopeKey} and finished) as regional,
+        exists (select 1 from foods f where f.gtin_key = ${gtinKey(barcode)}
+          and (f.catalog_hidden or ${knownNonFood('f')})) as blocked
     `);
-    if (blocked) return c.json({ found: false, barcode });
-    let request = pending.get(barcode);
+    if (!scope || scope.blocked || (scope.regional && (process.env.OFF_RU_LOOKUP !== '1' ||
+      (!process.env.OFF_USER_AGENT && !deps.foodLookupFetch)))) return c.json({ found: false, barcode });
+    const lookupKey = `${scope.regional ? 'ru' : 'global'}:${barcode}`;
+    let request = pending.get(lookupKey);
     if (!request) {
-      request = cacheOff(barcode).then((food) => {
+      request = cacheOff(barcode, scope.regional).then((food) => {
         if (food) publicSearch.clear();
         return food;
-      }).finally(() => pending.delete(barcode));
-      pending.set(barcode, request);
+      }).finally(() => pending.delete(lookupKey));
+      pending.set(lookupKey, request);
     }
     const food = await request;
     return c.json(food ? { found: true, barcode, food, source: 'off_live_cached' } : { found: false, barcode });

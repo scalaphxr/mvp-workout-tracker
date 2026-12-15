@@ -1,4 +1,5 @@
 import { gtinKey } from '@mvp/domain';
+import type { NutritionProfile } from '@mvp/schemas';
 import { z } from 'zod';
 
 const label = z.string().trim().min(1);
@@ -9,7 +10,7 @@ const panel = z.object({ kcal: amount, protein: amount, fat: amount, carbs: amou
 
 const productIdentity = z.object({
   barcode: label.refine((value) => gtinKey(value) !== null, 'Expected a checksummed GTIN'),
-  query, name: label, brand: label, retailer: label, evidence: label, auditedOn: z.iso.date(),
+  query, name: label, brand: label.nullable(), retailer: label, evidence: label, auditedOn: z.iso.date(),
 });
 const productLabel = z.union([
   productIdentity.extend({ per100g: panel, per100ml: z.never().optional() }),
@@ -33,6 +34,7 @@ export interface AcceptanceFood {
   brand: string | null;
   serving_unit: string;
   unknown_macros: readonly string[];
+  nutrition?: { profiles: { as_sold: Pick<NutritionProfile, 'normalized' | 'values'> } };
   kcal: number;
   protein: number;
   fat: number;
@@ -49,25 +51,41 @@ function assertUnique(keys: readonly string[], label: string) {
   if (new Set(keys).size !== keys.length) throw new Error(`Duplicate ${label} in audited fixtures`);
 }
 
-function matchesName(expected: string, food: AcceptanceFood) {
-  return [food.name, food.names?.ru].some((value) => value != null && fold(value) === fold(expected));
-}
+// Use the label shown by the Russian mobile client, never a hidden fallback.
+const displayName = (food: AcceptanceFood) => food.names?.ru || food.name;
 
 function audit(product: Product, food: AcceptanceFood) {
   const issues: string[] = [];
-  if (!matchesName(product.name, food)) issues.push(`name: expected ${product.name}; got ${food.names?.ru ?? food.name}`);
-  if (food.brand === null || fold(food.brand) !== fold(product.brand)) {
+  const name = displayName(food);
+  if (fold(name) !== fold(product.name)) issues.push(`name: expected ${product.name}; got ${name}`);
+  if (product.brand === null ? food.brand !== null : food.brand === null || fold(food.brand) !== fold(product.brand)) {
     issues.push(`brand: expected ${product.brand}; got ${food.brand}`);
   }
   const expected = product.per100g ?? product.per100ml;
   const unit = product.per100g ? 'g' : 'ml';
   const sameBasis = food.serving_unit === unit;
   if (!sameBasis) issues.push(`basis: expected per 100 ${unit}; got unit ${food.serving_unit}`);
-  for (const key of macros) {
-    if (food.unknown_macros.includes(key) || !Number.isFinite(food[key])) issues.push(`${key}: unknown`);
-    else if (sameBasis && Math.abs(food[key] - expected[key]) > 1e-6) {
-      issues.push(`${key}: expected ${expected[key]}; got ${food[key]}`);
+  function checkMacros(values: Partial<z.infer<typeof panel>>, comparable: boolean, prefix = '', unknown: readonly string[] = []) {
+    for (const key of macros) {
+      const value = values[key];
+      if (unknown.includes(key) || value === undefined || !Number.isFinite(value)) issues.push(`${prefix}${key}: unknown`);
+      else if (comparable && Math.abs(value - expected[key]) > 1e-6) {
+        issues.push(`${prefix}${key}: expected ${expected[key]}; got ${value}`);
+      }
     }
+  }
+  checkMacros(food, sameBasis, '', food.unknown_macros);
+
+  // Barcode details can expose an as-sold panel that takes precedence on the product card.
+  const asSold = food.nutrition?.profiles.as_sold;
+  if (asSold) {
+    const { normalized } = asSold;
+    const comparable = normalized?.unit === unit && normalized.amount === 100;
+    if (!comparable) {
+      const actual = normalized ? `per ${normalized.amount} ${normalized.unit}` : 'unavailable';
+      issues.push(`as_sold basis: expected per 100 ${unit}; got ${actual}`);
+    }
+    checkMacros(asSold.values, comparable, 'as_sold ');
   }
   return issues;
 }
@@ -96,9 +114,10 @@ export async function evaluateCatalogAcceptance(input: unknown, lookup: Acceptan
 
   const dishes = [];
   for (const dish of fixture.dishes) {
-    const foods = await lookup.search(dish.query);
+    // A packaged namesake is a product control, not a generic dish variant.
+    const foods = (await lookup.search(dish.query)).filter((food) => food.brand === null && food.barcode === null);
     // Each expected variant needs its own result, not a single card with multiple labels.
-    const variants = dish.variants.map((name) => ({ name, ids: foods.filter((food) => matchesName(name, food)).map(({ id }) => id) }));
+    const variants = dish.variants.map((name) => ({ name, ids: foods.filter((food) => fold(displayName(food)) === fold(name)).map(({ id }) => id) }));
     const assigned = new Map<string, number>();
     function assign(index: number, seen: Set<string>): boolean {
       for (const id of variants[index]!.ids) {

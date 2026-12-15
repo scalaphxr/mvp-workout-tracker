@@ -1,9 +1,9 @@
 import { useRouter } from 'expo-router';
 import type { BottomTabBarProps } from 'expo-router/tabs';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { useSharedValue, withTiming } from 'react-native-reanimated';
+import { useDerivedValue, withTiming } from 'react-native-reanimated';
 
 import { CardShadow, ContentLayout, Layout, Radius, safeBottomPadding, Spacing, Surface, Typeface, Typography } from '@/constants/theme';
 import { activeSession, nextWorkout, startFreeSession, startSession } from '@/data/sessions';
@@ -28,10 +28,8 @@ export function FloatingTabBar({ state, descriptors, emitter, navigateToTab, ins
   const [trackWidth, setTrackWidth] = useState(0);
   const trackPadding = width < 400 ? Spacing.xs : Layout.gutter;
   const tabWidth = Math.max(Layout.touchTarget, (trackWidth - 2 * trackPadding) / state.routes.length);
-  const position = useSharedValue(state.index);
-  useEffect(() => {
-    position.set(withTiming(state.index, nativeTiming));
-  }, [position, state.index]);
+  const selectedIndex = state.index;
+  const position = useDerivedValue(() => withTiming(selectedIndex, nativeTiming));
 
   return (
     <EntranceView pointerEvents="box-none" style={styles.bar}>

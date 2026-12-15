@@ -96,6 +96,6 @@ const styles = StyleSheet.create({
     flex: 1, marginTop: Spacing.md, overflow: 'hidden',
     borderTopLeftRadius: Radius.card, borderTopRightRadius: Radius.card,
   },
-  gripArea: { height: Layout.touchTarget, alignItems: 'center', justifyContent: 'center' },
+  gripArea: { height: Layout.touchTarget / 2, alignItems: 'center', justifyContent: 'center' },
   grip: { width: 36, height: 4, borderRadius: 2, opacity: 0.5 },
 });

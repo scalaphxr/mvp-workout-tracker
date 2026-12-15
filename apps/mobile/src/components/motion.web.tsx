@@ -30,6 +30,7 @@ export function PageTransition({ children, transitionKey, direction = 1, fill = 
       <motion.div
         key={transitionKey}
         style={fill ? styles.page : styles.content}
+        inert={!focused}
         initial={reduced ? false : { opacity: 0, x: direction * motionTokens.distance }}
         animate={reduced || focused ? { opacity: 1, x: 0 } : { opacity: 0, x: -motionTokens.distance }}
         exit={reduced ? undefined : { opacity: 0, x: -direction * motionTokens.distance }}>
@@ -95,7 +96,7 @@ export function MotionPressable({ stretch, ...props }: PressableProps & { stretc
   const reduced = useReducedMotion();
   return (
     <motion.div style={stretch ? { ...styles.pressable, flex: 1 } : styles.pressable} tabIndex={-1}
-      whileTap={reduced || props.disabled ? undefined : { scale: motionTokens.pressScale }}
+      whileTap={reduced || props.disabled ? undefined : { scale: motionTokens.pressScale, transition: { duration: 0 } }}
       transition={motionTokens.spring}>
       <Pressable {...props} />
     </motion.div>

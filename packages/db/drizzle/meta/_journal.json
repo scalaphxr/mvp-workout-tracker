@@ -274,6 +274,27 @@
       "when": 1797096273839,
       "tag": "0038_slot_revision",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1797145896439,
+      "tag": "0039_lagman_variants",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797146500000,
+      "tag": "0040_reviewed_ru_retail_batch",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1797146839159,
+      "tag": "0041_regional_reference_foods",
+      "breakpoints": true
     }
   ]
 }

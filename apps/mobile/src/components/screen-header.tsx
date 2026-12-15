@@ -1,8 +1,8 @@
 import { AppIcon as Ionicons } from '@/components/app-icon';
 import { useRouter } from 'expo-router';
-import type { ReactNode } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { I18nManager, Pressable, StyleSheet, useWindowDimensions, View, type StyleProp, type TextStyle } from 'react-native';
+import { AccessibilityInfo, I18nManager, Pressable, StyleSheet, useWindowDimensions, View, type StyleProp, type TextStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useDerivedValue, useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -54,7 +54,7 @@ export function ScreenHeader({
   const insets = useSafeAreaInsets();
   const { fontScale, width } = useWindowDimensions();
   const position = useScrollPosition();
-  const reduceMotion = useReducedMotion();
+  const reduceMotion = useHeaderReducedMotion();
   const hasContent = children != null;
   const hasInlineBack = Boolean(onBack && backInTitle && title);
   const hasControls = Boolean((onBack && !hasInlineBack) || subtitle || trailing || showHelp);
@@ -141,6 +141,28 @@ export function ScreenHeader({
       )}
     </View>
   );
+}
+
+function useHeaderReducedMotion() {
+  // Reanimated's hook only reads the preference at startup. Scroll-linked styles
+  // aren't timing animations, so listen for changes rather than relying on ReduceMotion.System.
+  const initial = useReducedMotion();
+  const [reduced, setReduced] = useState(initial);
+  useEffect(() => {
+    let useInitialRead = true;
+    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', (value) => {
+      useInitialRead = false;
+      setReduced(value);
+    });
+    void AccessibilityInfo.isReduceMotionEnabled().then((value) => {
+      if (useInitialRead) setReduced(value);
+    }, () => { /* Keep the initial Reanimated value if the system read fails. */ });
+    return () => {
+      useInitialRead = false;
+      subscription.remove();
+    };
+  }, []);
+  return reduced;
 }
 
 const styles = StyleSheet.create({
